@@ -28,6 +28,7 @@ class TokenEstimator(Protocol):
 
     def estimate(self, text: str) -> int:
         """Return the estimated number of tokens in `text`."""
+        raise NotImplementedError
 
 
 class HeuristicEstimator:
