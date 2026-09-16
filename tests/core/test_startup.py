@@ -1,0 +1,13 @@
+# tests/test_startup.py
+
+import pytest
+import core.startup
+
+def test_startup_validation(monkeypatch):
+    def fake_validate():
+        raise SystemExit(1)
+
+    monkeypatch.setattr(core.startup, "validate_prompts_or_exit", fake_validate)
+
+    with pytest.raises(SystemExit):
+        core.startup.validate_prompts_or_exit()

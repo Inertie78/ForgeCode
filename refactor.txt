@@ -1,0 +1,36 @@
+Écris une fonction Python qui calcule la suite de Fibonacci, avec tests unitaires, puis corrige les erreurs si les tests échouent.
+
+
+/auto Améliore la fonction greet dans workspace/hello.py pour qu'elle utilise f-string et ajoute un point d'exclamation.
+
+
+tree -L 5 \
+-I '.venv|.pytest_cache|.old|vendor|.vscode|__pycache__|doc'
+
+
+xenon . \
+  --max-absolute B \
+  --max-modules B \
+  --max-average A \
+  --ignore "vendor,node_modules,.venv"
+
+find . \
+  -path "./vendor" -prune -o \
+  -path "./node_modules" -prune -o \
+  -path "./.venv" -prune -o \
+  -name "*.py" -print | xargs radon cc -s --min C | sort -r
+
+find . \
+  -path "./vendor" -prune -o \
+  -path "./node_modules" -prune -o \
+  -path "./.venv" -prune -o \
+  -name "*.py" -print | xargs radon cc -s --min C
+
+find . \
+  -path "./vendor" -prune -o \
+  -path "./node_modules" -prune -o \
+  -path "./.venv" -prune -o \
+  -path "./.old" -prune -o \
+  -name "*.py" -print | xargs radon cc -s --min D
+
+xenon .   --max-absolute B   --max-modules B   --max-average A   --ignore "vendor,node_modules,.venv"

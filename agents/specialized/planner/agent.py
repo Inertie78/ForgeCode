@@ -1,0 +1,201 @@
+# agents/specialized/planner/agent.py
+
+"""
+PlannerAgent - Agent responsable de la génération de plans.
+
+Responsabilité unique : orchestrer les modules du planner
+pour générer, extraire et valider un plan.
+
+Découpage :
+    - _build_context     : construit le contexte
+    - _generate_raw_plan : interroge le LLM
+    - _empty_plan        : plan vide de fallback
+    - run                : point d'entrée public
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from core.config import get_settings
+from core.context.context_manager import ContextManager
+from utils.prompts.loader import PromptLoader
+
+from agents.core.base_agent import AgentContext, BaseAgent
+
+from .context import build_context, build_context_snippet
+from .extraction import extract_plan
+from .plan_validator import validate_plan
+from .prompts import build_request, build_user_prompt
+
+
+# ---------------------------------------------------------------------------
+# AGENT
+# ---------------------------------------------------------------------------
+
+class PlannerAgent(BaseAgent):
+    """
+    Agent responsable de la génération et de la validation
+    des plans.
+    """
+
+    name: str = "PlannerAgent"
+    role: str = "planner"
+
+    def __init__(
+        self,
+        llm: Any,
+        tools: Any,
+        memory: Any,
+        context_manager: ContextManager,
+    ) -> None:
+        super().__init__(llm, tools, memory)
+
+        self.context_manager = context_manager
+        self.settings = get_settings()
+        self.prompt_loader = PromptLoader("prompts/autonomous")
+        self.system_prompt = self.prompt_loader.load("planner_agent.md")
+
+    # ------------------------------------------------------------------
+    # PUBLIC API
+    # ------------------------------------------------------------------
+
+    async def run(
+        self,
+        ctx: AgentContext,
+    ) -> dict[str, Any]:
+        """
+        Génère, extrait et valide un plan.
+
+        Args:
+            ctx: AgentContext
+
+        Returns:
+            Plan validé
+        """
+        logger = self.logger
+
+        logger.info("🔍 [PLANNER] Starting plan generation")
+
+        # 1. Construire le contexte
+        context_files, allowed_paths = await self._build_context(ctx)
+
+        # 2. Vérifier le LLM
+        if self.llm is None:
+            logger.warning(
+                "⚠️ [PLANNER] No LLM available, "
+                "returning empty plan"
+            )
+            return self._empty_plan(ctx.user_input)
+
+        # 3. Construire le snippet
+        context_snippet = build_context_snippet(context_files)
+
+        # 4. Générer le plan brut
+        plan = await self._generate_raw_plan(
+            ctx,
+            allowed_paths,
+            context_snippet,
+        )
+
+        # 5. Valider le plan
+        plan = validate_plan(plan, allowed_paths, logger)
+
+        logger.info(
+            "🔍 [PLANNER] Final plan generated with %d steps",
+            len(plan["steps"]),
+        )
+
+        return plan
+
+    # ------------------------------------------------------------------
+    # HELPERS - CONTEXT
+    # ------------------------------------------------------------------
+
+    async def _build_context(
+        self,
+        ctx: AgentContext,
+    ) -> tuple[list[dict[str, Any]], list[str]]:
+        """Construit le contexte et la liste des chemins autorisés."""
+        return await build_context(
+            self.context_manager,
+            ctx.user_input,
+        )
+
+    # ------------------------------------------------------------------
+    # HELPERS - RAW PLAN
+    # ------------------------------------------------------------------
+
+    async def _generate_raw_plan(
+        self,
+        ctx: AgentContext,
+        allowed_paths: list[str],
+        context_snippet: str,
+    ) -> dict[str, Any]:
+        """
+        Interroge le LLM et extrait le plan brut.
+
+        Version 100% générique - laisse le LLM décider.
+        """
+        self.logger.debug("🔧 _generate_raw_plan CALLED")
+        self.logger.debug(
+            "🔧 ctx.user_input: %s",
+            ctx.user_input[:100],
+        )
+
+        user_prompt = build_user_prompt(
+            ctx.user_input,
+            context_snippet,
+            ctx,
+            self.logger,
+        )
+
+        request = build_request(
+            self.system_prompt,
+            user_prompt,
+            self.llm.config,
+        )
+
+        try:
+            response = await self.llm.complete(request)
+            text = (
+                response.text.strip()
+                if hasattr(response, "text")
+                else ""
+            )
+
+            self.logger.debug(
+                "🔧 [PLANNER RAW] %r",
+                text[:500] if text else "",
+            )
+
+            if not text:
+                self.logger.error(
+                    "🚨 [PLANNER] Empty response from LLM"
+                )
+                return self._empty_plan(ctx.user_input)
+
+            return extract_plan(
+                text,
+                ctx.user_input,
+                self.logger,
+            )
+
+        except Exception as e:
+            self.logger.error(
+                "🚨 [PLANNER] Error calling LLM: %s",
+                e,
+            )
+            return self._empty_plan(ctx.user_input)
+
+    # ------------------------------------------------------------------
+    # HELPERS - EMPTY PLAN
+    # ------------------------------------------------------------------
+
+    @staticmethod
+    def _empty_plan(goal: str) -> dict[str, Any]:
+        """Construit un plan vide de fallback."""
+        return {
+            "goal": goal,
+            "steps": [],
+        }

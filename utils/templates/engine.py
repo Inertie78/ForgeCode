@@ -1,0 +1,92 @@
+# utils/templates/engine.py
+
+import os
+import re
+from functools import lru_cache
+
+
+class TemplateEngine:
+    """
+    Moteur de templates unifié :
+    - cache
+    - fallback
+    - héritage
+    - templates agents
+    - templates ReAct
+    - templates Autonomous
+    """
+
+    BLOCK_PATTERN = re.compile(r"^\[([A-Za-z0-9_]+)\]\s*$", re.MULTILINE)
+
+    def __init__(self, base_paths=None):
+        self.base_paths = base_paths or [
+            "prompts/react",
+            "prompts/autonomous",
+            "prompts/agents",
+            "prompts",
+        ]
+
+    # ---------------------------------------------------------
+    # Chargement fichier avec cache
+    # ---------------------------------------------------------
+    @lru_cache(maxsize=128)
+    def _load_file(self, filename):
+        for base in self.base_paths:
+            path = os.path.join(base, filename)
+            if os.path.exists(path):
+                with open(path, "r", encoding="utf-8") as f:
+                    return f.read()
+        return None
+
+    # ---------------------------------------------------------
+    # Extraction des blocs [KEY]
+    # ---------------------------------------------------------
+    def _parse_blocks(self, content):
+        blocks = {}
+        matches = list(self.BLOCK_PATTERN.finditer(content))
+
+        for i, match in enumerate(matches):
+            key = match.group(1)
+            start = match.end()
+            end = matches[i + 1].start() if i + 1 < len(matches) else len(content)
+            blocks[key] = content[start:end].strip()
+
+        return blocks
+
+    # ---------------------------------------------------------
+    # Rendu d’un template (bloc ou fichier)
+    # ---------------------------------------------------------
+    def render(self, name, **vars):
+        # 1) Essayer un fichier direct
+        content = self._load_file(f"{name}.md") or self._load_file(f"{name}.txt")
+
+        # 2) Essayer un bloc dans react_loop.md
+        if not content:
+            react = self._load_file("react_loop.md")
+            if react:
+                blocks = self._parse_blocks(react)
+                content = blocks.get(name)
+
+        # 3) Fallback
+        if not content:
+            return f"[TEMPLATE NOT FOUND: {name}]"
+
+        # Remplacement des variables
+        for k, v in vars.items():
+            content = content.replace(f"{{{{{k}}}}}", str(v))
+
+        return content
+
+    # ---------------------------------------------------------
+    # Templates agents
+    # ---------------------------------------------------------
+    def agent(self, agent_name, name, **vars):
+        # 1) Template agent
+        content = self._load_file(f"agents/{agent_name}/{name}.md")
+        if content:
+            for k, v in vars.items():
+                content = content.replace(f"{{{{{k}}}}}", str(v))
+            return content
+
+        # 2) Fallback global
+        return self.render(name, **vars)

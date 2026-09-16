@@ -1,0 +1,164 @@
+# agents/orchestrator/tool_registry/catalog.py
+
+"""
+Catalogue des tools disponibles, organisés par catégorie.
+
+Centralise tous les imports de tools pour que registry.py
+n'ait pas à connaître les 40+ classes concrètes.
+"""
+
+from __future__ import annotations
+
+from typing import Any, Callable
+
+# ============================================================================
+# PATCH
+# ============================================================================
+
+from tools.patch.apply_patch import ApplyPatchTool
+from tools.patch.generate_diff import GenerateDiffTool
+from tools.patch.generate_patch_from_instructions import (
+    GeneratePatchFromInstructionsTool,
+)
+
+# ============================================================================
+# SYSTEM
+# ============================================================================
+
+from tools.system.append_file import AppendFileTool
+from tools.system.create_directory import CreateDirectoryTool
+from tools.system.delete_file import DeleteFileTool
+from tools.system.edit_file import EditFileTool
+from tools.system.file_exists import FileExistsTool
+from tools.system.list_files import ListFilesTool
+from tools.system.read_file import ReadFileTool
+from tools.system.run_command import RunCommandTool
+from tools.system.run_tests import RunTestsTool
+from tools.system.search_in_files import SearchInFilesTool
+from tools.system.write_file import WriteFileTool
+
+# ============================================================================
+# GIT
+# ============================================================================
+
+from tools.git.git_commit import GitCommitTool
+from tools.git.git_diff import GitDiffTool
+from tools.git.git_revert import GitRevertTool
+from tools.git.git_status import GitStatusTool
+
+# ============================================================================
+# AST
+# ============================================================================
+
+from tools.ast.tool import ASTEditTool
+from tools.ast.symbol_finder import SymbolFinderTool
+from tools.ast.rename_symbol import RenameSymbolTool
+from tools.ast.extract_functions import ExtractFunctionsTool
+from tools.ast.code_mapper import CodeMapperTool
+
+# ============================================================================
+# PROJECT
+# ============================================================================
+
+from tools.project.summarize_project import SummarizeProjectTool
+from tools.project.analyze_dependencies import AnalyzeDependenciesTool
+from tools.project.generate_architecture import GenerateArchitectureTool
+from tools.project.find_symbol import FindSymbolTool
+
+# ============================================================================
+# SHELL
+# ============================================================================
+
+from tools.shell.process_manager import ProcessManagerTool
+from tools.shell.shell_security import ShellSecurityTool
+
+# ============================================================================
+# WEB
+# ============================================================================
+
+from tools.web.search_web import SearchWebTool
+from tools.web.scrape_url import ScrapeUrlTool
+
+
+# ============================================================================
+# FACTORY TYPE
+# ============================================================================
+
+# Une entrée du catalogue est une fonction qui prend (llm) et retourne
+# une instance du tool. L'argument llm peut être ignoré par les tools
+# qui n'en ont pas besoin.
+ToolFactory = Callable[[Any], Any]
+
+
+def _no_llm(cls: type) -> ToolFactory:
+    """Retourne une factory qui ignore `llm`."""
+    def factory(_llm: Any) -> Any:
+        return cls()
+    return factory
+
+
+def _with_llm(cls: type) -> ToolFactory:
+    """Retourne une factory qui passe `llm` au constructeur."""
+    def factory(llm: Any) -> Any:
+        return cls(llm=llm)
+    return factory
+
+
+# ============================================================================
+# CATALOGUE
+# ============================================================================
+
+# Ordre d'enregistrement = ordre de chargement dans le registry.
+# Chaque catégorie est une liste de factories.
+CATALOG: dict[str, tuple[ToolFactory, ...]] = {
+    "patch": (
+        _with_llm(GeneratePatchFromInstructionsTool),
+        _no_llm(ApplyPatchTool),
+        _no_llm(GenerateDiffTool),
+    ),
+    "ast": (
+        _no_llm(ASTEditTool),
+        _no_llm(SymbolFinderTool),
+        _no_llm(RenameSymbolTool),
+        _no_llm(ExtractFunctionsTool),
+        _no_llm(CodeMapperTool),
+    ),
+    "project": (
+        _no_llm(SummarizeProjectTool),
+        _no_llm(AnalyzeDependenciesTool),
+        _no_llm(GenerateArchitectureTool),
+        _no_llm(FindSymbolTool),
+    ),
+    "shell": (
+        _no_llm(ProcessManagerTool),
+        _no_llm(ShellSecurityTool),
+    ),
+    "web": (
+        _no_llm(SearchWebTool),
+        _no_llm(ScrapeUrlTool),
+    ),
+    "filesystem": (
+        _no_llm(ReadFileTool),
+        _no_llm(WriteFileTool),
+        _no_llm(EditFileTool),
+        _no_llm(ListFilesTool),
+        _no_llm(AppendFileTool),
+        _no_llm(DeleteFileTool),
+        _no_llm(SearchInFilesTool),
+        _no_llm(FileExistsTool),
+        _no_llm(CreateDirectoryTool),
+    ),
+    "system": (
+        _no_llm(RunCommandTool),
+        _no_llm(RunTestsTool),
+    ),
+    "git": (
+        _no_llm(GitStatusTool),
+        _no_llm(GitDiffTool),
+        _no_llm(GitCommitTool),
+        _no_llm(GitRevertTool),
+    ),
+}
+
+
+__all__ = ["CATALOG", "ToolFactory"]

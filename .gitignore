@@ -1,0 +1,46 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Tests
+.pytest_cache/
+.coverage
+htmlcov/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Logs
+logs/*.log
+*.log
+
+# Environment
+.env
+.env.*
+!.env.example
+
+# Workspace runtime
+workspace/*.json
+workspace/**/*.json
+workspace/test_report.json
+workspace/docs/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Projet ForgeCode
+.forgecode/
+
+# Legacy
+.old/

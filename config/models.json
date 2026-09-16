@@ -1,0 +1,159 @@
+{
+  "models": [
+    {
+      "name": "planner_model",
+      "backend": "ollama",
+      "model_name": "qwen2.5-coder:14b-instruct-q4_K_M",
+      "role": "planner",
+      "tier": "heavy",
+      "temperature": 0.0,
+      "max_tokens": 2048,
+      "extra": {
+        "description": "Planner JSON — Qwen 2.5 Coder 14B",
+        "api_url": "http://localhost:11434",
+        "response_format": "json",
+        "tags": ["planner", "json"],
+        "heavy": true
+      }
+    },
+
+    {
+      "name": "general_llama",
+      "backend": "llama_cpp",
+      "model_name": "llama3.1-8b-gguf",
+      "role": "general",
+      "tier": "core",
+      "temperature": 0.2,
+      "max_tokens": 512,
+      "extra": {
+        "description": "Llama 3.1 8B GGUF — modèle généraliste rapide et stable.",
+        "model_path": "/home/inertie/models/gguf/Llama-3.1-8B-Instruct-Q4_K_M.gguf",
+
+        "n_ctx": 32768,
+        "n_threads": 12,
+        "n_batch": 512,
+        "n_gpu_layers": 0,
+
+        "rope_freq_scale": 1.0,
+        "use_mmap": true,
+        "use_mlock": false,
+        "flash_attn": false,
+
+        "tags": ["chat", "general", "fast"],
+        "heavy": false
+      }
+    },
+
+    {
+      "name": "coding_deepseek",
+      "backend": "ollama",
+      "model_name": "qwen2.5-coder:14b-instruct-q4_K_M",
+      "role": "coding",
+      "tier": "heavy",
+      "temperature": 0.2,
+      "max_tokens": 2048,
+      "extra": {
+        "description": "Qwen 2.5 Coder 14B — meilleur modèle pour écrire du code.",
+        "api_url": "http://localhost:11434",
+        "tags": ["coding", "reasoning", "analysis"],
+        "heavy": true
+      }
+    },
+
+    {
+      "name": "reasoning_deepseek14b",
+      "backend": "ollama",
+      "model_name": "deepseek-r1:14b",
+      "role": "reasoning",
+      "tier": "heavy",
+      "temperature": 0.2,
+      "max_tokens": 2048,
+      "extra": {
+        "description": "DeepSeek R1 14B — meilleur modèle reasoning.",
+        "api_url": "http://localhost:11434",
+        "tags": ["reasoning", "analysis", "architect"],
+        "heavy": true
+      }
+    },
+
+    {
+      "name": "reasoning_light_qwen7b",
+      "backend": "ollama",
+      "model_name": "deepseek-r1:7b",
+      "role": "reasoning_light",
+      "tier": "core",
+      "temperature": 0.2,
+      "max_tokens": 1024,
+      "extra": {
+        "description": "DeepSeek R1 7B — reasoning léger pour DebuggerAgent.",
+        "api_url": "http://localhost:11434",
+        "tags": ["reasoning_light", "debug", "fast"],
+        "heavy": false
+      }
+    },
+
+    {
+      "name": "reviewer_llama",
+      "backend": "ollama",
+      "model_name": "llama3.1:8b",
+      "role": "reviewer",
+      "tier": "core",
+      "temperature": 0.2,
+      "max_tokens": 512,
+      "extra": {
+        "description": "Llama 3.1 8B — excellent pour la revue de code.",
+        "api_url": "http://localhost:11434",
+        "tags": ["review", "analysis"],
+        "heavy": false
+      }
+    },
+
+    {
+      "name": "reviewer_strict_llama",
+      "backend": "ollama",
+      "model_name": "llama3.1:8b",
+      "role": "reviewer_strict",
+      "tier": "core",
+      "temperature": 0.1,
+      "max_tokens": 512,
+      "extra": {
+        "description": "Llama 3.1 8B — version stricte pour ReviewerStrictAgent.",
+        "api_url": "http://localhost:11434",
+        "tags": ["review_strict", "analysis"],
+        "heavy": false
+      }
+    },
+
+    {
+      "name": "architect_qwen14b",
+      "backend": "ollama",
+      "model_name": "qwen2.5-coder:14b-instruct-q4_K_M",
+      "role": "architect",
+      "tier": "heavy",
+      "temperature": 0.2,
+      "max_tokens": 2048,
+      "extra": {
+        "description": "Qwen 2.5 Coder 14B — modèle optimal pour l’analyse de projet et l’architecture logicielle.",
+        "api_url": "http://localhost:11434",
+        "tags": ["architect", "analysis", "code"],
+        "heavy": true
+      }
+    },
+
+    {
+      "name": "fallback_phi3",
+      "backend": "ollama",
+      "model_name": "phi3:medium",
+      "role": "fallback",
+      "tier": "ephemeral",
+      "temperature": 0.1,
+      "max_tokens": 256,
+      "extra": {
+        "description": "Phi-3 Medium — fallback léger et rapide.",
+        "api_url": "http://localhost:11434",
+        "tags": ["fallback", "light"],
+        "heavy": false
+      }
+    }
+  ]
+}

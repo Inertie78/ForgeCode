@@ -1,0 +1,20 @@
+────────────────────────────────────────────────────────────────────
+[TICKET-004] Historique git réécrit (filter-branch)
+────────────────────────────────────────────────────────────────────
+Contexte :
+  Le 2026-09-16, un `git filter-branch` a été exécuté pour retirer
+  workspace/docs/ de l'historique complet (400+ fichiers HTML
+  scrapés représentant ~70 MB dans .git).
+
+Impact :
+  - SHA des commits a9bb553 et 902b896 ont été réécrits
+  - Pas de remote configuré → aucun collaborateur impacté
+  - Historique actuel : 2 commits propres, ~10-15 MB
+
+Décision :
+  - Acceptable car pas de remote ni de collaborateur
+  - Alternative future : git filter-repo (plus rapide, recommandé)
+    quand le projet sera poussé sur un remote
+
+Priorité    : BASSE (information, pas action)
+Effort      : 0 (déjà fait)

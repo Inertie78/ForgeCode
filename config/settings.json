@@ -1,0 +1,24 @@
+{
+  "performance": {
+    "max_parallel_agents": 2,
+    "max_context_tokens": 4096,
+    "default_temperature": 0.2
+  },
+
+  "hardware": {
+    "cpu_threads": 12,
+    "gpu_enabled": true,
+    "gpu_memory_limit_gb": 11
+  },
+
+  "llama_cpp": {
+    "n_threads": 12,
+    "n_batch": 1024,
+    "n_gpu_layers": 20
+  },
+
+  "ollama": {
+    "host": "http://localhost:11434",
+    "use_gpu": true
+  }
+}

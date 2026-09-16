@@ -1,0 +1,3 @@
+[AUTONOMOUS_SUCCESS]
+🎯 Succès !
+{{RESULT}}
