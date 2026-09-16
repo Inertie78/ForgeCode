@@ -1,20 +1,28 @@
 ────────────────────────────────────────────────────────────────────
-[TICKET-004] Historique git réécrit (filter-branch)
+[TICKET-005] Historique git recréé from scratch (2026-09-16)
 ────────────────────────────────────────────────────────────────────
 Contexte :
-  Le 2026-09-16, un `git filter-branch` a été exécuté pour retirer
-  workspace/docs/ de l'historique complet (400+ fichiers HTML
-  scrapés représentant ~70 MB dans .git).
+  L'historique git initial contenait workspace/docs/ (400+ fichiers
+  HTML scrapés, ~70 MB) dans son premier commit.
 
-Impact :
-  - SHA des commits a9bb553 et 902b896 ont été réécrits
-  - Pas de remote configuré → aucun collaborateur impacté
-  - Historique actuel : 2 commits propres, ~10-15 MB
+  Un `git filter-branch` a été tenté pour retirer ce dossier, mais
+  n'a pas pu purger complètement les objets (le pack restait à 73 MB).
 
 Décision :
-  - Acceptable car pas de remote ni de collaborateur
-  - Alternative future : git filter-repo (plus rapide, recommandé)
-    quand le projet sera poussé sur un remote
+  - Nuke & recreate : suppression du .git et réinitialisation
+  - Nouvel historique : 1 seul commit baseline propre
+  - .git actuel : ~10-15 MB
 
-Priorité    : BASSE (information, pas action)
+Conséquences :
+  - Perte de l'historique des 3 commits précédents (baseline +
+    cleanup + doc), considérés comme du churn administratif sans
+    valeur technique
+  - Aucun remote configuré → aucun collaborateur impacté
+
+Pour la suite :
+  - Ne plus jamais committer workspace/docs/ (protégé par .gitignore)
+  - Si un jour besoin d'un filtre historique : utiliser `git filter-repo`
+    (outil recommandé, plus rapide et sûr que filter-branch)
+
+Priorité    : BASSE (information)
 Effort      : 0 (déjà fait)
