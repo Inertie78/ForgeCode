@@ -44,3 +44,15 @@ Thumbs.db
 
 # Legacy
 .old/
+
+# Workspace runtime artifacts
+workspace/scraped_content.html
+workspace/test.txt
+workspace/tests/test_factorial.py
+workspace/scrape_docs.py
+
+# Workspace — ignore runtime, garde uniquement les fixtures explicites
+workspace/*.html
+workspace/*.txt
+workspace/tests/*.py
+workspace/scrape_docs.py

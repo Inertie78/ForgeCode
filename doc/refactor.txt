@@ -1,28 +1,51 @@
+ForgeCode — Dette technique et tickets de refactor
+====================================================
+
+Ce document regroupe les tickets de refactor identifiés mais non traités.
+Chaque ticket est autonome et peut être planifié indépendamment.
+
+
 ────────────────────────────────────────────────────────────────────
-[TICKET-005] Historique git recréé from scratch (2026-09-16)
+[TICKET-007] Extra optionnel [tokenizer] pour tiktoken
 ────────────────────────────────────────────────────────────────────
 Contexte :
-  L'historique git initial contenait workspace/docs/ (400+ fichiers
-  HTML scrapés, ~70 MB) dans son premier commit.
+  core/context/tokenizer.py implémente TiktokenEstimator mais
+  tiktoken n'est pas dans pyproject.toml (volontaire : offline-first).
 
-  Un `git filter-branch` a été tenté pour retirer ce dossier, mais
-  n'a pas pu purger complètement les objets (le pack restait à 73 MB).
+Fix proposé :
+  - Ajouter dans pyproject.toml :
+      [project.optional-dependencies]
+      tokenizer = ["tiktoken>=0.5"]
+  - Documenter : pip install forgecode[tokenizer]
 
-Décision :
-  - Nuke & recreate : suppression du .git et réinitialisation
-  - Nouvel historique : 1 seul commit baseline propre
-  - .git actuel : ~10-15 MB
+Priorité    : BASSE
+Dépendance  : Bloc 24 (Packaging)
+Effort      : ~15 min
 
-Conséquences :
-  - Perte de l'historique des 3 commits précédents (baseline +
-    cleanup + doc), considérés comme du churn administratif sans
-    valeur technique
-  - Aucun remote configuré → aucun collaborateur impacté
 
-Pour la suite :
-  - Ne plus jamais committer workspace/docs/ (protégé par .gitignore)
-  - Si un jour besoin d'un filtre historique : utiliser `git filter-repo`
-    (outil recommandé, plus rapide et sûr que filter-branch)
 
-Priorité    : BASSE (information)
-Effort      : 0 (déjà fait)
+────────────────────────────────────────────────────────────────────
+[TICKET-006] Incohérence config settings.json vs modèles
+────────────────────────────────────────────────────────────────────
+Contexte :
+  config/settings.json déclare `max_context_tokens: 4096`.
+  Or, les modèles configurés dans config/models.json utilisent :
+    - planner_model (Qwen 2.5 Coder 14B via Ollama) : 32k par défaut
+    - general_llama (Llama 3.1 8B GGUF via llama_cpp) : n_ctx=32768
+
+Impact :
+  - Le ContextManager est bridé à 4096 tokens alors qu'il pourrait
+    utiliser 32k
+  - Le budget réel est sous-exploité (7x moins de contexte que possible)
+  - Sous-optimal pour les tâches complexes
+
+Fix proposé :
+  - Décider de la politique : aligner settings.json sur le modèle
+    le plus restrictif, ou rendre max_tokens dépendant du modèle actif
+  - Mesurer l'impact sur les tests réels automatisés
+
+Priorité    : MOYENNE (perf, pas bug)
+Dépendance  : Bloc 12 (Telemetry) pour mesurer
+Effort      : ~2h
+
+

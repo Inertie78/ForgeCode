@@ -1,3 +1,4 @@
+#!/usr/bin/env python
 import requests
 from bs4 import BeautifulSoup
 def scrape(url):
@@ -5,6 +6,7 @@ def scrape(url):
     soup = BeautifulSoup(response.text, 'html.parser')
     return soup.prettify()
 if __name__ == '__main__':
-    content = scrape('https://docs.python.org/3/')
-    with open('python_docs.html', 'w') as f:
+    url = 'https://docs.python.org/3/'
+    content = scrape(url)
+    with open('scraped_content.html', 'w') as f:
         f.write(content)
