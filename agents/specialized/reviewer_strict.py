@@ -2,64 +2,17 @@
 
 from __future__ import annotations
 import json
+
 from typing import Dict, Any
 
 from ..core.base_agent import BaseAgent, AgentContext
 from utils.prompts.loader import PromptLoader
 from core.logger import LoggerManager
 from utils.json.extract import extract_json
+from .reviewer.normalize import normalize_review
 
 logger = LoggerManager.get_logger(__name__)
 
-
-def normalize_review(data: Dict[str, Any]) -> Dict[str, Any]:
-    """
-    Normalise la sortie du reviewer strict :
-    - support score/verdict
-    - fallback approve/issues
-    - compatibilité pipeline autonome
-    """
-
-    if not isinstance(data, dict):
-        return {
-            "score": 0,
-            "verdict": "reject",
-            "issues": ["Invalid JSON structure."],
-            "approve": False
-        }
-
-    # Format moderne : score + verdict
-    if "score" in data and "verdict" in data:
-        score = data.get("score", 0)
-        verdict = data.get("verdict", "reject")
-        issues = data.get("issues", [])
-        if not isinstance(issues, list):
-            issues = ["Invalid 'issues' field."]
-
-        approve = verdict == "accept"
-
-        return {
-            "score": score,
-            "verdict": verdict,
-            "issues": issues,
-            "approve": approve
-        }
-
-    # Fallback ancien format
-    approve = data.get("approve", False)
-    issues = data.get("issues", [])
-    if not isinstance(issues, list):
-        issues = ["Invalid 'issues' field."]
-
-    score = 90 if approve else 0
-    verdict = "accept" if approve else "reject"
-
-    return {
-        "score": score,
-        "verdict": verdict,
-        "issues": issues,
-        "approve": approve
-    }
 
 
 class ReviewerStrictAgent(BaseAgent):

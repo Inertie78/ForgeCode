@@ -37,19 +37,29 @@ class TestExecuteCommandToolSuccess:
         
         assert result is expected
     
-    @pytest.mark.asyncio
-    async def test_uses_run_controlled(self):
-        """Utilise orch.run_controlled()."""
-        tool = AsyncMock()
-        tool.run = MagicMock(return_value="result")
-        
-        orch = MagicMock()
-        orch.run_controlled = AsyncMock(return_value="result")
-        
-        await execute_command_tool(orch, tool, {"command": "ls"})
-        
-        orch.run_controlled.assert_called_once()
+        # APRÈS (teste le nouveau contrat) :
+        @pytest.mark.asyncio
+        async def test_does_not_use_run_controlled(self):
+            """
+            N'utilise PAS orch.run_controlled().
 
+            RÈGLE DE PARALLÉLISME :
+                Le sémaphore est acquis par le dispatcher en amont.
+                Appeler run_controlled ici provoquerait un DEADLOCK
+                quand max_parallel_agents == 1.
+            """
+            tool = AsyncMock()
+            tool.run = MagicMock(return_value="result")
+
+            orch = MagicMock()
+            orch.run_controlled = AsyncMock(return_value="result")
+
+            await execute_command_tool(orch, tool, {"command": "ls"})
+
+            # Le tool doit être appelé directement
+            tool.run.assert_called_once_with(command="ls")
+            # run_controlled NE doit PAS être appelé
+            orch.run_controlled.assert_not_called()
 
 # ---------------------------------------------------------------------------
 # ERROR CASES

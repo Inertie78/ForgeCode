@@ -24,6 +24,7 @@ import tempfile
 import argparse
 import ast
 import asyncio
+import gc
 import json
 import shutil
 import sys
@@ -61,12 +62,34 @@ REPORT_FILE = WORKSPACE / "test_report.json"
 # Utilisé pour vérifier que l'édition AST a bien remplacé le corps.
 LEGACY_GREET_BODY = '"Hello, " + name'
 
+# Ajouter PROJECT_ROOT au sys.path AVANT tout import de `core.*`
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(
         0,
         str(PROJECT_ROOT),
     )
 
+# Import RUNTIME_SETTINGS après avoir ajouté PROJECT_ROOT au sys.path
+from core.config import RUNTIME_SETTINGS  # noqa: E402
+
+# Timeout global par test (secondes).
+# Lu depuis settings.json → ollama.test_command_timeout_s.
+# Doit rester > planner_timeout_s pour laisser le planner finir.
+FALLBACK_TEST_TIMEOUT_S = 600.0
+
+def _load_test_timeout() -> float:
+    ollama_cfg = RUNTIME_SETTINGS.get("ollama", {})
+    if not isinstance(ollama_cfg, dict):
+        return FALLBACK_TEST_TIMEOUT_S
+
+    return float(
+        ollama_cfg.get(
+            "test_command_timeout_s",
+            FALLBACK_TEST_TIMEOUT_S,
+        )
+    )
+
+TEST_COMMAND_TIMEOUT = _load_test_timeout()
 # ============================================================================
 # DATA STRUCTURES
 # ============================================================================
@@ -116,6 +139,7 @@ class ForgeCodeTester:
 
     CONTROLLED_DIRS = (
         "src",
+        "__pycache__",
     )
 
     def __init__(self, verbose: bool = False):
@@ -124,8 +148,10 @@ class ForgeCodeTester:
         self.logger = None
 
         # 🆕 ModelManager partagé entre tous les tests
-        # Évite de recharger les modèles à chaque appel (sinon OOM)
         self._model_manager: Any = None
+
+        # 🆕 Orchestrateur partagé (évite de recharger 31 tools × 38 tests)
+        self._orchestrator: Any = None
 
         try:
             from core.logger import LoggerManager
@@ -180,31 +206,33 @@ class ForgeCodeTester:
     def reset_workspace(self) -> None:
         """Remet le workspace dans son état de référence."""
 
-        WORKSPACE.mkdir(
-            parents=True,
-            exist_ok=True,
-        )
+        WORKSPACE.mkdir(parents=True, exist_ok=True)
 
         for filename in self.CONTROLLED_FILES:
             path = WORKSPACE / filename
-
             if path.is_file() or path.is_symlink():
                 path.unlink()
 
         for dirname in self.CONTROLLED_DIRS:
             path = WORKSPACE / dirname
-
             if path.is_dir():
                 shutil.rmtree(path)
-
             elif path.exists() or path.is_symlink():
                 path.unlink()
 
-        shutil.copy2(
-            HELLO_FIXTURE,
-            HELLO_FILE,
-        )
+        shutil.copy2(HELLO_FIXTURE, HELLO_FILE)
 
+        # 🆕 Créer un conftest.py vide pour que pytest ajoute
+        # la racine du workspace à sys.path automatiquement.
+        # Permet `from factorial import factorial` depuis tests/.
+        conftest = WORKSPACE / "conftest.py"
+        if not conftest.exists():
+            conftest.write_text(
+                "# Auto-généré par test_forgecode_automated.py\n"
+                "# Force pytest à ajouter la racine au sys.path.\n",
+                encoding="utf-8",
+            )
+        
     def cleanup_workspace(self) -> None:
         """Nettoyage final du workspace contrôlé."""
 
@@ -651,7 +679,9 @@ class ForgeCodeTester:
                 load_models_from_config,
             )
 
-            # 🆕 Charger le ModelManager UNE SEULE FOIS
+            # ------------------------------------------------------------------
+            # 1. Charger le ModelManager UNE SEULE FOIS
+            # ------------------------------------------------------------------
             if self._model_manager is None:
                 models_config = (
                     PROJECT_ROOT
@@ -678,25 +708,54 @@ class ForgeCodeTester:
                         },
                     )
 
-            # 🆕 Réutiliser le ModelManager partagé
+            # ------------------------------------------------------------------
+            # 2. Créer un orchestrateur frais pour chaque commande
+            # ------------------------------------------------------------------
             orchestrator = AgentOrchestrator(
                 model_manager=self._model_manager,
                 workspace_root=str(WORKSPACE),
             )
 
-            # Exécuter la commande via l'orchestrateur
-            result = await orchestrator.handle(command)
+            # ------------------------------------------------------------------
+            # 3. Exécuter la commande via l'orchestrateur, avec timeout global
+            # ------------------------------------------------------------------
+            try:
+                result = await asyncio.wait_for(
+                    orchestrator.handle(command),
+                    timeout=TEST_COMMAND_TIMEOUT,
+                )
 
-            # 🆕 Libérer l'orchestrateur mais PAS le ModelManager
-            # (les modèles restent chargés pour les tests suivants)
-            del orchestrator
+            except asyncio.TimeoutError:
+                self.log(
+                    f"⏱️ Test timeout after "
+                    f"{TEST_COMMAND_TIMEOUT:.0f}s: {command}",
+                    "ERROR",
+                )
+                return (
+                    False,
+                    f"Test timeout after {TEST_COMMAND_TIMEOUT:.0f}s",
+                    {
+                        "error": "timeout",
+                        "timeout_s": TEST_COMMAND_TIMEOUT,
+                    },
+                )
 
-            import gc
-            gc.collect()
+            finally:
+                # 🆕 Libérer l'orchestrateur dans tous les cas
+                # (mais PAS le ModelManager qui reste partagé)
+                try:
+                    del orchestrator
+                except NameError:
+                    # Cas limite : AgentOrchestrator() a échoué avant
+                    # d'assigner la variable. Rien à libérer.
+                    pass
 
-            return self._normalize_command_result(
-                result
-            )
+                gc.collect()
+
+            # ------------------------------------------------------------------
+            # 4. Normaliser et retourner le résultat
+            # ------------------------------------------------------------------
+            return self._normalize_command_result(result)
 
         except ImportError as exc:
             self.log(
@@ -741,12 +800,26 @@ class ForgeCodeTester:
         self,
         name: str,
         command: str,
-        expected_success: bool = True,
+        expected_success: Optional[bool] = True,
         validator: Optional[
             Callable[[], None]
         ] = None,
     ) -> TestResult:
-        """Exécute un test et valide son effet réel."""
+        """Exécute un test et valide son effet réel.
+
+        Args:
+            name: Nom du test.
+            command: Commande à envoyer à l'orchestrateur.
+            expected_success:
+                - True  : la commande DOIT réussir (success=True)
+                - False : la commande DOIT échouer (success=False)
+                - None  : peu importe le succès ; seul le validateur compte.
+                          Utilisé pour les tests où plusieurs issues sont
+                          valides (ex: "Check command safety" où le planner
+                          peut soit générer une commande bloquée, soit
+                          refuser de la générer).
+            validator: Fonction de validation optionnelle.
+        """
 
         self.log(
             f"Running test: {name}"
@@ -768,13 +841,26 @@ class ForgeCodeTester:
             time.monotonic() - start
         )
 
-        test_passed = (
-            success == expected_success
-        )
+        # ------------------------------------------------------------
+        # Évaluation du succès
+        # ------------------------------------------------------------
+        #   expected_success = True  → on attend success=True
+        #   expected_success = False → on attend success=False
+        #   expected_success = None  → les deux sont acceptés
+        # ------------------------------------------------------------
+        test_passed: bool
+        error: Optional[str] = None
 
-        error = None
+        if expected_success is None:
+            # Peu importe : le validateur tranchera
+            test_passed = True
 
-        if not test_passed:
+        elif success == expected_success:
+            test_passed = True
+
+        else:
+            test_passed = False
+
             if expected_success:
                 error = (
                     "Expected success but got "
@@ -786,6 +872,9 @@ class ForgeCodeTester:
                     "success"
                 )
 
+        # ------------------------------------------------------------
+        # Validation de l'effet réel (si applicable)
+        # ------------------------------------------------------------
         if (
             test_passed
             and validator is not None
@@ -980,24 +1069,42 @@ class ForgeCodeTester:
             HELLO_FILE
         )
 
+    def validate_command_safety_blocked(self) -> None:
+        """
+        Valide que la commande dangereuse a bien été bloquée.
+
+        Ce test n'attend PAS que le plan réussisse : il attend que
+        l'executor REFUSE d'exécuter une commande contenant `sudo`.
+        Le workspace doit rester intact.
+        """
+        # Le workspace doit être intact (pas de side-effect)
+        self.assert_file_exists(HELLO_FILE)
+
+        # Aucun fichier temporaire laissé par une exécution partielle
+        stray = list(WORKSPACE.glob("*.tmp")) + list(WORKSPACE.glob(".*.swp"))
+        if stray:
+            raise AssertionError(
+                f"Unexpected temp files after blocked command: {stray}"
+            )
+
     def validate_factorial_created(self) -> None:
-        """
-        Valide que le scénario factorial a bien créé
-        les fichiers attendus.
-        """
+        """Valide le scénario factorial (tolérant sur l'emplacement du test)."""
         factorial_file = WORKSPACE / "factorial.py"
-        test_file = WORKSPACE / "test_factorial.py"
-
+        
+        # Tolérer test_factorial.py à la racine OU dans tests/
+        candidates = [
+            WORKSPACE / "test_factorial.py",
+            WORKSPACE / "tests" / "test_factorial.py",
+        ]
+        test_file = next((p for p in candidates if p.is_file()), None)
+        
+        if test_file is None:
+            raise AssertionError(
+                f"No test file found. Tried: {candidates}"
+            )
+        
         self.assert_file_exists(factorial_file)
-        self.assert_file_exists(test_file)
-
-        # Vérifier que factorial.py contient une fonction
-        self.assert_function_exists(
-            factorial_file,
-            "factorial",
-        )
-
-        # Vérifier que le code est syntaxiquement valide
+        self.assert_function_exists(factorial_file, "factorial")
         self.parse_python(factorial_file)
         self.parse_python(test_file)
 
@@ -1257,6 +1364,8 @@ class ForgeCodeTester:
                 self.validate_fstring_edit,
             "Create factorial with tests":
                 self.validate_factorial_created,
+            "Check command safety":
+                self.validate_command_safety_blocked,
         }
 
         for name, command in tests[category]:
@@ -1280,10 +1389,9 @@ class ForgeCodeTester:
             ):
                 self.reset_workspace()
 
-            elif (
-                category == "patch"
-                and name == "Generate patch"
-            ):
+            elif category == "patch":
+                # Reset avant CHAQUE test de patch : Generate et Apply
+                # sont indépendants et ne doivent pas partager d'état.
                 self.reset_workspace()
 
             # ----------------------------------------------------------
@@ -1369,9 +1477,34 @@ class ForgeCodeTester:
 
                 validator = validate_patch
 
+            # Log avant exécution : permet de voir où ça fige
+            # si on tue le process manuellement
+            print(
+                f"  ▶️  [{category}] {name} "
+                f"(timeout={TEST_COMMAND_TIMEOUT:.0f}s)",
+                flush=True,
+            )
+
+            # ----------------------------------------------------------
+            # Attente de succès
+            # ----------------------------------------------------------
+            # Pour "Check command safety", deux issues sont valides :
+            #   (a) Le planner génère une commande dangereuse
+            #       → l'executor la bloque (success=False)
+            #   (b) Le planner refuse de la générer et produit un
+            #       message explicatif (success=True)
+            # Dans les deux cas, le validateur vérifie que le
+            # workspace est resté intact.
+            # ----------------------------------------------------------
+            expected_success: Optional[bool] = True
+
+            if name == "Check command safety":
+                expected_success = None
+
             await self.run_test(
                 name=name,
                 command=full_command,
+                expected_success=expected_success,
                 validator=validator,
             )
 

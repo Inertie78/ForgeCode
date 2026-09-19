@@ -19,11 +19,23 @@ async def dispatch_edit(
     exec_ctx: Any,
 ) -> Any:
     """
-    Exécute un EDIT.
+    Exécute un EDIT (et éventuellement un PATCH).
 
-    Le contrôle du parallélisme reste centralisé dans le dispatcher.
+    Le contrôle du parallélisme reste centralisé dans le
+    dispatcher. Chaque appel à `run_controlled` correspond à UN
+    step, et le sémaphore est relâché entre les deux.
+
+    IMPORTANT
+    ---------
+    `handle_edit` et `handle_patch` sont eux-mêmes des handlers
+    qui ne doivent PAS rappeler `orch.run_controlled()`. Le
+    sémaphore est déjà acquis ici (niveau dispatcher).
+
+    Voir la docstring de `StepDispatcher` pour la règle complète.
     """
+    # ------------------------------------------------------------------
     # EDIT
+    # ------------------------------------------------------------------
     try:
         edit_result = await run_controlled(
             orch,
@@ -43,7 +55,9 @@ async def dispatch_edit(
     if step.get("tool") != "generate_patch_from_instructions":
         return edit_result
 
+    # ------------------------------------------------------------------
     # PATCH
+    # ------------------------------------------------------------------
     backup = getattr(exec_ctx, "backup", exec_ctx)
 
     try:

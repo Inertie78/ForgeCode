@@ -271,70 +271,110 @@ class TestEnhancePlan:
 
 
 # ===========================================================================
-# deduplicate_file_actions
+# deduplicate_file_actions — NOUVEAU CONTRAT (post-correctif 1)
 # ===========================================================================
 
 class TestDeduplicateFileActions:
+    """
+    Tests du nouveau contrat de dédup sémantique.
+
+    Règles :
+    - read_file : dédupliqué par (tool, path)
+    - write_file / edit_file / generate_patch / etc. : JAMAIS dédupliqués
+    - steps sans path (review, finish) : préservés
+    """
+
+    # ------------------------------------------------------------------
+    # Cas limites (récupérés de l'ancienne version)
+    # ------------------------------------------------------------------
+
     def test_empty_list(self):
+        """Liste vide → liste vide."""
         assert deduplicate_file_actions([]) == []
 
     def test_steps_without_path_kept(self):
+        """Steps sans 'path' (review, finish) → préservés tels quels."""
         steps = [
             {"type": "review"},
             {"type": "finish"},
         ]
         assert deduplicate_file_actions(steps) == steps
 
-    def test_duplicate_path_removed(self):
+    # ------------------------------------------------------------------
+    # Nouveau contrat : read_file dédupliqué
+    # ------------------------------------------------------------------
+
+    def test_read_duplicate_removed(self):
+        """Deux read_file sur le même path → 1 seul."""
         steps = [
-            {"path": "a.py", "tool": "edit_file"},
-            {"path": "a.py", "tool": "write_file"},
+            {"path": "a.py", "tool": "read_file"},
+            {"path": "a.py", "tool": "read_file"},
         ]
         result = deduplicate_file_actions(steps)
         assert len(result) == 1
-        assert result[0]["tool"] == "edit_file"
 
-    def test_different_paths_kept(self):
+    def test_mixed_read_and_write(self):
+        """read_file dédupliqué, write_file préservé."""
         steps = [
-            {"path": "a.py"},
-            {"path": "b.py"},
+            {"path": "a.py", "tool": "read_file"},
+            {"path": "a.py", "tool": "read_file"},
+            {"path": "a.py", "tool": "write_file"},
+        ]
+        result = deduplicate_file_actions(steps)
+        assert len(result) == 2  # 1 read + 1 write
+        assert [s["tool"] for s in result] == ["read_file", "write_file"]
+
+    def test_different_paths_not_deduplicated(self):
+        """Paths différents → rien dédupliqué (même tool)."""
+        steps = [
+            {"path": "a.py", "tool": "read_file"},
+            {"path": "b.py", "tool": "read_file"},
         ]
         result = deduplicate_file_actions(steps)
         assert len(result) == 2
 
-    def test_normalize_leading_dot_slash(self):
-        steps = [
-            {"path": "./a.py"},
-            {"path": "a.py"},
-        ]
-        result = deduplicate_file_actions(steps)
-        assert len(result) == 1
+    # ------------------------------------------------------------------
+    # Nouveau contrat : tools séquentiels JAMAIS dédupliqués
+    # ------------------------------------------------------------------
 
-    def test_normalize_leading_slash(self):
+    def test_sequential_tools_never_deduplicated(self):
+        """write_file / edit_file sur le même path → préservés."""
         steps = [
-            {"path": "/a.py"},
-            {"path": "a.py"},
+            {"path": "a.py", "tool": "write_file"},
+            {"path": "a.py", "tool": "write_file"},
         ]
         result = deduplicate_file_actions(steps)
-        assert len(result) == 1
+        assert len(result) == 2
+
+    def test_generate_patch_sequential_preserved(self):
+        """Le cas réel du correctif 1 : 3 generate_patch préservés."""
+        steps = [
+            {"path": "arch.dot", "tool": "generate_patch_from_instructions"},
+            {"path": "arch.dot", "tool": "generate_patch_from_instructions"},
+            {"path": "arch.dot", "tool": "generate_patch_from_instructions"},
+        ]
+        result = deduplicate_file_actions(steps)
+        assert len(result) == 3
+
+    # ------------------------------------------------------------------
+    # Ordre préservé
+    # ------------------------------------------------------------------
 
     def test_preserves_order(self):
+        """Ordre préservé malgré la dédup des read."""
         steps = [
-            {"path": "a.py", "tool": "first"},
-            {"path": "b.py", "tool": "second"},
-            {"path": "a.py", "tool": "third"},
+            {"path": "a.py", "tool": "read_file"},
+            {"path": "b.py", "tool": "read_file"},
+            {"path": "a.py", "tool": "read_file"},   # doublon → retiré
+            {"path": "b.py", "tool": "write_file"},
         ]
         result = deduplicate_file_actions(steps)
-        assert [s["tool"] for s in result] == ["first", "second"]
-
-    def test_target_file_field(self):
-        """Utilise 'target_file' comme fallback de 'path'."""
-        steps = [
-            {"target_file": "a.py"},
-            {"path": "a.py"},
+        # 1 a.py read + 1 b.py read + 1 b.py write = 3
+        assert [s["tool"] for s in result] == [
+            "read_file", "read_file", "write_file",
         ]
-        result = deduplicate_file_actions(steps)
-        assert len(result) == 1
+        # Vérifie aussi que l'ordre des paths est bien préservé
+        assert [s["path"] for s in result] == ["a.py", "b.py", "b.py"]
 
 
 # ===========================================================================
@@ -443,10 +483,16 @@ class TestPreparePlan:
         assert "mal formé" in error["timeline"][0]
 
     def test_deduplication_applied(self):
+        """
+        Deux read_file sur le même path → 1 après prepare_plan.
+
+        NOTE : le step doit avoir 'tool': 'read_file' pour être dédupliqué
+        (nouveau contrat sémantique post-correctif 1).
+        """
         plan = {
             "steps": [
-                {"path": "a.py"},
-                {"path": "a.py"},
+                {"path": "a.py", "tool": "read_file"},
+                {"path": "a.py", "tool": "read_file"},
             ]
         }
         prepared, error = prepare_plan(plan)

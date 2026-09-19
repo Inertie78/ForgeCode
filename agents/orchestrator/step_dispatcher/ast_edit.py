@@ -47,6 +47,14 @@ async def _execute_ast_tool(
     """
     Exécute le tool ast_edit et retourne son résultat brut.
 
+    IMPORTANT — PARALLÉLISME
+    ------------------------
+    `run_controlled` est appelé ICI, au niveau dispatcher.
+    C'est le SEUL niveau autorisé à acquérir le sémaphore.
+
+    Le tool `ast_edit` (dans tools/ast/) ne doit PAS rappeler
+    `orch.run_controlled()`.
+
     En cas d'exception, retourne un dict d'erreur structuré.
     """
     try:
@@ -87,8 +95,15 @@ async def dispatch_ast_edit(
     Orchestration :
         1. Résolution du tool (pré-conditions)
         2. Préparation des paramètres
-        3. Exécution du tool
+        3. Exécution du tool (via `_execute_ast_tool` qui
+           appelle `run_controlled`)
         4. Consommation de force_ast_error si actif
+
+    RESPONSABILITÉ DU PARALLÉLISME
+    -----------------------------
+    C'est CE module (via `_execute_ast_tool`) qui acquiert
+    le sémaphore, au niveau dispatcher. Les pré-conditions et
+    le tool lui-même ne doivent PAS l'acquérir.
     """
     tool, error = resolve_ast_edit_tool(orch)
     if error is not None:

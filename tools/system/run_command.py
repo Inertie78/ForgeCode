@@ -50,18 +50,22 @@ class RunCommandTool(Tool):
         "sans utiliser de shell."
     )
 
-    FORBIDDEN_TOKENS: frozenset[str] = frozenset(
-        {
-            "rm",
-            "shutdown",
-            "reboot",
-            "halt",
-            "poweroff",
-            "mkfs",
-            "mount",
-            "umount",
-        }
-    )
+    FORBIDDEN_TOKENS: frozenset[str] = frozenset({
+        "rm",
+        "shutdown",
+        "reboot",
+        "halt",
+        "poweroff",
+        "mkfs",
+        "mount",
+        "umount",
+        # 🆕 Sécurité : empêcher l'escalade de privilèges
+        "sudo",
+        "su",
+        "doas",
+        "pkexec",
+        "runuser",
+    })
 
     async def run(self, **kwargs: Any) -> ToolResult:
         """Exécute une commande sans shell dans la sandbox."""
@@ -174,8 +178,13 @@ class RunCommandTool(Tool):
         """
         Vérifie que la commande ne contient pas
         de binaire explicitement interdit.
-        """
 
+        NOTE SÉCURITÉ :
+            `create_subprocess_exec` ne passe PAS par un shell,
+            donc les métacaractères (`|`, `>`, `<`, `&`, `;`)
+            sont traités comme des arguments littéraux.
+            Ils sont donc INOFFENSIFS et n'ont pas besoin d'être bloqués.
+        """
         command_names = {
             token.rsplit("/", 1)[-1]
             for token in tokens
@@ -214,7 +223,6 @@ class RunCommandTool(Tool):
         command: str,
     ) -> asyncio.subprocess.Process | ToolResult:
         """Démarre le processus sans shell."""
-
         try:
             return await asyncio.create_subprocess_exec(
                 *tokens,
@@ -222,46 +230,30 @@ class RunCommandTool(Tool):
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,
             )
-
         except FileNotFoundError as exc:
             return RunCommandTool._error(
                 f"Command not found: {tokens[0]}",
-                metadata={
-                    "command": command,
-                    "exception_type": type(exc).__name__,
-                    "cwd": str(cwd),
-                },
+                metadata=RunCommandTool._error_meta(command, cwd, exc),
             )
-
         except PermissionError as exc:
             return RunCommandTool._error(
                 f"Permission denied: {exc}",
-                metadata={
-                    "command": command,
-                    "exception_type": type(exc).__name__,
-                    "cwd": str(cwd),
-                },
+                metadata=RunCommandTool._error_meta(command, cwd, exc),
             )
-
-        except OSError as exc:
-            return RunCommandTool._error(
-                str(exc),
-                metadata={
-                    "command": command,
-                    "exception_type": type(exc).__name__,
-                    "cwd": str(cwd),
-                },
-            )
-
         except Exception as exc:
             return RunCommandTool._error(
                 str(exc),
-                metadata={
-                    "command": str(command),
-                    "exception_type": type(exc).__name__,
-                    "cwd": str(cwd),
-                },
+                metadata=RunCommandTool._error_meta(command, cwd, exc),
             )
+
+    @staticmethod
+    def _error_meta(command: str, cwd: Any, exc: BaseException) -> dict[str, Any]:
+        """Métadonnées d'erreur uniformes."""
+        return {
+            "command": command,
+            "exception_type": type(exc).__name__,
+            "cwd": str(cwd),
+        }
 
     # ------------------------------------------------------------------
     # COMMUNICATION
@@ -275,18 +267,12 @@ class RunCommandTool(Tool):
         cwd: Any,
     ) -> tuple[bytes, bytes] | ToolResult:
         """Attend la fin du processus avec timeout."""
-
         try:
             stdout, stderr = await asyncio.wait_for(
-                process.communicate(),
-                timeout=timeout,
+                process.communicate(), timeout=timeout
             )
-
         except asyncio.TimeoutError:
-            await RunCommandTool._terminate_process(
-                process
-            )
-
+            await RunCommandTool._terminate_process(process)
             return RunCommandTool._error(
                 f"Command timed out after {timeout}s",
                 metadata={
@@ -296,25 +282,15 @@ class RunCommandTool(Tool):
                     "cwd": str(cwd),
                 },
             )
-
         except Exception as exc:
-            await RunCommandTool._terminate_process(
-                process
-            )
-
+            await RunCommandTool._terminate_process(process)
             return RunCommandTool._error(
                 str(exc),
-                metadata={
-                    "command": command,
-                    "exception_type": type(exc).__name__,
-                    "cwd": str(cwd),
-                },
+                metadata=RunCommandTool._error_meta(command, cwd, exc),
             )
 
-        return (
-            stdout or b"",
-            stderr or b"",
-        )
+        return stdout or b"", stderr or b""
+
 
     @staticmethod
     async def _terminate_process(

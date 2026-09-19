@@ -1,4 +1,4 @@
-# agents/orchestrator/executor/error_runner.py
+# agents/orchestrator/executor/debugger/error_runner.py
 
 """
 Exécution du DebuggerAgent après une erreur technique.

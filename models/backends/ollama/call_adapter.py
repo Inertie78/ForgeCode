@@ -3,6 +3,12 @@
 from __future__ import annotations
 
 import asyncio
+from typing import Any, Optional
+
+
+# Fallback si aucun timeout n'est fourni explicitement.
+DEFAULT_ADAPTER_TIMEOUT = 330.0
+DEFAULT_EMBEDDING_TIMEOUT = 60.0
 
 
 class OllamaCallAdapter:
@@ -11,13 +17,18 @@ class OllamaCallAdapter:
 
     Objectifs :
     - ne jamais bloquer l'event loop ;
-    - appliquer un timeout ;
+    - appliquer un timeout asyncio (ceinture de sécurité) ;
     - convertir les timeouts asyncio en TimeoutError classique.
+
+    ⚠️ Important : le `wait_for` asyncio NE PEUT PAS interrompre un thread
+    bloqué dans httpx. Le vrai timeout qui libère le thread est configuré
+    sur le `ollama.Client` (voir `ollama_model.py`). Ce `wait_for` est une
+    ceinture de sécurité supplémentaire côté event loop.
     """
 
     def __init__(
         self,
-        timeout: float = 300.0,
+        timeout: float = DEFAULT_ADAPTER_TIMEOUT,
     ):
         self.timeout = timeout
 
@@ -27,30 +38,35 @@ class OllamaCallAdapter:
 
     async def run_chat(
         self,
-        client,
-        payload,
-    ):
+        client: Any,
+        payload: dict,
+        timeout: Optional[float] = None,
+    ) -> Any:
         """
         Exécute client.chat() dans un thread.
-        """
 
-        def _call():
-            return client.chat(
-                **payload
-            )
+        Args:
+            client: instance ollama.Client
+            payload: arguments de client.chat()
+            timeout: override du timeout par défaut (secondes)
+        """
+        effective_timeout = (
+            timeout if timeout is not None else self.timeout
+        )
+
+        def _call() -> Any:
+            return client.chat(**payload)
 
         try:
             return await asyncio.wait_for(
-                asyncio.to_thread(
-                    _call
-                ),
-                timeout=self.timeout,
+                asyncio.to_thread(_call),
+                timeout=effective_timeout,
             )
 
         except asyncio.TimeoutError as exc:
             raise TimeoutError(
                 "Ollama chat request timed out "
-                f"after {self.timeout} seconds."
+                f"after {effective_timeout:.0f} seconds."
             ) from exc
 
     # ---------------------------------------------------------
@@ -59,28 +75,33 @@ class OllamaCallAdapter:
 
     async def run_embedding(
         self,
-        client,
-        payload,
-    ):
+        client: Any,
+        payload: dict,
+        timeout: Optional[float] = None,
+    ) -> Any:
         """
         Exécute client.embeddings() dans un thread.
-        """
 
-        def _call():
-            return client.embeddings(
-                **payload
-            )
+        Les embeddings sont en général beaucoup plus rapides
+        qu'un chat : on utilise un timeout plus court par défaut.
+        """
+        effective_timeout = (
+            timeout
+            if timeout is not None
+            else min(self.timeout, DEFAULT_EMBEDDING_TIMEOUT)
+        )
+
+        def _call() -> Any:
+            return client.embeddings(**payload)
 
         try:
             return await asyncio.wait_for(
-                asyncio.to_thread(
-                    _call
-                ),
-                timeout=self.timeout,
+                asyncio.to_thread(_call),
+                timeout=effective_timeout,
             )
 
         except asyncio.TimeoutError as exc:
             raise TimeoutError(
                 "Ollama embedding request timed out "
-                f"after {self.timeout} seconds."
+                f"after {effective_timeout:.0f} seconds."
             ) from exc

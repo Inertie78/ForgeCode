@@ -88,14 +88,12 @@ DEFAULT_LANGUAGE: str = "python"
 DEFAULT_OPERATION: str = "replace_body"
 DEFAULT_MAX_DEPTH: int = 4
 DEFAULT_MAX_RESULTS: int = 50
-DEFAULT_TIMEOUT: int = 30
+DEFAULT_TIMEOUT: int = 60
 DEFAULT_MAX_OUTPUT: int = 8000
 
 DEFAULT_ANALYSIS_CONTENT: str = "No analysis provided"
 DEFAULT_INSTRUCTIONS: str = "No instructions provided"
 DEFAULT_APPEND_CONTENT: str = "Append content to file"
-DEFAULT_NO_COMMAND: str = "echo 'No command provided'"
-
 
 # ---------------------------------------------------------------------------
 # PATH NORMALIZATION

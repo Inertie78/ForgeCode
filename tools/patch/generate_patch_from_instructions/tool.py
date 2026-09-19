@@ -112,22 +112,12 @@ class GeneratePatchFromInstructionsTool(Tool):
     # VALIDATION
     # ================================================================
 
-    def _validate_input(
-        self,
-        path: str,
-        instructions: str,
-    ) -> ToolResult | None:
-        if self.llm is None:
-            return error_result(
-                "LLM is not configured for generate_patch_from_instructions."
-            )
-
+    def _validate_input(self, path: str, instructions: str) -> ToolResult | None:
+        # NOTE : la vérification de self.llm est faite dans run().
         if not path or not path.strip():
             return error_result("Path cannot be empty.")
-
         if not instructions or not instructions.strip():
             return error_result("Instructions cannot be empty.")
-
         return None
 
     # ================================================================

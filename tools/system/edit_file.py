@@ -52,22 +52,13 @@ class EditFileTool(Tool):
 
         args = EditFileArgs(**kwargs)
 
-        target_result = self._resolve_target(args.path)
+        target = self._resolve_target(args.path)
+        if isinstance(target, ToolResult):
+            return target
 
-        if isinstance(target_result, ToolResult):
-            return target_result
-
-        target = target_result
-
-        old_content_result = await self._read_file(
-            target=target,
-            path=args.path,
-        )
-
-        if isinstance(old_content_result, ToolResult):
-            return old_content_result
-
-        old_content = old_content_result
+        old_content = await self._read_file(target=target, path=args.path)
+        if isinstance(old_content, ToolResult):
+            return old_content
 
         if old_content == args.new_content:
             return self._no_changes_result(
@@ -75,44 +66,76 @@ class EditFileTool(Tool):
                 content=old_content,
             )
 
-        diff_result = await self._generate_diff(
+        diff = await self._generate_diff(
             path=args.path,
             old_content=old_content,
             new_content=args.new_content,
         )
+        if isinstance(diff, ToolResult):
+            return diff
 
-        if isinstance(diff_result, ToolResult):
-            return diff_result
-
-        diff_output = diff_result
-
-        patch_result = await self._apply_patch(
-            diff=diff_output,
-            cwd=target.parent,
-        )
-
-        if isinstance(patch_result, ToolResult):
-            return patch_result
+        patch_error = await self._apply_patch(diff=diff, cwd=target.parent)
+        if isinstance(patch_error, ToolResult):
+            return patch_error
 
         return await self._verify_result(
             target=target,
             path=args.path,
             old_content=old_content,
-            diff=diff_output,
+            diff=diff,
         )
+
+    # ------------------------------------------------------------------
+    # HELPER : UNWRAP TOOL RESULT
+    # ------------------------------------------------------------------
+
+    @staticmethod
+    def _unwrap_tool_result(
+        result: Any,
+        *,
+        default_error: str,
+        metadata: dict[str, Any],
+        expect_type: type,
+    ) -> Any | ToolResult:
+        """
+        Normalise un résultat d'appel de tool.
+
+        - ToolResult en échec  → ToolResult d'erreur
+        - ToolResult en succès → result.output (avec vérif de type optionnelle)
+        - Résultat direct      → résultat (avec vérif de type optionnelle)
+        """
+        # 1. Cas ToolResult
+        if isinstance(result, ToolResult):
+            if not result.success:
+                return EditFileTool._error(
+                    result.error or default_error,
+                    metadata=metadata,
+                )
+
+            value: Any = result.output
+
+        # 2. Cas résultat direct
+        else:
+            value = result
+
+        # 3. Vérification de type optionnelle
+        if expect_type is not Any and not isinstance(value, expect_type):
+            return EditFileTool._error(
+                f"Expected {expect_type.__name__}, "
+                f"got {type(value).__name__}",
+                metadata=metadata,
+            )
+
+        return value
 
     # ------------------------------------------------------------------
     # TARGET
     # ------------------------------------------------------------------
 
-    def _resolve_target(
-        self,
-        path: str,
-    ) -> Any | ToolResult:
+    def _resolve_target(self, path: str) -> Any | ToolResult:
         """Résout et valide le fichier dans la sandbox."""
 
         sandbox = self.get_sandbox()
-
         if sandbox is None:
             return self._error(
                 "Sandbox not initialized for edit_file",
@@ -121,13 +144,8 @@ class EditFileTool(Tool):
 
         try:
             target = sandbox.resolve(path)
-
         except SandboxError as exc:
-            return self._error(
-                str(exc),
-                metadata={"path": path},
-            )
-
+            return self._error(str(exc), metadata={"path": path})
         except Exception as exc:
             return self._error(
                 f"Failed to resolve file: {exc}",
@@ -193,44 +211,22 @@ class EditFileTool(Tool):
 
         try:
             diff_tool = GenerateDiffTool()
-
             result = await diff_tool.run(
                 path=path,
                 old_code=old_content,
                 new_code=new_content,
             )
-
         except Exception as exc:
             return EditFileTool._error(
                 f"Failed to generate diff: {exc}",
                 metadata={"path": path},
             )
 
-        if isinstance(result, ToolResult):
-            if not result.success:
-                return EditFileTool._error(
-                    result.error or "Diff generation failed",
-                    metadata={
-                        "path": path,
-                    },
-                )
-
-            if not isinstance(result.output, str):
-                return EditFileTool._error(
-                    "GenerateDiffTool returned invalid output",
-                    metadata={"path": path},
-                )
-
-            return result.output
-
-        if isinstance(result, str):
-            return result
-
-        return EditFileTool._error(
-            "GenerateDiffTool returned an invalid result type",
-            metadata={
-                "path": path,
-            },
+        return EditFileTool._unwrap_tool_result(
+            result,
+            default_error="Diff generation failed",
+            metadata={"path": path},
+            expect_type=str,
         )
 
     # ------------------------------------------------------------------
@@ -242,48 +238,45 @@ class EditFileTool(Tool):
         diff: str,
         cwd: Any,
     ) -> ToolResult | None:
-        """Applique le patch généré."""
+        """
+        Applique le patch généré.
+
+        Retourne None en cas de succès,
+        un ToolResult d'erreur en cas d'échec.
+        """
 
         try:
             patch_tool = ApplyPatchTool()
-
             result = await patch_tool.run(
                 patch=diff,
                 cwd=str(cwd),
             )
-
         except Exception as exc:
             return EditFileTool._error(
                 f"Failed to apply patch: {exc}",
-                metadata={
-                    "cwd": str(cwd),
-                },
+                metadata={"cwd": str(cwd)},
             )
 
+        # Format moderne : ToolResult
         if isinstance(result, ToolResult):
             if result.success:
                 return None
-
             return EditFileTool._error(
                 result.error or "Patch failed to apply",
-                metadata={
-                    "cwd": str(cwd),
-                    "patch": diff,
-                },
+                metadata={"cwd": str(cwd), "patch": diff},
             )
 
-        if not isinstance(result, dict):
-            return EditFileTool._error(
-                "Patch tool returned an invalid result",
-                metadata={
-                    "cwd": str(cwd),
-                },
+        # Ancien format : dict avec returncode
+        if isinstance(result, dict):
+            return EditFileTool._normalize_patch_result(
+                result=result,
+                diff=diff,
+                cwd=cwd,
             )
 
-        return EditFileTool._normalize_patch_result(
-            result=result,
-            diff=diff,
-            cwd=cwd,
+        return EditFileTool._error(
+            "Patch tool returned an invalid result",
+            metadata={"cwd": str(cwd)},
         )
 
     # ------------------------------------------------------------------
@@ -298,21 +291,13 @@ class EditFileTool(Tool):
     ) -> ToolResult | None:
         """Normalise l'ancien format de retour d'ApplyPatchTool."""
 
-        returncode = result.get(
-            "returncode",
-            0,
-        )
-
+        returncode = result.get("returncode", 0)
         if returncode == 0:
             return None
 
         error = result.get("error")
-
         if not error:
-            error = result.get(
-                "stderr",
-                "Patch failed to apply",
-            )
+            error = result.get("stderr", "Patch failed to apply")
 
         return EditFileTool._error(
             f"Patch failed: {error}",
@@ -346,17 +331,12 @@ class EditFileTool(Tool):
 
         except OSError as exc:
             return EditFileTool._error(
-                (
-                    "Patch applied but result could not "
-                    f"be read: {exc}"
-                ),
+                f"Patch applied but result could not be read: {exc}",
                 metadata={
                     "path": path,
                     "diff": diff,
                 },
             )
-
-        changed = final_content != old_content
 
         return ToolResult(
             success=True,
@@ -366,7 +346,7 @@ class EditFileTool(Tool):
                 "path": path,
                 "bytes": len(final_content.encode("utf-8")),
                 "diff": diff,
-                "changed": changed,
+                "changed": final_content != old_content,
             },
         )
 
@@ -379,7 +359,7 @@ class EditFileTool(Tool):
         path: str,
         content: str,
     ) -> ToolResult:
-        """Retourne le résultat lorsqu'aucune modification n'est nécessaire."""
+        """Résultat lorsqu'aucune modification n'est nécessaire."""
 
         return ToolResult(
             success=True,

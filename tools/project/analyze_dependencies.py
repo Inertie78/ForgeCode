@@ -4,248 +4,218 @@ from __future__ import annotations
 
 import json
 import re
+import tomllib
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any
 
+from core.logger import LoggerManager
 from tools.base_tool import Tool, ToolResult
+
+logger = LoggerManager.get_logger(__name__)
 
 
 class AnalyzeDependenciesTool(Tool):
-    """
-    Tool pour analyser les dépendances du projet.
-    """
-
     name = "analyze_dependencies"
     description = (
         "Analyze project dependencies from requirements.txt, "
         "package.json, Cargo.toml, etc."
     )
 
+    # Table de dispatch : filename -> parser
+    _PARSERS: dict[str, str] = {
+        "requirements.txt": "_parse_requirements",
+        "package.json": "_parse_package_json",
+        "Cargo.toml": "_parse_cargo_toml",
+        "pyproject.toml": "_parse_pyproject_toml",
+        "poetry.lock": "_parse_poetry_lock",
+        "yarn.lock": "_parse_yarn_lock",
+        "package-lock.json": "_parse_package_lock",
+    }
+
     async def run(self, **kwargs: Any) -> ToolResult:
-        """
-        Analyse les dépendances du projet.
-
-        Args:
-            root: Chemin racine du projet (défaut: workspace)
-        """
         root = kwargs.get("root", "workspace")
-
         try:
             dependencies = await self._analyze(root)
-
             return ToolResult(
                 success=True,
                 output=dependencies,
-                metadata={"root": root, "files_found": len(dependencies.get("files", []))},
+                metadata={
+                    "root": root,
+                    "files_found": len(dependencies.get("files", [])),
+                },
             )
-
-        except Exception as e:
+        except Exception as exc:
             return ToolResult(
                 success=False,
                 output=None,
-                error=f"Failed to analyze dependencies: {e}",
+                error=f"Failed to analyze dependencies: {exc}",
             )
 
-    async def _analyze(self, root: str) -> Dict[str, Any]:
-        """Analyse les dépendances du projet."""
-
+    async def _analyze(self, root: str) -> dict[str, Any]:
         root_path = Path(root).resolve()
-
         if not root_path.exists():
             raise FileNotFoundError(f"Root directory not found: {root}")
 
-        result = {
+        result: dict[str, Any] = {
             "files": [],
             "dependencies": {},
             "dev_dependencies": {},
             "summary": {},
         }
 
-        # Fichiers de dépendances supportés
-        dep_files = {
-            "requirements.txt": self._parse_requirements,
-            "package.json": self._parse_package_json,
-            "Cargo.toml": self._parse_cargo_toml,
-            "pyproject.toml": self._parse_pyproject_toml,
-            "poetry.lock": self._parse_poetry_lock,
-            "yarn.lock": self._parse_yarn_lock,
-            "package-lock.json": self._parse_package_lock,
-        }
-
-        for filename, parser in dep_files.items():
+        for filename, method_name in self._PARSERS.items():
             file_path = root_path / filename
-            if file_path.exists():
-                try:
-                    deps = await parser(file_path)
-                    if deps:
-                        result["files"].append(filename)
-                        result["dependencies"].update(deps.get("dependencies", {}))
-                        result["dev_dependencies"].update(deps.get("dev_dependencies", {}))
-                except Exception:
-                    pass
+            if not file_path.exists():
+                continue
 
-        # Résumé
-        result["summary"]["total_dependencies"] = len(result["dependencies"])
-        result["summary"]["total_dev_dependencies"] = len(result["dev_dependencies"])
-        result["summary"]["total_files"] = len(result["files"])
+            parser = getattr(self, method_name)
+            try:
+                deps = await parser(file_path)
+            except Exception as exc:
+                logger.warning(
+                    "⚠️ [AnalyzeDependencies] %s parse failed: %s",
+                    filename, exc,
+                )
+                continue
 
+            if not deps:
+                continue
+
+            result["files"].append(filename)
+            result["dependencies"].update(deps.get("dependencies", {}))
+            result["dev_dependencies"].update(deps.get("dev_dependencies", {}))
+
+        result["summary"] = {
+            "total_dependencies": len(result["dependencies"]),
+            "total_dev_dependencies": len(result["dev_dependencies"]),
+            "total_files": len(result["files"]),
+        }
         return result
 
-    async def _parse_requirements(self, file_path: Path) -> Dict[str, Any]:
-        """Parse requirements.txt."""
+    # ------------------------------------------------------------------
+    # Helpers de parsing
+    # ------------------------------------------------------------------
 
-        result = {"dependencies": {}, "dev_dependencies": {}}
+    @staticmethod
+    def _dep_entry(
+        version: str,
+        source: Path,
+        operator: str | None = None,
+    ) -> dict[str, Any]:
+        entry: dict[str, Any] = {"version": version, "source": str(source)}
+        if operator:
+            entry["operator"] = operator
+        return entry
+
+    @staticmethod
+    def _load_toml(path: Path) -> dict[str, Any]:
+        with open(path, "rb") as f:
+            return tomllib.load(f)
+
+    # ------------------------------------------------------------------
+    # Parsers
+    # ------------------------------------------------------------------
+
+    async def _parse_requirements(self, file_path: Path) -> dict[str, Any]:
+        result: dict[str, Any] = {"dependencies": {}, "dev_dependencies": {}}
+        pattern = re.compile(r"^([a-zA-Z0-9_\-]+)([=<>~!]+)(.+)$")
 
         with open(file_path, "r", encoding="utf-8") as f:
-            for line in f:
-                line = line.strip()
+            for raw in f:
+                line = raw.strip()
                 if not line or line.startswith("#"):
                     continue
-                # Format: package==version ou package>=version
-                match = re.match(r"^([a-zA-Z0-9_\-]+)([=<>~!]+)(.+)$", line)
+                match = pattern.match(line)
                 if match:
                     name, operator, version = match.groups()
-                    result["dependencies"][name] = {
-                        "version": version,
-                        "operator": operator,
-                        "source": str(file_path),
-                    }
-
+                    result["dependencies"][name] = self._dep_entry(
+                        version, file_path, operator
+                    )
         return result
 
-    async def _parse_package_json(self, file_path: Path) -> Dict[str, Any]:
-        """Parse package.json."""
-
-        result = {"dependencies": {}, "dev_dependencies": {}}
-
-        with open(file_path, "r", encoding="utf-8") as f:
-            data = json.load(f)
+    async def _parse_package_json(self, file_path: Path) -> dict[str, Any]:
+        result: dict[str, Any] = {"dependencies": {}, "dev_dependencies": {}}
+        data = json.loads(file_path.read_text(encoding="utf-8"))
 
         for name, version in data.get("dependencies", {}).items():
-            result["dependencies"][name] = {
-                "version": version,
-                "source": str(file_path),
-            }
+            result["dependencies"][name] = self._dep_entry(version, file_path)
 
         for name, version in data.get("devDependencies", {}).items():
-            result["dev_dependencies"][name] = {
-                "version": version,
-                "source": str(file_path),
-            }
+            result["dev_dependencies"][name] = self._dep_entry(version, file_path)
 
         return result
 
-    async def _parse_cargo_toml(self, file_path: Path) -> Dict[str, Any]:
-        """Parse Cargo.toml (TOML simple)."""
-
-        result = {"dependencies": {}, "dev_dependencies": {}}
-
-        import tomllib
-
-        with open(file_path, "rb") as f:
-            data = tomllib.load(f)
+    async def _parse_cargo_toml(self, file_path: Path) -> dict[str, Any]:
+        result: dict[str, Any] = {"dependencies": {}, "dev_dependencies": {}}
+        data = self._load_toml(file_path)
 
         for name, version in data.get("dependencies", {}).items():
             if isinstance(version, dict):
                 version = version.get("version", "*")
-            result["dependencies"][name] = {
-                "version": version,
-                "source": str(file_path),
-            }
+            result["dependencies"][name] = self._dep_entry(version, file_path)
 
         return result
 
-    async def _parse_pyproject_toml(self, file_path: Path) -> Dict[str, Any]:
-        """Parse pyproject.toml (poetry, hatch, etc.)."""
-
-        result = {"dependencies": {}, "dev_dependencies": {}}
-
-        import tomllib
-
-        with open(file_path, "rb") as f:
-            data = tomllib.load(f)
+    async def _parse_pyproject_toml(self, file_path: Path) -> dict[str, Any]:
+        result: dict[str, Any] = {"dependencies": {}, "dev_dependencies": {}}
+        data = self._load_toml(file_path)
 
         # Poetry
-        if "tool" in data and "poetry" in data["tool"]:
-            poetry = data["tool"]["poetry"]
-            for name, version in poetry.get("dependencies", {}).items():
-                if name == "python":
-                    continue
-                result["dependencies"][name] = {
-                    "version": version if isinstance(version, str) else version.get("version", "*"),
-                    "source": str(file_path),
-                }
+        poetry = data.get("tool", {}).get("poetry", {})
+        for name, version in poetry.get("dependencies", {}).items():
+            if name == "python":
+                continue
+            if not isinstance(version, str):
+                version = version.get("version", "*")
+            result["dependencies"][name] = self._dep_entry(version, file_path)
 
-        # Hatch / PDM
-        if "project" in data:
-            for dep in data["project"].get("dependencies", []):
-                match = re.match(r"^([a-zA-Z0-9_\-]+)([=<>~!]+)(.+)$", dep)
-                if match:
-                    name, operator, version = match.groups()
-                    result["dependencies"][name] = {
-                        "version": version,
-                        "operator": operator,
-                        "source": str(file_path),
-                    }
+        # PEP 621
+        pattern = re.compile(r"^([a-zA-Z0-9_\-]+)([=<>~!]+)(.+)$")
+        for dep in data.get("project", {}).get("dependencies", []):
+            match = pattern.match(dep)
+            if match:
+                name, operator, version = match.groups()
+                result["dependencies"][name] = self._dep_entry(
+                    version, file_path, operator
+                )
 
         return result
 
-    async def _parse_poetry_lock(self, file_path: Path) -> Dict[str, Any]:
-        """Parse poetry.lock."""
-
-        result = {"dependencies": {}, "dev_dependencies": {}}
-
-        import tomllib
-
-        with open(file_path, "rb") as f:
-            data = tomllib.load(f)
+    async def _parse_poetry_lock(self, file_path: Path) -> dict[str, Any]:
+        result: dict[str, Any] = {"dependencies": {}, "dev_dependencies": {}}
+        data = self._load_toml(file_path)
 
         for pkg in data.get("package", []):
             name = pkg.get("name", "")
             version = pkg.get("version", "")
             if name and version:
-                result["dependencies"][name] = {
-                    "version": version,
-                    "source": str(file_path),
-                }
+                result["dependencies"][name] = self._dep_entry(version, file_path)
 
         return result
 
-    async def _parse_yarn_lock(self, file_path: Path) -> Dict[str, Any]:
-        """Parse yarn.lock (simple)."""
+    async def _parse_yarn_lock(self, file_path: Path) -> dict[str, Any]:
+        result: dict[str, Any] = {"dependencies": {}, "dev_dependencies": {}}
+        content = file_path.read_text(encoding="utf-8")
+        pattern = re.compile(
+            r'^([^@\n]+)@[^:]+:\s*\n\s+version "([^"]+)"',
+            re.MULTILINE,
+        )
 
-        result = {"dependencies": {}, "dev_dependencies": {}}
-
-        with open(file_path, "r", encoding="utf-8") as f:
-            content = f.read()
-
-        # Format: package@version: ... version "x.x.x"
-        pattern = r'^([^@\n]+)@[^:]+:\s*\n\s+version "([^"]+)"'
-        for match in re.finditer(pattern, content, re.MULTILINE):
+        for match in pattern.finditer(content):
             name, version = match.groups()
-            result["dependencies"][name] = {
-                "version": version,
-                "source": str(file_path),
-            }
+            result["dependencies"][name] = self._dep_entry(version, file_path)
 
         return result
 
-    async def _parse_package_lock(self, file_path: Path) -> Dict[str, Any]:
-        """Parse package-lock.json."""
-
-        result = {"dependencies": {}, "dev_dependencies": {}}
-
-        with open(file_path, "r", encoding="utf-8") as f:
-            data = json.load(f)
+    async def _parse_package_lock(self, file_path: Path) -> dict[str, Any]:
+        result: dict[str, Any] = {"dependencies": {}, "dev_dependencies": {}}
+        data = json.loads(file_path.read_text(encoding="utf-8"))
 
         for name, info in data.get("packages", {}).items():
             if name == "":
                 continue
             version = info.get("version", "")
             if version:
-                result["dependencies"][name] = {
-                    "version": version,
-                    "source": str(file_path),
-                }
+                result["dependencies"][name] = self._dep_entry(version, file_path)
 
         return result

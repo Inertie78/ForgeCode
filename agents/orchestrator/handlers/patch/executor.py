@@ -3,8 +3,27 @@
 """
 Exécution du pipeline PATCH.
 
-Responsabilité unique : appeler le pipeline sous contrôle
-du parallélisme.
+RESPONSABILITÉ UNIQUE
+---------------------
+Appeler `pipeline.run(...)` et convertir le résultat en
+`PipelineResult` normalisé.
+
+RÈGLE DE PARALLÉLISME (CRITIQUE)
+--------------------------------
+Le sémaphore `orch.parallel_semaphore` est acquis par le
+dispatcher, à un SEUL endroit de la pile d'appel :
+
+    step_dispatcher.generic.dispatch_handler
+        → step_dispatcher.runner.run_controlled
+            → orch.run_controlled
+                → async with orch.parallel_semaphore: ...
+
+Aucun descendant du handler PATCH (ce module inclus) NE DOIT
+rappeler `orch.run_controlled()`. Sinon : DEADLOCK quand
+`max_parallel_agents == 1`, car `asyncio.Semaphore` n'est PAS
+réentrant.
+
+Voir la docstring de `StepDispatcher` pour la règle complète.
 """
 
 from __future__ import annotations
@@ -51,32 +70,35 @@ async def execute_patch_pipeline(
     instructions: str,
 ) -> PipelineResult:
     """
-    Exécute le PatchPipeline.
+    Exécute le PatchPipeline SANS ré-acquérir le sémaphore.
+
+    Le contrôle du parallélisme a déjà été effectué en amont
+    par `dispatch_handler → run_controlled → orch.run_controlled`
+    (ou par `dispatch_edit → run_controlled → ...`).
+
+    Le paramètre `orch` est conservé pour compatibilité de
+    signature mais n'est PAS utilisé pour l'acquisition du
+    sémaphore.
 
     Args:
-        orch: Orchestrateur (fournit run_controlled)
-        pipeline: PatchPipeline à exécuter
-        ctx: Contexte
-        path: Chemin du fichier
-        instructions: Instructions du patch
+        orch: Orchestrateur (non utilisé pour le parallélisme).
+        pipeline: PatchPipeline à exécuter.
+        ctx: Contexte de l'agent.
+        path: Chemin du fichier à patcher.
+        instructions: Instructions du patch.
 
     Returns:
-        PipelineResult avec result OU error
+        PipelineResult avec `result` + `meta` OU `error`.
     """
     try:
-        # ✅ Créer une coroutine "lazy" qui ne sera exécutée
-        #    que si run_controlled l'attend réellement.
-        #    Évite le warning "coroutine was never awaited"
-        #    quand run_controlled est un mock qui n'attend pas.
-        async def _run_pipeline():
-            return await pipeline.run(
-                ctx,
-                path=path,
-                args={"instructions": instructions},
-            )
-
-        result, patch_meta = await orch.run_controlled(
-            _run_pipeline()
+        # ------------------------------------------------------------------
+        # Appel DIRECT — pas de orch.run_controlled() ici.
+        # Le sémaphore est DÉJÀ tenu par le dispatcher.
+        # ------------------------------------------------------------------
+        result, patch_meta = await pipeline.run(
+            ctx,
+            path=path,
+            args={"instructions": instructions},
         )
 
         return PipelineResult(

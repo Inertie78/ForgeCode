@@ -15,3 +15,10 @@ collect_ignore_glob = [
     "models/**/test_*.py",
     "sandbox/**/test_*.py",
 ]
+
+CONTROLLED_FILES = (
+    "test.txt",
+    "factorial.py",
+    "test_factorial.py",
+    "conftest.py",  # 🆕
+)

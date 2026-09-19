@@ -16,6 +16,21 @@ PYTEST := pytest
 TEST_RUNNER := ./run_tests.sh
 AUTOMATED_TEST := test_forgecode_automated.py
 
+# ============================================
+# OLLAMA SAFETY
+# ============================================
+# Limite à 1 modèle chargé en parallèle pour éviter les deadlocks
+# quand le pipeline enchaîne planner/coder/reviewer/architect.
+# Décharge après 60s d'inactivité.
+OLLAMA_ENV := \
+	OLLAMA_MAX_LOADED_MODELS=1 \
+	OLLAMA_NUM_PARALLEL=1 \
+	OLLAMA_KEEP_ALIVE=60s
+
+# Timeout global (secondes) pour la suite de tests automatisés.
+# Ceinture de sécurité ultime : si tout fige, make s'arrête.
+AUTOMATED_TIMEOUT := 3600
+
 
 # ============================================
 # PHONY TARGETS
@@ -219,11 +234,13 @@ test:
 
 test-automated:
 	@echo "🧪 Running ForgeCode automated tests..."
-	$(TEST_RUNNER)
+	@echo "   OLLAMA_MAX_LOADED_MODELS=1 KEEP_ALIVE=60s TIMEOUT=$(AUTOMATED_TIMEOUT)s"
+	$(OLLAMA_ENV) timeout $(AUTOMATED_TIMEOUT) $(TEST_RUNNER)
 
 test-automated-verbose:
 	@echo "🧪 Running ForgeCode automated tests (verbose)..."
-	$(TEST_RUNNER) --verbose
+	@echo "   OLLAMA_MAX_LOADED_MODELS=1 KEEP_ALIVE=60s TIMEOUT=$(AUTOMATED_TIMEOUT)s"
+	$(OLLAMA_ENV) timeout $(AUTOMATED_TIMEOUT) $(TEST_RUNNER) --verbose
 
 test-report:
 	@echo "📄 Showing ForgeCode test report..."
@@ -239,35 +256,38 @@ test-report:
 # TEST CATEGORIES
 # ============================================
 
+# Makefile
+# APRÈS :
+# ---------------------------------------------------------------------------
 test-filesystem:
-	$(TEST_RUNNER) --test filesystem
+	$(OLLAMA_ENV) timeout $(AUTOMATED_TIMEOUT) $(TEST_RUNNER) --test filesystem
 
 test-ast:
-	$(TEST_RUNNER) --test ast
+	$(OLLAMA_ENV) timeout $(AUTOMATED_TIMEOUT) $(TEST_RUNNER) --test ast
 
 test-patch:
-	$(TEST_RUNNER) --test patch
+	$(OLLAMA_ENV) timeout $(AUTOMATED_TIMEOUT) $(TEST_RUNNER) --test patch
 
 test-project:
-	$(TEST_RUNNER) --test project
+	$(OLLAMA_ENV) timeout $(AUTOMATED_TIMEOUT) $(TEST_RUNNER) --test project
 
 test-shell:
-	$(TEST_RUNNER) --test shell
+	$(OLLAMA_ENV) timeout $(AUTOMATED_TIMEOUT) $(TEST_RUNNER) --test shell
 
 test-web:
-	$(TEST_RUNNER) --test web
+	$(OLLAMA_ENV) timeout $(AUTOMATED_TIMEOUT) $(TEST_RUNNER) --test web
 
 test-git:
-	$(TEST_RUNNER) --test git
+	$(OLLAMA_ENV) timeout $(AUTOMATED_TIMEOUT) $(TEST_RUNNER) --test git
 
 test-autonomous:
-	$(TEST_RUNNER) --test autonomous
+	$(OLLAMA_ENV) timeout $(AUTOMATED_TIMEOUT) $(TEST_RUNNER) --test autonomous
 
 test-system:
-	$(TEST_RUNNER) --test system
+	$(OLLAMA_ENV) timeout $(AUTOMATED_TIMEOUT) $(TEST_RUNNER) --test system
 
 test-slash:
-	$(TEST_RUNNER) --test slash
+	$(OLLAMA_ENV) timeout $(AUTOMATED_TIMEOUT) $(TEST_RUNNER) --test slash
 
 
 # ============================================
@@ -276,8 +296,7 @@ test-slash:
 
 test-full:
 	@echo "🧪 Running full clean ForgeCode test suite..."
-	$(TEST_RUNNER) --test all --verbose
-
+	$(OLLAMA_ENV) timeout $(AUTOMATED_TIMEOUT) $(TEST_RUNNER) --test all --verbose
 
 # ============================================
 # COMPILATION

@@ -15,9 +15,11 @@ Découpage :
 
 from __future__ import annotations
 
+import asyncio
+
 from typing import Any
 
-from core.config import get_settings
+from core.config import RUNTIME_SETTINGS, get_settings
 from core.context.context_manager import ContextManager
 from utils.prompts.loader import PromptLoader
 
@@ -28,6 +30,25 @@ from .extraction import extract_plan
 from .plan_validator import validate_plan
 from .prompts import build_request, build_user_prompt
 
+# Timeout de l'appel LLM du planner (secondes).
+# Lu depuis settings.json → ollama.planner_timeout_s.
+# Doit rester < test_command_timeout_s du test runner.
+FALLBACK_PLANNER_TIMEOUT_S = 420.0
+
+def _load_planner_timeout() -> float:
+    ollama_cfg = RUNTIME_SETTINGS.get("ollama", {})
+    if not isinstance(ollama_cfg, dict):
+        return FALLBACK_PLANNER_TIMEOUT_S
+
+    return float(
+        ollama_cfg.get(
+            "planner_timeout_s",
+            FALLBACK_PLANNER_TIMEOUT_S,
+        )
+    )
+
+
+PLANNER_LLM_TIMEOUT = _load_planner_timeout()
 
 # ---------------------------------------------------------------------------
 # AGENT
@@ -157,7 +178,10 @@ class PlannerAgent(BaseAgent):
         )
 
         try:
-            response = await self.llm.complete(request)
+            response = await asyncio.wait_for(
+                self.llm.complete(request),
+                timeout=PLANNER_LLM_TIMEOUT,
+            )
             text = (
                 response.text.strip()
                 if hasattr(response, "text")
@@ -180,6 +204,13 @@ class PlannerAgent(BaseAgent):
                 ctx.user_input,
                 self.logger,
             )
+
+        except asyncio.TimeoutError:
+            self.logger.error(
+                "🚨 [PLANNER] LLM call timeout after %.0fs",
+                PLANNER_LLM_TIMEOUT,
+            )
+            return self._empty_plan(ctx.user_input)
 
         except Exception as e:
             self.logger.error(

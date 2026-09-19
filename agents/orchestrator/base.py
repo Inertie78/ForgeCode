@@ -15,7 +15,6 @@ from agents.orchestrator.startup_validator import StartupValidator
 
 from .components import OrchestratorComponents
 from .config import OrchestratorConfig
-from .heavy_detector import is_heavy_model
 from .meta import default_meta, normalize_meta
 from .patch_store import PatchStore
 from .state import AutonomousState
@@ -248,13 +247,6 @@ class AgentOrchestrator:
         return normalize_meta(meta)
 
     # ------------------------------------------------------------------
-    # HEAVY MODEL
-    # ------------------------------------------------------------------
-
-    def _is_heavy_model(self) -> bool:
-        return is_heavy_model(self.model_manager)
-
-    # ------------------------------------------------------------------
     # MAIN
     # ------------------------------------------------------------------
 
@@ -397,11 +389,26 @@ class AgentOrchestrator:
     # ------------------------------------------------------------------
     # PARALLÉLISME
     # ------------------------------------------------------------------
-
     async def run_controlled(self, coro: Any) -> Any:
-        """Exécute une coroutine avec contrôle du parallélisme."""
-        if self._is_heavy_model():
-            return await coro
+        """
+        Exécute une coroutine sous contrôle du parallélisme.
 
+        RÈGLE CRITIQUE
+        --------------
+        `asyncio.Semaphore` n'est PAS réentrant. Un SEUL niveau
+        dans la pile d'appel doit acquérir ce sémaphore.
+
+        Actuellement, ce niveau est le dispatcher, via :
+
+            step_dispatcher.generic.dispatch_handler
+                → step_dispatcher.runner.run_controlled
+                    → orch.run_controlled(coro)   ← ICI
+
+        Les handlers (`handle_command`, etc.) et les tools en aval
+        NE DOIVENT JAMAIS rappeler cette méthode, sous peine de
+        DEADLOCK quand `max_parallel_agents == 1`.
+
+        Voir la docstring de `StepDispatcher` pour la règle complète.
+        """
         async with self.parallel_semaphore:
             return await coro

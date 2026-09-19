@@ -145,12 +145,3 @@ def test_normalize_meta_facade(minimal_orch):
     meta = minimal_orch._normalize_meta({"rollback": True})
     assert meta["rollback"] is True
     assert meta["errors_detected"] == 0
-
-
-# ---------------------------------------------------------------------------
-# HEAVY MODEL
-# ---------------------------------------------------------------------------
-
-
-def test_is_heavy_model_no_model_manager(minimal_orch):
-    assert minimal_orch._is_heavy_model() is False

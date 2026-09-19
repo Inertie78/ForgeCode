@@ -1,6 +1,6 @@
 {
   "performance": {
-    "max_parallel_agents": 2,
+    "max_parallel_agents": 1,
     "max_context_tokens": 4096,
     "default_temperature": 0.2
   },
@@ -19,6 +19,17 @@
 
   "ollama": {
     "host": "http://localhost:11434",
-    "use_gpu": true
+    "use_gpu": true,
+
+    "timeouts": {
+      "connect_s": 5.0,
+      "read_s": 300.0,
+      "write_s": 60.0,
+      "pool_s": 5.0,
+      "adapter_margin_s": 30.0
+    },
+
+    "planner_timeout_s": 420.0,
+    "test_command_timeout_s": 600.0
   }
 }
