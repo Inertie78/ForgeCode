@@ -97,12 +97,12 @@ Reject → Debugger → Nouveau plan → ...
 
 Il gère :
 
-- le routing des tâches  
-- l’exécution des plans  
-- les outils  
-- les métadonnées  
-- les backups et rollbacks  
-- la boucle de correction automatique  
+- le routing des tâches
+- l’exécution des plans
+- les outils
+- les métadonnées
+- les backups et rollbacks
+- la boucle de correction automatique
 
 ---
 

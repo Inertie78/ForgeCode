@@ -38,41 +38,41 @@ def valid_args():
 
 class TestExecuteListToolSuccess:
     """Tests de succès."""
-    
+
     @pytest.mark.asyncio
     async def test_calls_tool_with_args(self, valid_args):
         """Appelle le tool avec les args."""
         tool = AsyncMock()
         tool.run.return_value = ["a.py", "b.py"]
-        
+
         await execute_list_tool(tool, valid_args, {})
-        
+
         tool.run.assert_called_once_with(
             path=".",
             max_depth=4,
             include_dirs=False,
         )
-    
+
     @pytest.mark.asyncio
     async def test_returns_result(self, valid_args):
         """Retourne le résultat."""
         expected = ["a.py"]
         tool = AsyncMock()
         tool.run.return_value = expected
-        
+
         result = await execute_list_tool(tool, valid_args, {})
-        
+
         assert result is expected
-    
+
     @pytest.mark.asyncio
     async def test_updates_timeline(self, valid_args):
         """Met à jour la timeline."""
         tool = AsyncMock()
         tool.run.return_value = []
         meta = {}
-        
+
         await execute_list_tool(tool, valid_args, meta)
-        
+
         assert "timeline" in meta
 
 
@@ -82,13 +82,13 @@ class TestExecuteListToolSuccess:
 
 class TestExecuteListToolErrors:
     """Tests d'erreur."""
-    
+
     @pytest.mark.asyncio
     async def test_catches_exception(self, valid_args):
         """Capture les exceptions."""
         tool = AsyncMock()
         tool.run.side_effect = RuntimeError("boom")
-        
+
         result = await execute_list_tool(tool, valid_args, {})
-        
+
         assert isinstance(result, RuntimeError)

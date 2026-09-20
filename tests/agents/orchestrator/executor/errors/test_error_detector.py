@@ -28,7 +28,7 @@ class TestToolResult:
     def test_success_true(self, make_tool_result):
         result = make_tool_result(success=True)
         assert result_has_error(result) is False
-    
+
     def test_success_false(self, make_tool_result):
         result = make_tool_result(success=False)
         assert result_has_error(result) is True
@@ -48,7 +48,7 @@ class TestString:
     ])
     def test_not_error(self, value):
         assert result_has_error(value) is False
-    
+
     @pytest.mark.parametrize("value", [
         "error: something failed",
         "failed: timeout",
@@ -70,22 +70,22 @@ class TestString:
 class TestDict:
     def test_empty_dict(self):
         assert result_has_error({}) is False
-    
+
     def test_success_true(self):
         assert result_has_error({"success": True}) is False
-    
+
     def test_success_false(self):
         assert result_has_error({"success": False}) is True
-    
+
     def test_error_key(self):
         assert result_has_error({"error": "boom"}) is True
-    
+
     @pytest.mark.parametrize("status", [
         "failed", "failure", "error", "invalid",
     ])
     def test_status_error(self, status):
         assert result_has_error({"status": status}) is True
-    
+
     @pytest.mark.parametrize("status", [
         "ok", "success", "done", "PASS",
     ])
@@ -102,12 +102,12 @@ class TestGeneric:
         class Obj:
             success = False
         assert result_has_error(Obj()) is True
-    
+
     def test_error_attr(self):
         class Obj:
             error = "boom"
         assert result_has_error(Obj()) is True
-    
+
     def test_status_error(self):
         class Obj:
             status = "failed"

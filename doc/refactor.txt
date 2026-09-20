@@ -47,5 +47,3 @@ Fix proposé :
 Priorité    : MOYENNE (perf, pas bug)
 Dépendance  : Bloc 12 (Telemetry) pour mesurer
 Effort      : ~2h
-
-

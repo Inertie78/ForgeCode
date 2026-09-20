@@ -25,14 +25,14 @@ def mock_orch():
     orch.agents = {"reviewer_strict": MagicMock()}
     orch.tools = MagicMock()
     orch.min_score = 80
-    
+
     # ✅ Fonction async qui ATTEND la coroutine
     async def run_controlled(coro):
         try:
             await coro
         except Exception:
             pass
-        
+
         return (
             {"success": True},
             {
@@ -42,9 +42,9 @@ def mock_orch():
                 "patch_diff": "diff content",
             },
         )
-    
+
     orch.run_controlled = run_controlled
-    
+
     return orch
 
 
@@ -94,7 +94,7 @@ def _mock_pipeline_run():
 
 class TestHandlePatchSuccess:
     """Tests de succès."""
-    
+
     @pytest.mark.asyncio
     async def test_valid_args(
         self,
@@ -108,7 +108,7 @@ class TestHandlePatchSuccess:
             "instructions": "Change to f-string",
         }
         meta = {}
-        
+
         result = await handle_patch(
             mock_orch,
             ctx,
@@ -116,10 +116,10 @@ class TestHandlePatchSuccess:
             meta,
             backup_manager,
         )
-        
+
         data = json.loads(result)
         assert data["success"] is True
-    
+
     @pytest.mark.asyncio
     async def test_updates_meta(
         self,
@@ -133,7 +133,7 @@ class TestHandlePatchSuccess:
             "instructions": "Change",
         }
         meta = {}
-        
+
         await handle_patch(
             mock_orch,
             ctx,
@@ -141,7 +141,7 @@ class TestHandlePatchSuccess:
             meta,
             backup_manager,
         )
-        
+
         assert "patches" in meta
         assert "timeline" in meta
 
@@ -152,7 +152,7 @@ class TestHandlePatchSuccess:
 
 class TestHandlePatchErrors:
     """Tests d'erreur."""
-    
+
     @pytest.mark.asyncio
     async def test_missing_path(
         self,
@@ -163,7 +163,7 @@ class TestHandlePatchErrors:
         """Rejette si path manquant."""
         step = {"instructions": "test"}
         meta = {"timeline": []}
-        
+
         result = await handle_patch(
             mock_orch,
             ctx,
@@ -171,10 +171,10 @@ class TestHandlePatchErrors:
             meta,
             backup_manager,
         )
-        
+
         data = json.loads(result)
         assert "error" in data
-    
+
     @pytest.mark.asyncio
     async def test_missing_instructions(
         self,
@@ -185,7 +185,7 @@ class TestHandlePatchErrors:
         """Rejette si instructions manquantes."""
         step = {"path": "hello.py"}
         meta = {"timeline": []}
-        
+
         result = await handle_patch(
             mock_orch,
             ctx,
@@ -193,6 +193,6 @@ class TestHandlePatchErrors:
             meta,
             backup_manager,
         )
-        
+
         data = json.loads(result)
         assert "error" in data

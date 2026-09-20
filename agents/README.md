@@ -1,6 +1,6 @@
 # ForgeCode — Architecture des Agents
 
-ForgeCode est un orchestrateur d’agents spécialisés pour le développement logiciel assisté par IA.  
+ForgeCode est un orchestrateur d’agents spécialisés pour le développement logiciel assisté par IA.
 Il repose sur une architecture modulaire, propre, extensible et entièrement pilotée par des prompts externalisés.
 
 ---
@@ -93,12 +93,12 @@ Implémente la boucle ReAct (Thought → Action → Observation → Reflection).
 
 Chaque agent hérite de `BaseAgent`, qui injecte automatiquement :
 
-- Prompt global ForgeCode  
-- Prompt de style  
-- Prompt de sécurité  
-- Prompt de cohérence  
-- Prompt spécifique à l’agent  
-- Prompt dynamique (variables)  
+- Prompt global ForgeCode
+- Prompt de style
+- Prompt de sécurité
+- Prompt de cohérence
+- Prompt spécifique à l’agent
+- Prompt dynamique (variables)
 
 ---
 
@@ -106,10 +106,10 @@ Chaque agent hérite de `BaseAgent`, qui injecte automatiquement :
 
 Le fichier `core/prompt_validator.py` vérifie :
 
-- Variables manquantes  
-- Blocs `[KEY]` invalides  
-- Fichiers manquants  
-- Placeholders orphelins  
+- Variables manquantes
+- Blocs `[KEY]` invalides
+- Fichiers manquants
+- Placeholders orphelins
 
 ---
 
@@ -117,10 +117,10 @@ Le fichier `core/prompt_validator.py` vérifie :
 
 Les agents peuvent utiliser :
 
-- read_file  
-- write_file  
-- run_command  
-- search  
+- read_file
+- write_file
+- run_command
+- search
 - etc.
 
 ---
@@ -143,9 +143,8 @@ Reflection:
 
 ForgeCode est une architecture d’agents IA :
 
-- robuste  
-- modulaire  
-- entièrement pilotée par des prompts  
-- extensible  
-- professionnelle  
-
+- robuste
+- modulaire
+- entièrement pilotée par des prompts
+- extensible
+- professionnelle

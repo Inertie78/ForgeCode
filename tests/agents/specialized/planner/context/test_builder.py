@@ -22,9 +22,9 @@ class TestBuildContext:
             {"path": "a.py", "score": 0.95},
             {"path": "b.py", "score": 0.85},
         ])
-        
+
         files, paths = await build_context(cm, "test")
-        
+
         assert len(files) == 2
         assert paths == ["a.py", "b.py"]
 
@@ -33,19 +33,19 @@ class TestBuildContextSnippet:
     def test_empty(self):
         result = build_context_snippet([])
         assert result == ""
-    
+
     def test_single_file(self):
         files = [{"path": "a.py", "score": 0.95}]
         result = build_context_snippet(files)
-        
+
         assert "- a.py (score=0.95)" in result
-    
+
     def test_max_files(self):
         files = [
             {"path": f"f{i}.py", "score": 0.5}
             for i in range(20)
         ]
         result = build_context_snippet(files)
-        
+
         # Seuls les 10 premiers sont inclus
         assert result.count("- f") == 10

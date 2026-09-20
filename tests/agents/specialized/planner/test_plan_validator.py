@@ -19,13 +19,13 @@ class TestValidateStep:
             [],
             mock_logger,
         )
-        
+
         assert result["type"] == "analysis"    # ✅ Plus besoin d'assert is not None
-    
+
     def test_unknown_type(self, mock_logger):
         result = validate_step({"type": "unknown"}, [], mock_logger)
         assert result == {}    # ✅ Dict vide au lieu de None
-    
+
     def test_invalid_type(self, mock_logger):
         result = validate_step({"type": 42}, [], mock_logger)
         assert result == {}    # ✅ Dict vide au lieu de None
@@ -35,17 +35,17 @@ class TestValidatePlan:
     def test_empty_plan_fallback(self, mock_logger):
         plan = {"goal": "test"}
         result = validate_plan(plan, [], mock_logger)
-        
+
         assert len(result["steps"]) == 5
         assert result["steps"][0]["type"] == "analysis"
-    
+
     def test_fallback_with_allowed_paths(self, mock_logger):
         plan = {"goal": "test"}
         result = validate_plan(plan, ["a.py"], mock_logger)
-        
+
         assert result["steps"][1]["tool"] == "generate_patch_from_instructions"
         assert result["steps"][1]["path"] == "a.py"
-    
+
     def test_with_valid_steps(self, mock_logger):
         plan = {
             "goal": "test",
@@ -55,9 +55,9 @@ class TestValidatePlan:
             ],
         }
         result = validate_plan(plan, [], mock_logger)
-        
+
         assert len(result["steps"]) == 2
-    
+
     def test_filters_invalid_steps(self, mock_logger):
         plan = {
             "goal": "test",
@@ -69,5 +69,5 @@ class TestValidatePlan:
             ],
         }
         result = validate_plan(plan, [], mock_logger)
-        
+
         assert len(result["steps"]) == 2

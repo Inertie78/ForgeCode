@@ -5,7 +5,7 @@ from agents.orchestrator.base import AgentOrchestrator
 from agents.core.base_agent import AgentContext
 
 class DummyAgent:
-    async def run(self, ctx): 
+    async def run(self, ctx):
         return "ok"
 
 @pytest.mark.asyncio
@@ -29,4 +29,3 @@ async def test_orchestrator_routing(monkeypatch):
     ctx = AgentContext("fix bug", [], ".", {})
     result = await orch.handle(ctx)
     assert result == "ok"
-

@@ -16,24 +16,24 @@ from agents.specialized.planner.constants import DEFAULT_PATH
 class TestGitStatus:
     def test_with_path(self):
         result = validate_git_status({"path": "src"})
-        
+
         assert result["tool"] == "git_status"
         assert result["path"] == "src"
-    
+
     def test_default_path(self):
         result = validate_git_status({})
-        
+
         assert result["path"] == DEFAULT_PATH
 
 
 class TestGitDiff:
     def test_with_path(self):
         result = validate_git_diff({"path": "src"})
-        
+
         assert result["tool"] == "git_diff"
         assert result["path"] == "src"
-    
+
     def test_default_path(self):
         result = validate_git_diff({})
-        
+
         assert result["path"] == DEFAULT_PATH

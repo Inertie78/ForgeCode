@@ -38,29 +38,29 @@ def valid_args():
 
 class TestExecuteAstToolSuccess:
     """Tests de succès."""
-    
+
     @pytest.mark.asyncio
     async def test_calls_tool_with_args(self, valid_args):
         """Appelle le tool avec les args."""
         tool = AsyncMock()
         tool.run.return_value = {"success": True}
-        
+
         await execute_ast_tool(tool, valid_args, {})
-        
+
         tool.run.assert_called_once()
         call_kwargs = tool.run.call_args.kwargs
         assert call_kwargs["path"] == "hello.py"
         assert call_kwargs["operation"] == "rename_symbol"
-    
+
     @pytest.mark.asyncio
     async def test_updates_timeline(self, valid_args):
         """Met à jour la timeline."""
         tool = AsyncMock()
         tool.run.return_value = {}
         meta = {}
-        
+
         await execute_ast_tool(tool, valid_args, meta)
-        
+
         assert "timeline" in meta
 
 
@@ -70,13 +70,13 @@ class TestExecuteAstToolSuccess:
 
 class TestExecuteAstToolErrors:
     """Tests d'erreur."""
-    
+
     @pytest.mark.asyncio
     async def test_catches_exception(self, valid_args):
         """Capture les exceptions."""
         tool = AsyncMock()
         tool.run.side_effect = RuntimeError("boom")
-        
+
         result = await execute_ast_tool(tool, valid_args, {})
-        
+
         assert isinstance(result, RuntimeError)

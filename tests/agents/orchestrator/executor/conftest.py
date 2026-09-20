@@ -22,7 +22,7 @@ from tools.base_tool import ToolResult   # 👈 IMPORT DU VRAI ToolResult
 def make_tool_result():
     """
     Factory pour créer des ToolResult RÉELS.
-    
+
     Utilisation :
         result = make_tool_result(success=True, metadata={"status": "PASS"})
     """
@@ -108,7 +108,7 @@ def workspace_with_files(tmp_path: Path) -> Path:
 def mock_run_controlled():
     """
     Fonction run_controlled qui exécute directement la coroutine.
-    
+
     Utilisée par les handlers review, test, debugger.
     """
     async def _run(orch, coro):

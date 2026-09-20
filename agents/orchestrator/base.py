@@ -213,7 +213,7 @@ class AgentOrchestrator:
         if len(s) <= max_chars:
             return s
         return f"{s[:max_chars]}... (truncated, {len(s)} chars total)"
-    
+
     # ------------------------------------------------------------------
     # ÉTAT AUTONOME (façade)
     # ------------------------------------------------------------------

@@ -18,7 +18,7 @@ class TestSummarizeProject:
         result = validate_summarize_project({}, "src")
         assert result["tool"] == "summarize_project"
         assert result["path"] == "src"
-    
+
     def test_default_path(self):
         result = validate_summarize_project({}, None)
         assert result["path"] == DEFAULT_PATH
@@ -27,12 +27,11 @@ class TestSummarizeProject:
 class TestFindSymbol:
     def test_with_symbol(self):
         result = validate_find_symbol({"symbol": "foo"}, "a.py")
-        
+
         assert result["tool"] == "find_symbol"
         assert result["symbol"] == "foo"
-    
+
     def test_missing_symbol(self):
         result = validate_find_symbol({}, "a.py")
-        
-        assert result["symbol"] == ""
 
+        assert result["symbol"] == ""

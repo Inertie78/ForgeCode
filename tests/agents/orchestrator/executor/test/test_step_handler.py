@@ -32,10 +32,10 @@ class TestTestsPassed:
             mock_exec_ctx,
             mock_run_controlled,
         )
-        
+
         assert result is None
         assert mock_exec_ctx.meta["test_failed"] is False
-    
+
     @pytest.mark.asyncio
     async def test_no_tests_returns_none(
         self, mock_orch, mock_ctx, mock_exec_ctx, mock_run_controlled,
@@ -51,7 +51,7 @@ class TestTestsPassed:
             mock_exec_ctx,
             mock_run_controlled,
         )
-        
+
         assert result is None
         assert mock_exec_ctx.meta["test_failed"] is False
 
@@ -68,7 +68,7 @@ class TestTestsFailed:
             "fix_applied": False,
         })
         mock_orch.agents = {"debugger": debugger}
-        
+
         result = await handle_test_step(
             make_tool_result(
                 success=False,
@@ -79,6 +79,6 @@ class TestTestsFailed:
             mock_exec_ctx,
             mock_run_controlled,
         )
-        
+
         assert result is not None
         assert mock_exec_ctx.meta["test_failed"] is True

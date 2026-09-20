@@ -18,21 +18,21 @@ class TestNone:
 
 class TestStatusPriority:
     """Le statut explicite est prioritaire sur success."""
-    
+
     def test_status_pass(self, make_tool_result):
         result = make_tool_result(
             success=False,
             metadata={"status": "PASS"},
         )
         assert did_test_fail(result) is False
-    
+
     def test_status_no_tests(self, make_tool_result):
         result = make_tool_result(
             success=False,
             metadata={"status": "NO_TESTS"},
         )
         assert did_test_fail(result) is False
-    
+
     def test_status_fail(self, make_tool_result):
         result = make_tool_result(
             success=True,
@@ -45,7 +45,7 @@ class TestToolResultFallback:
     def test_success_false(self, make_tool_result):
         result = make_tool_result(success=False)
         assert did_test_fail(result) is True
-    
+
     def test_success_true(self, make_tool_result):
         result = make_tool_result(success=True)
         assert did_test_fail(result) is False
@@ -58,21 +58,21 @@ class TestSummary:
             output={"summary": {"status": "PASS"}},
         )
         assert did_test_fail(result) is False
-    
+
     def test_summary_zero_tests(self, make_tool_result):
         result = make_tool_result(
             success=False,
             output={"summary": {"tests": 0}},
         )
         assert did_test_fail(result) is False
-    
+
     def test_summary_failed_positive(self, make_tool_result):
         result = make_tool_result(
             success=True,
             output={"summary": {"failed": 3}},
         )
         assert did_test_fail(result) is True
-    
+
     def test_summary_errors_positive(self, make_tool_result):
         result = make_tool_result(
             success=True,
@@ -89,7 +89,7 @@ class TestString:
     ])
     def test_not_failed(self, value):
         assert did_test_fail(value) is False
-    
+
     @pytest.mark.parametrize("value", [
         "failed",
         "failure",
@@ -105,10 +105,10 @@ class TestString:
 class TestDict:
     def test_status_pass(self):
         assert did_test_fail({"status": "PASS"}) is False
-    
+
     def test_status_fail(self):
         assert did_test_fail({"status": "FAIL"}) is True
-    
+
     def test_metadata_status(self):
         assert did_test_fail(
             {"metadata": {"status": "FAIL"}}

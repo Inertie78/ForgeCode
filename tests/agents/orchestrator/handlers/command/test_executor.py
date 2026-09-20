@@ -21,22 +21,22 @@ from agents.orchestrator.handlers.command.executor import (
 
 class TestExecuteCommandToolSuccess:
     """Tests de succès."""
-    
+
     @pytest.mark.asyncio
     async def test_returns_tool_result(self):
         """Retourne le résultat du tool."""
         expected = {"success": True}
-        
+
         tool = AsyncMock()
         tool.run = MagicMock(return_value=expected)
-        
+
         orch = MagicMock()
         orch.run_controlled = AsyncMock(return_value=expected)
-        
+
         result = await execute_command_tool(orch, tool, {})
-        
+
         assert result is expected
-    
+
         # APRÈS (teste le nouveau contrat) :
         @pytest.mark.asyncio
         async def test_does_not_use_run_controlled(self):
@@ -67,18 +67,18 @@ class TestExecuteCommandToolSuccess:
 
 class TestExecuteCommandToolErrors:
     """Tests d'erreur."""
-    
+
     @pytest.mark.asyncio
     async def test_catches_exception(self):
         """Capture les exceptions."""
         tool = MagicMock()
         tool.run = MagicMock(side_effect=RuntimeError("boom"))
-        
+
         orch = MagicMock()
         orch.run_controlled = AsyncMock(side_effect=RuntimeError("boom"))
-        
+
         result = await execute_command_tool(orch, tool, {})
-        
+
         assert isinstance(result, dict)
         assert result["success"] is False
         assert result["error"] == "boom"

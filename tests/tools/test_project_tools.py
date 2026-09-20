@@ -12,7 +12,7 @@ from tools.project.find_symbol import FindSymbolTool
 @pytest.mark.asyncio
 async def test_summarize_project(tmp_path):
     """Test du résumé de projet."""
-    
+
     # Créer une structure de projet de test
     (tmp_path / "test.py").write_text("print('Hello')\nprint('World')")
     (tmp_path / "subdir").mkdir()
@@ -30,7 +30,7 @@ async def test_summarize_project(tmp_path):
 @pytest.mark.asyncio
 async def test_analyze_dependencies(tmp_path):
     """Test de l'analyse des dépendances."""
-    
+
     # Créer un requirements.txt de test
     (tmp_path / "requirements.txt").write_text(
         "requests==2.28.1\npytest>=7.0.0\nflask<3.0.0"
@@ -48,7 +48,7 @@ async def test_analyze_dependencies(tmp_path):
 @pytest.mark.asyncio
 async def test_find_symbol(tmp_path):
     """Test de la recherche de symboles."""
-    
+
     # Créer un fichier Python de test
     (tmp_path / "test.py").write_text(
         "def greet(name):\n"
@@ -71,7 +71,7 @@ async def test_find_symbol(tmp_path):
 @pytest.mark.asyncio
 async def test_generate_architecture(tmp_path):
     """Test de la génération d'architecture."""
-    
+
     # Créer une structure de projet de test
     (tmp_path / "src").mkdir()
     (tmp_path / "src" / "main.py").write_text("def main(): pass")

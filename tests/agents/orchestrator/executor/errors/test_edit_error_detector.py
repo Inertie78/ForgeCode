@@ -20,14 +20,14 @@ class TestToolResult:
     def test_success_false(self, make_tool_result):
         result = make_tool_result(success=False)
         assert edit_has_failed(result) is True
-    
+
     def test_metadata_success_false(self, make_tool_result):
         result = make_tool_result(
             success=True,
             metadata={"success": False},
         )
         assert edit_has_failed(result) is True
-    
+
     @pytest.mark.parametrize("status", ["ERROR", "FAILED", "FAILURE", "INVALID"])
     def test_metadata_status(self, status, make_tool_result):
         result = make_tool_result(
@@ -35,7 +35,7 @@ class TestToolResult:
             metadata={"status": status},
         )
         assert edit_has_failed(result) is True
-    
+
     def test_success_true(self, make_tool_result):
         result = make_tool_result(success=True)
         assert edit_has_failed(result) is False
@@ -59,7 +59,7 @@ class TestString:
     ])
     def test_is_edit_failure(self, value):
         assert edit_has_failed(value) is True
-    
+
     @pytest.mark.parametrize("value", ["", "ok", "success"])
     def test_not_edit_failure(self, value):
         assert edit_has_failed(value) is False
@@ -68,14 +68,14 @@ class TestString:
 class TestDict:
     def test_success_false(self):
         assert edit_has_failed({"success": False}) is True
-    
+
     def test_error_key(self):
         assert edit_has_failed({"error": "boom"}) is True
-    
+
     @pytest.mark.parametrize("status", ["ERROR", "FAILED", "FAILURE", "INVALID"])
     def test_status(self, status):
         assert edit_has_failed({"status": status}) is True
-    
+
     def test_metadata_error(self):
         assert edit_has_failed(
             {"metadata": {"error": "boom"}}

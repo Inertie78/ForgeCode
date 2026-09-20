@@ -57,5 +57,3 @@ async def test_react_loop_finish(monkeypatch):
     out = await loop.run(agent, ctx, "dummy", lambda t, s, c: "prompt")
 
     assert out == "ok"
-
-

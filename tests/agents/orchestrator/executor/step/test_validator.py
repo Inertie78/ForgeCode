@@ -17,9 +17,9 @@ class TestValidStep:
     def test_dict_step(self):
         exec_ctx = MagicMock()
         exec_ctx.meta = {}
-        
+
         result = validate_step({"type": "read"}, exec_ctx)
-        
+
         assert result is None
 
 
@@ -28,18 +28,18 @@ class TestInvalidStep:
     def test_not_dict(self, step):
         exec_ctx = MagicMock()
         exec_ctx.meta = {"timeline": []}
-        
+
         result = validate_step(step, exec_ctx)
-        
+
         assert result is not None
         assert result[0]["success"] is False
         assert result[0]["error_type"] == "invalid_step"
-    
+
     def test_timeline_updated(self):
         exec_ctx = MagicMock()
         exec_ctx.meta = {"timeline": [], "errors_detected": 0}
-        
+
         validate_step(None, exec_ctx)
-        
+
         assert len(exec_ctx.meta["timeline"]) == 1
         assert exec_ctx.meta["errors_detected"] == 1

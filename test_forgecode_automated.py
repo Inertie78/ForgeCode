@@ -318,7 +318,7 @@ class ForgeCodeTester:
 
         # 🆕 Isoler le workspace comme repo git dédié
         self._init_workspace_git()
-        
+
     def cleanup_workspace(self) -> None:
         """Nettoyage final du workspace contrôlé."""
 
@@ -1176,19 +1176,19 @@ class ForgeCodeTester:
     def validate_factorial_created(self) -> None:
         """Valide le scénario factorial (tolérant sur l'emplacement du test)."""
         factorial_file = WORKSPACE / "factorial.py"
-        
+
         # Tolérer test_factorial.py à la racine OU dans tests/
         candidates = [
             WORKSPACE / "test_factorial.py",
             WORKSPACE / "tests" / "test_factorial.py",
         ]
         test_file = next((p for p in candidates if p.is_file()), None)
-        
+
         if test_file is None:
             raise AssertionError(
                 f"No test file found. Tried: {candidates}"
             )
-        
+
         self.assert_file_exists(factorial_file)
         self.assert_function_exists(factorial_file, "factorial")
         self.parse_python(factorial_file)

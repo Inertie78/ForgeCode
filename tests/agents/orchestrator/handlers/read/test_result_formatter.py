@@ -35,14 +35,14 @@ class MockToolResult:
 
 class TestFormatException:
     """Tests pour les exceptions."""
-    
+
     def test_exception_returns_error(self):
         """Une exception produit un JSON d'erreur."""
         exc = RuntimeError("boom")
-        
+
         result = format_read_result(exc, "hello.py")
         data = json.loads(result)
-        
+
         assert data["error"] == "boom"
         assert data["path"] == "hello.py"
 
@@ -53,14 +53,14 @@ class TestFormatException:
 
 class TestFormatLegacy:
     """Tests pour les résultats legacy."""
-    
+
     def test_legacy_result(self):
         """Un résultat sans 'success' est considéré comme un succès."""
         legacy = "file content"
-        
+
         result = format_read_result(legacy, "hello.py")
         data = json.loads(result)
-        
+
         assert data["success"] is True
         assert data["content"] == "file content"
         assert data["path"] == "hello.py"
@@ -72,29 +72,29 @@ class TestFormatLegacy:
 
 class TestFormatStandard:
     """Tests pour les ToolResult standards."""
-    
+
     def test_success(self):
         """Un succès formate correctement."""
         result_obj = MockToolResult(
             success=True,
             output="content",
         )
-        
+
         result = format_read_result(result_obj, "hello.py")
         data = json.loads(result)
-        
+
         assert data["success"] is True
         assert data["content"] == "content"
-    
+
     def test_failure(self):
         """Un échec formate correctement."""
         result_obj = MockToolResult(
             success=False,
             error="file not found",
         )
-        
+
         result = format_read_result(result_obj, "hello.py")
         data = json.loads(result)
-        
+
         assert data["success"] is False
         assert data["error"] == "file not found"

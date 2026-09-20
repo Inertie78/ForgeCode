@@ -15,13 +15,13 @@ class TestInvalidInput:
     @pytest.mark.parametrize("plan", [None, {}, [], "string", 42])
     def test_invalid(self, plan):
         assert plan_has_edits(plan) is False
-    
+
     def test_steps_none(self):
         assert plan_has_edits({"steps": None}) is False
-    
+
     def test_steps_not_list(self):
         assert plan_has_edits({"steps": "not a list"}) is False
-    
+
     def test_empty_steps(self):
         assert plan_has_edits({"steps": []}) is False
 
@@ -53,15 +53,15 @@ class TestNonEdit:
     def test_read_step(self):
         plan = {"steps": [{"type": "read"}]}
         assert plan_has_edits(plan) is False
-    
+
     def test_list_step(self):
         plan = {"steps": [{"type": "list"}]}
         assert plan_has_edits(plan) is False
-    
+
     def test_finish_step(self):
         plan = {"steps": [{"type": "finish"}]}
         assert plan_has_edits(plan) is False
-    
+
     def test_mixed_contains_edit(self):
         plan = {
             "steps": [

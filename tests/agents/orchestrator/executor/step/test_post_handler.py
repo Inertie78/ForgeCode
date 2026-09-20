@@ -66,7 +66,7 @@ class TestUnknownStepType:
             mock_exec_ctx,
             mock_run_controlled,
         )
-        
+
         assert result is None
 
 
@@ -94,7 +94,7 @@ class TestFinishStep:
                 mock_exec_ctx,
                 mock_run_controlled,
             )
-        
+
         assert result is not None
         assert result[0] == "Done."
 
@@ -120,9 +120,9 @@ class TestListStep:
             mock_exec_ctx,
             mock_run_controlled,
         )
-        
+
         assert result is None
-    
+
     @pytest.mark.asyncio
     async def test_list_invalid_json(
         self,
@@ -140,7 +140,7 @@ class TestListStep:
             mock_exec_ctx,
             mock_run_controlled,
         )
-        
+
         assert result is None
 
 
@@ -162,7 +162,7 @@ class TestReviewStep:
             ".handle_review_step"
         ) as mock_handler:
             mock_handler.return_value = None
-            
+
             result = await handle_post_step(
                 "review",
                 {"approve": True},
@@ -171,7 +171,7 @@ class TestReviewStep:
                 mock_exec_ctx,
                 mock_run_controlled,
             )
-            
+
             assert mock_handler.called
             assert result is None
 
@@ -194,7 +194,7 @@ class TestTestStep:
             ".handle_test_step"
         ) as mock_handler:
             mock_handler.return_value = None
-            
+
             result = await handle_post_step(
                 "test",
                 {"success": True},
@@ -203,6 +203,6 @@ class TestTestStep:
                 mock_exec_ctx,
                 mock_run_controlled,
             )
-            
+
             assert mock_handler.called
             assert result is None

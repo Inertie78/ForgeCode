@@ -29,10 +29,10 @@ class DummyAgent:
         )
 
 
-    async def remember(self, *a, **k): 
+    async def remember(self, *a, **k):
         pass
 
-    def get_tool(self, name): 
+    def get_tool(self, name):
         return self.tools[name]
 
     def get_system_prompt(self):

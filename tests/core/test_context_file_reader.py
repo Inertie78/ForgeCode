@@ -1,4 +1,4 @@
-# tests/core/test_context_file_reader.py 
+# tests/core/test_context_file_reader.py
 
 import os
 import tempfile

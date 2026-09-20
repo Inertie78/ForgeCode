@@ -61,7 +61,7 @@ class TestNoTestStep:
             {"type": "read"},
             {"type": "edit"},
         ]
-        
+
         result = await verify_fix_by_test(
             mock_orch,
             mock_dispatcher,
@@ -69,9 +69,9 @@ class TestNoTestStep:
             mock_exec_ctx,
             steps,
         )
-        
+
         assert result is False
-    
+
     @pytest.mark.asyncio
     async def test_empty_steps(
         self,
@@ -87,7 +87,7 @@ class TestNoTestStep:
             mock_exec_ctx,
             [],
         )
-        
+
         assert result is False
 
 
@@ -113,9 +113,9 @@ class TestTestsPass:
                 "success": True,
                 "status": "PASS",
             }
-            
+
             steps = [{"type": "test"}]
-            
+
             result = await verify_fix_by_test(
                 mock_orch,
                 mock_dispatcher,
@@ -123,7 +123,7 @@ class TestTestsPass:
                 mock_exec_ctx,
                 steps,
             )
-            
+
             assert result is True
 
 
@@ -149,9 +149,9 @@ class TestTestsFail:
                 "success": False,
                 "status": "FAIL",
             }
-            
+
             steps = [{"type": "test"}]
-            
+
             result = await verify_fix_by_test(
                 mock_orch,
                 mock_dispatcher,
@@ -159,7 +159,7 @@ class TestTestsFail:
                 mock_exec_ctx,
                 steps,
             )
-            
+
             assert result is False
 
 
@@ -182,9 +182,9 @@ class TestException:
             ".fix_verifier.execute_step"
         ) as mock_exec:
             mock_exec.side_effect = RuntimeError("boom")
-            
+
             steps = [{"type": "test"}]
-            
+
             result = await verify_fix_by_test(
                 mock_orch,
                 mock_dispatcher,
@@ -192,5 +192,5 @@ class TestException:
                 mock_exec_ctx,
                 steps,
             )
-            
+
             assert result is False

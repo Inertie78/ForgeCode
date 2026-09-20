@@ -29,10 +29,10 @@ def simple_orch() -> MagicMock:
     orch.agents = {}
     orch.tools = {}
     orch.workspace_root = "workspace"
-    
+
     async def fake_run_controlled(coro):
         return await coro
-    
+
     orch.run_controlled = fake_run_controlled
     return orch
 
@@ -47,28 +47,28 @@ class TestInvalidPlan:
         ctx = MagicMock()
         ctx.workspace_root = "workspace"
         ctx.metadata = {}
-        
+
         result, meta = await execute_plan(
             simple_orch,
             "not a dict",
             ctx,
         )
-        
+
         assert result["success"] is False
         assert result["error_type"] == "invalid_plan"
-    
+
     @pytest.mark.asyncio
     async def test_invalid_steps(self, simple_orch):
         ctx = MagicMock()
         ctx.workspace_root = "workspace"
         ctx.metadata = {}
-        
+
         result, meta = await execute_plan(
             simple_orch,
             {"steps": "not a list"},
             ctx,
         )
-        
+
         assert result["success"] is False
         assert result["error_type"] == "invalid_steps"
 
@@ -83,13 +83,13 @@ class TestEmptyPlan:
         ctx = MagicMock()
         ctx.workspace_root = "workspace"
         ctx.metadata = {}
-        
+
         result, meta = await execute_plan(
             simple_orch,
             {"steps": []},
             ctx,
         )
-        
+
         # Plan vide = succès
         assert "timeline" in meta
 
@@ -105,19 +105,19 @@ class TestFinishStep:
         ctx.workspace_root = "workspace"
         ctx.metadata = {}
         ctx.last_result = None
-        
+
         plan = {
             "steps": [
                 {"type": "finish", "output": "Done."},
             ]
         }
-        
+
         result, meta = await execute_plan(
             simple_orch,
             plan,
             ctx,
         )
-        
+
         # Le plan doit se terminer
         assert isinstance(meta, dict)
         assert "timeline" in meta

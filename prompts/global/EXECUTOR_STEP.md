@@ -1,3 +1,3 @@
 [EXECUTOR_STEP]
-➡️ Étape : **{{TYPE}}**  
+➡️ Étape : **{{TYPE}}**
 🔧 Outil : **{{TOOL}}**

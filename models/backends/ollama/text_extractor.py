@@ -158,7 +158,7 @@ def _try_openai_choices(res: Any) -> Optional[str]:
 
 _STRATEGIES = (
     _try_chat_response_object,
-    _try_openai_choices, 
+    _try_openai_choices,
     _try_dict_method,
     _try_dict_with_message,
     _try_dict_with_content,

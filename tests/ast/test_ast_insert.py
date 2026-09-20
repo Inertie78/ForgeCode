@@ -19,4 +19,3 @@ async def test_ast_insert_code_e2e(tmp_path, tool_registry):
 
     assert "y = x + 1" in content
     assert result["summary"] != ""
-

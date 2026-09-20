@@ -66,12 +66,12 @@ class TestDebuggerUnavailable:
             mock_exec_ctx,
             mock_run_controlled,
         )
-        
+
         data = json.loads(result)
         assert data["valid"] is False
         assert data["debugger_available"] is False
         assert meta["debugger_invoked"] is False
-    
+
     @pytest.mark.asyncio
     async def test_no_debugger_in_agents(
         self,
@@ -81,14 +81,14 @@ class TestDebuggerUnavailable:
     ):
         orch = MagicMock()
         orch.agents = {}
-        
+
         result, meta = await run_debugger(
             orch,
             mock_ctx,
             mock_exec_ctx,
             mock_run_controlled,
         )
-        
+
         data = json.loads(result)
         assert data["debugger_available"] is False
 
@@ -111,23 +111,23 @@ class TestDebuggerSuccess:
             "fix_required": True,
             "fix_applied": True,
         })
-        
+
         orch = MagicMock()
         orch.agents = {"debugger": debugger}
-        
+
         result, meta = await run_debugger(
             orch,
             mock_ctx,
             mock_exec_ctx,
             mock_run_controlled,
         )
-        
+
         data = json.loads(result)
         assert data["fix_applied"] is True
         assert data["debugger_available"] is True
         assert meta["debugger_invoked"] is True
         assert meta["debugger_fix_applied"] is True
-    
+
     @pytest.mark.asyncio
     async def test_json_string_result(
         self,
@@ -140,17 +140,17 @@ class TestDebuggerSuccess:
             "valid": True,
             "fix_applied": False,
         }))
-        
+
         orch = MagicMock()
         orch.agents = {"debugger": debugger}
-        
+
         result, meta = await run_debugger(
             orch,
             mock_ctx,
             mock_exec_ctx,
             mock_run_controlled,
         )
-        
+
         data = json.loads(result)
         assert data["valid"] is True
         assert meta["debugger_fix_applied"] is False
@@ -170,17 +170,17 @@ class TestDebuggerException:
     ):
         debugger = MagicMock()
         debugger.run = AsyncMock(side_effect=RuntimeError("boom"))
-        
+
         orch = MagicMock()
         orch.agents = {"debugger": debugger}
-        
+
         result, meta = await run_debugger(
             orch,
             mock_ctx,
             mock_exec_ctx,
             mock_run_controlled,
         )
-        
+
         data = json.loads(result)
         assert data["valid"] is False
         assert data["debugger_available"] is True

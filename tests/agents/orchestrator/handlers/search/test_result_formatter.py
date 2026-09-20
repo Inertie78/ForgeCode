@@ -45,14 +45,14 @@ def args():
 
 class TestFormatException:
     """Tests pour les exceptions."""
-    
+
     def test_exception_returns_error_json(self, args):
         """Une exception produit un JSON d'erreur."""
         exc = RuntimeError("boom")
-        
+
         result = format_search_result(exc, args)
         data = json.loads(result)
-        
+
         assert data["error"] == "boom"
         assert data["path"] == "."
         assert data["query"] == "hello"
@@ -64,14 +64,14 @@ class TestFormatException:
 
 class TestFormatLegacy:
     """Tests pour les résultats legacy (sans 'success')."""
-    
+
     def test_legacy_dict_returns_success(self, args):
         """Un dict sans 'success' est considéré comme un succès."""
         legacy = {"matches": ["a"]}
-        
+
         result = format_search_result(legacy, args)
         data = json.loads(result)
-        
+
         assert data["success"] is True
         assert data["matches"] == ["a"]
 
@@ -82,17 +82,17 @@ class TestFormatLegacy:
 
 class TestFormatFailure:
     """Tests pour les échecs."""
-    
+
     def test_failed_result_returns_error(self, args):
         """Un résultat avec success=False produit une erreur."""
         result_obj = MockToolResult(
             success=False,
             error="search failed",
         )
-        
+
         result = format_search_result(result_obj, args)
         data = json.loads(result)
-        
+
         assert data["error"] == "search failed"
 
 
@@ -102,31 +102,31 @@ class TestFormatFailure:
 
 class TestFormatSuccess:
     """Tests pour les succès."""
-    
+
     def test_empty_list_returns_no_matches(self, args):
         """Une liste vide retourne 'No matches found'."""
         result_obj = MockToolResult(success=True, output=[])
-        
+
         result = format_search_result(result_obj, args)
         data = json.loads(result)
-        
+
         assert data["success"] is True
         assert data["count"] == 0
         assert "No matches found" in data["formatted"]
-    
+
     def test_non_list_output(self, args):
         """Un output non-liste est retourné tel quel."""
         result_obj = MockToolResult(
             success=True,
             output={"key": "value"},
         )
-        
+
         result = format_search_result(result_obj, args)
         data = json.loads(result)
-        
+
         assert data["success"] is True
         assert data["matches"] == {"key": "value"}
-    
+
     def test_list_with_matches(self, args):
         """Une liste remplie formate correctement."""
         matches = [
@@ -134,10 +134,10 @@ class TestFormatSuccess:
             {"file": "b.py", "line": 2, "content": "world"},
         ]
         result_obj = MockToolResult(success=True, output=matches)
-        
+
         result = format_search_result(result_obj, args)
         data = json.loads(result)
-        
+
         assert data["success"] is True
         assert data["count"] == 2
         assert "Matches for 'hello' in ." in data["formatted"]

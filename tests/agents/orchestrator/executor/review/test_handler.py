@@ -67,7 +67,7 @@ class TestAutoApprove:
     ):
         # Plan sans edits
         mock_exec_ctx.plan = {"steps": [{"type": "read"}]}
-        
+
         result = await handle_review_step(
             {"approve": False},
             mock_orch,
@@ -75,7 +75,7 @@ class TestAutoApprove:
             mock_exec_ctx,
             mock_run_controlled,
         )
-        
+
         # Auto-approuvé → retourne None
         assert result is None
         assert mock_exec_ctx.meta["review_result"]["approve"] is True
@@ -101,7 +101,7 @@ class TestApproved:
             mock_exec_ctx,
             mock_run_controlled,
         )
-        
+
         assert result is None
         assert mock_exec_ctx.meta["review_result"]["approve"] is True
 
@@ -126,7 +126,7 @@ class TestRejected:
             "fix_applied": True,
         })
         mock_orch.agents = {"debugger": debugger}
-        
+
         result = await handle_review_step(
             {"approve": False, "issues": ["bad code"]},
             mock_orch,
@@ -134,7 +134,7 @@ class TestRejected:
             mock_exec_ctx,
             mock_run_controlled,
         )
-        
+
         assert result is not None
         assert mock_orch.record_failure.called
 
@@ -155,7 +155,7 @@ class TestInvalidResult:
         debugger = MagicMock()
         debugger.run = AsyncMock(return_value={"fix_applied": False})
         mock_orch.agents = {"debugger": debugger}
-        
+
         # Résultat non-parsable
         result = await handle_review_step(
             42,
@@ -164,7 +164,7 @@ class TestInvalidResult:
             mock_exec_ctx,
             mock_run_controlled,
         )
-        
+
         # Doit être traité comme rejet
         assert result is not None
 
@@ -189,5 +189,5 @@ class TestJsonStringResult:
             mock_exec_ctx,
             mock_run_controlled,
         )
-        
+
         assert result is None

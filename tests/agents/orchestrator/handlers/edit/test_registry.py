@@ -18,14 +18,14 @@ from agents.orchestrator.handlers.edit.registry import (
 
 class TestGetEditHandler:
     """Tests pour get_edit_handler."""
-    
+
     def test_known_tool(self):
         """Retourne un handler pour un tool connu."""
         handler = get_edit_handler("write_file")
-        
+
         assert handler is not None
         assert handler.tool_name == "write_file"
-    
+
     def test_all_15_tools(self):
         """Tous les 15 tools sont disponibles."""
         expected = {
@@ -45,15 +45,15 @@ class TestGetEditHandler:
             "git_status",
             "git_diff",
         }
-        
+
         for tool in expected:
             handler = get_edit_handler(tool)
             assert handler is not None, f"Missing: {tool}"
-    
+
     def test_unknown_tool(self):
         """Retourne None pour un tool inconnu."""
         handler = get_edit_handler("unknown_tool")
-        
+
         assert handler is None
 
 
@@ -63,15 +63,15 @@ class TestGetEditHandler:
 
 class TestListEditTools:
     """Tests pour list_edit_tools."""
-    
+
     def test_returns_15_tools(self):
         """Retourne 15 tools."""
         tools = list_edit_tools()
-        
+
         assert len(tools) == 15
-    
+
     def test_sorted(self):
         """La liste est triée."""
         tools = list_edit_tools()
-        
+
         assert tools == sorted(tools)

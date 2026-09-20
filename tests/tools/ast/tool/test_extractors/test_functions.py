@@ -56,7 +56,7 @@ class TestMultipleFunctions:
         r = extract_functions(code, {})
         assert len(r["output"]) == 2
 
-        
+
     def test_functions_with_blank_lines(self):
         code = (
             "def foo():\n"

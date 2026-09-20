@@ -14,7 +14,7 @@ from agents.specialized.planner.reordering import (
 class TestEmptyInput:
     def test_empty_list(self):
         assert reorder_steps([]) == []
-    
+
     def test_none(self):
         assert reorder_steps(None) == []
 
@@ -28,7 +28,7 @@ class TestBasicOrdering:
         ]
         result = reorder_steps(steps)
         types = [s["type"] for s in result]
-        
+
         assert types == ["read", "edit", "finish"]
 
 
@@ -37,7 +37,7 @@ class TestFinishAuto:
         steps = [{"type": "edit", "tool": "write_file"}]
         result = reorder_steps(steps)
         types = [s["type"] for s in result]
-        
+
         assert "finish" in types
 
 
@@ -49,9 +49,9 @@ class TestReviewCondition:
         ]
         result = reorder_steps(steps)
         types = [s["type"] for s in result]
-        
+
         assert "review" not in types
-    
+
     def test_review_with_edit(self):
         steps = [
             {"type": "edit", "tool": "write_file"},
@@ -59,7 +59,7 @@ class TestReviewCondition:
         ]
         result = reorder_steps(steps)
         types = [s["type"] for s in result]
-        
+
         assert "review" in types
 
 
@@ -71,7 +71,7 @@ class TestAnalysisOrdering:
             {"type": "edit", "tool": "write_file"},
         ]
         result = reorder_steps(steps)
-        
+
         idx_initial = next(
             i for i, s in enumerate(result)
             if s.get("content") == "Initial analysis"
@@ -84,7 +84,7 @@ class TestAnalysisOrdering:
             i for i, s in enumerate(result)
             if s.get("content") == "Check the tests"
         )
-        
+
         assert idx_initial < idx_edit < idx_validation
 
 
@@ -106,5 +106,5 @@ class TestFullOrder:
             "read", "list", "search", "analysis",
             "edit", "test", "review", "finish",
         ]
-        
+
         assert types == expected

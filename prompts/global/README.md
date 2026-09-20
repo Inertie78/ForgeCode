@@ -6,7 +6,7 @@ Ce dossier contient **tous les templates transversaux** utilisés par les compos
 - le **PlannerFlow** (génération et correction de plans)
 - les **guidelines ForgeCode** (style, sécurité, cohérence)
 
-Ces templates ne sont pas liés à un agent particulier.  
+Ces templates ne sont pas liés à un agent particulier.
 Ils assurent une **cohérence globale** dans les logs, la timeline et les messages système.
 
 ---
@@ -45,9 +45,9 @@ Ils décrivent **chaque étape du pipeline d’exécution**.
 
 ### Variables disponibles
 
-- `{{COUNT}}` → nombre d’étapes  
-- `{{TYPE}}` → type d’étape  
-- `{{TOOL}}` → outil utilisé  
+- `{{COUNT}}` → nombre d’étapes
+- `{{TYPE}}` → type d’étape
+- `{{TOOL}}` → outil utilisé
 
 ---
 
@@ -71,8 +71,8 @@ Ils décrivent **le comportement du PlannerFlow**.
 
 ### Variables disponibles
 
-- `{{PLAN}}`  
-- `{{ITER}}`  
+- `{{PLAN}}`
+- `{{ITER}}`
 
 ---
 
@@ -80,7 +80,7 @@ Ils décrivent **le comportement du PlannerFlow**.
 
 Le dossier `prompts/global/` fournit :
 
-- les templates du pipeline global (Executor + PlannerFlow)  
-- une architecture claire, modulaire et extensible  
+- les templates du pipeline global (Executor + PlannerFlow)
+- une architecture claire, modulaire et extensible
 
 Il constitue la base de la cohérence globale de ForgeCode.

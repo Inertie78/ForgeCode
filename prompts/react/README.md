@@ -1,6 +1,6 @@
 # ⚛️ ForgeCode — Templates ReAct
 
-Ce dossier contient **tous les prompts utilisés par le moteur ReAct** de ForgeCode.  
+Ce dossier contient **tous les prompts utilisés par le moteur ReAct** de ForgeCode.
 Ils sont chargés via le moteur de templates unifié (`TemplateEngine`) et utilisés par :
 
 - `ReActLoop`
@@ -56,10 +56,10 @@ Ces blocs peuvent être surchargés par des fichiers individuels `.md` portant l
 
 ### Variables disponibles
 
-- `{{AGENT}}` → nom de l’agent ReAct  
-- `{{STEP}}` → numéro d’étape  
-- `{{THOUGHT}}`  
-- `{{ACTION}}`  
+- `{{AGENT}}` → nom de l’agent ReAct
+- `{{STEP}}` → numéro d’étape
+- `{{THOUGHT}}`
+- `{{ACTION}}`
 
 ---
 
@@ -95,9 +95,9 @@ ReactTemplateEngine.agent_tpl(agent_name, "system")
 
 Le dossier `prompts/react/` fournit :
 
-- les prompts du moteur ReAct  
-- les prompts système des agents ReAct  
-- les blocs `[REACT_*]` utilisés par ReActLoop  
-- une architecture propre, extensible et template‑driven  
+- les prompts du moteur ReAct
+- les prompts système des agents ReAct
+- les blocs `[REACT_*]` utilisés par ReActLoop
+- une architecture propre, extensible et template‑driven
 
 Ce dossier est essentiel pour le fonctionnement du pipeline ReAct de ForgeCode.

@@ -2,4 +2,3 @@
 ⛔ Nombre maximal d’itérations atteint.
 Dernier résultat :
 {{LAST_RESULT}}
-

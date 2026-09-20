@@ -1,6 +1,6 @@
 # 🔁 ForgeCode — Templates Autonomous
 
-Ce dossier contient **tous les prompts utilisés par le moteur autonome** de ForgeCode.  
+Ce dossier contient **tous les prompts utilisés par le moteur autonome** de ForgeCode.
 Ils sont chargés via le moteur de templates unifié (`TemplateEngine`) et utilisés par :
 
 - `AutonomousLoop`
@@ -47,12 +47,12 @@ prompts/autonomous/
 
 Les templates Autonomous utilisent des variables comme :
 
-- `{{I}}` → numéro d’itération  
-- `{{MAX_ITERS}}`  
-- `{{RESULT}}`  
-- `{{ERROR}}`  
-- `{{FIX}}`  
-- `{{LAST_RESULT}}`  
+- `{{I}}` → numéro d’itération
+- `{{MAX_ITERS}}`
+- `{{RESULT}}`
+- `{{ERROR}}`
+- `{{FIX}}`
+- `{{LAST_RESULT}}`
 
 Ces variables sont injectées par :
 
@@ -66,11 +66,11 @@ Ces variables sont injectées par :
 
 Le moteur autonome :
 
-- applique des patchs  
-- détecte les erreurs  
-- propose des corrections  
-- valide les résultats  
-- boucle jusqu’à succès ou max itérations  
+- applique des patchs
+- détecte les erreurs
+- propose des corrections
+- valide les résultats
+- boucle jusqu’à succès ou max itérations
 
 Les templates définissent **tous les messages** envoyés au LLM pendant ce processus.
 
@@ -80,10 +80,10 @@ Les templates définissent **tous les messages** envoyés au LLM pendant ce proc
 
 Le dossier `prompts/autonomous/` fournit :
 
-- les prompts du moteur autonome  
-- les messages de patching  
-- les messages de debug  
-- les messages de succès / erreur  
-- une architecture claire et extensible  
+- les prompts du moteur autonome
+- les messages de patching
+- les messages de debug
+- les messages de succès / erreur
+- une architecture claire et extensible
 
 Il constitue la base du mode autonome de ForgeCode.

@@ -24,25 +24,25 @@ class TestResolveMaxRetries:
     def test_default(self):
         exec_ctx = MagicMock()
         exec_ctx.meta = {}
-        
+
         assert _resolve_max_retries(exec_ctx) == 1
-    
+
     def test_custom_value(self):
         exec_ctx = MagicMock()
         exec_ctx.meta = {"max_retries": 5}
-        
+
         assert _resolve_max_retries(exec_ctx) == 5
-    
+
     def test_negative_clamped_to_zero(self):
         exec_ctx = MagicMock()
         exec_ctx.meta = {"max_retries": -3}
-        
+
         assert _resolve_max_retries(exec_ctx) == 0
-    
+
     def test_invalid_value(self):
         exec_ctx = MagicMock()
         exec_ctx.meta = {"max_retries": "invalid"}
-        
+
         result = _resolve_max_retries(exec_ctx)
         assert result == 1
         assert exec_ctx.meta["max_retries"] == 1
@@ -59,7 +59,7 @@ class TestHandleMaxRetries:
             "max_retries": 1,
             "debug_result": {"error": "test"},
         }
-        
+
         with patch(
             "agents.orchestrator.executor.retry.helpers.log_complete"
         ):
@@ -67,7 +67,7 @@ class TestHandleMaxRetries:
                 {"last": "result"},
                 exec_ctx,
             )
-        
+
         assert result["success"] is False
         assert result["execution_stopped"] is True
         assert result["last_result"] == {"last": "result"}
@@ -81,9 +81,9 @@ class TestPrepareNextAttempt:
     def test_adds_timeline(self):
         exec_ctx = MagicMock()
         exec_ctx.meta = {"timeline": []}
-        
+
         _prepare_next_attempt(1, 3, exec_ctx)
-        
+
         assert len(exec_ctx.meta["timeline"]) == 1
         assert "[Retry]" in exec_ctx.meta["timeline"][0]
         assert "attempt 2" in exec_ctx.meta["timeline"][0]
@@ -105,7 +105,7 @@ class TestRunPlanEmpty:
             "max_retries": 1,
             "retry_count": 0,
         }
-        
+
         with patch(
             "agents.orchestrator.executor.retry.retry_loop"
             "._execute_single_step"
@@ -116,7 +116,7 @@ class TestRunPlanEmpty:
                 result={"success": True},
                 meta=exec_ctx.meta,
             )
-            
+
             result, meta = await run_plan_with_retry(
                 orch,
                 dispatcher,
@@ -125,7 +125,7 @@ class TestRunPlanEmpty:
                 [],
                 {},
             )
-        
+
         assert isinstance(meta, dict)
 
 
@@ -145,9 +145,9 @@ class TestRunPlanTerminal:
             "max_retries": 1,
             "retry_count": 0,
         }
-        
+
         terminal_result = {"success": False, "execution_stopped": True}
-        
+
         with patch(
             "agents.orchestrator.executor.retry.retry_loop"
             "._execute_single_step"
@@ -158,7 +158,7 @@ class TestRunPlanTerminal:
                 result=terminal_result,
                 meta=exec_ctx.meta,
             )
-            
+
             result, meta = await run_plan_with_retry(
                 orch,
                 dispatcher,
@@ -167,5 +167,5 @@ class TestRunPlanTerminal:
                 [{"type": "edit"}],
                 {},
             )
-        
+
         assert result == terminal_result

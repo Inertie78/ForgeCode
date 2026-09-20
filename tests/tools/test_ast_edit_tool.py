@@ -39,7 +39,7 @@ async def fake_read(self, path):
 @pytest.mark.asyncio
 async def test_ast_edit_rename_symbol(monkeypatch, tmp_path):
     """Test du renommage de symbole via AST."""
-    
+
     p = tmp_path / "x.py"
     p.write_text("x = 1")
 
@@ -68,7 +68,7 @@ async def test_ast_edit_rename_symbol(monkeypatch, tmp_path):
 @pytest.mark.asyncio
 async def test_ast_edit_rename_function(monkeypatch, tmp_path):
     """Test du renommage de fonction via AST."""
-    
+
     p = tmp_path / "x.py"
     p.write_text("def hello(): pass")
 
@@ -95,7 +95,7 @@ async def test_ast_edit_rename_function(monkeypatch, tmp_path):
 @pytest.mark.asyncio
 async def test_ast_edit_delete_function(monkeypatch, tmp_path):
     """Test de suppression de fonction via AST."""
-    
+
     p = tmp_path / "x.py"
     p.write_text("def hello(): pass")
 
@@ -121,7 +121,7 @@ async def test_ast_edit_delete_function(monkeypatch, tmp_path):
 @pytest.mark.asyncio
 async def test_ast_edit_replace_body(monkeypatch, tmp_path):
     """Test de remplacement de corps de fonction via AST."""
-    
+
     p = tmp_path / "x.py"
     p.write_text("def greet(name): return 'Hello, ' + name")
 
@@ -152,7 +152,7 @@ async def test_ast_edit_replace_body(monkeypatch, tmp_path):
 @pytest.mark.asyncio
 async def test_ast_edit_insert_code(monkeypatch, tmp_path):
     """Test d'insertion de code via AST."""
-    
+
     p = tmp_path / "x.py"
     p.write_text("print('Hello')")
 
@@ -184,7 +184,7 @@ async def test_ast_edit_insert_code(monkeypatch, tmp_path):
 @pytest.mark.asyncio
 async def test_ast_edit_unknown_operation(monkeypatch, tmp_path):
     """Test d'une opération inconnue."""
-    
+
     p = tmp_path / "x.py"
     p.write_text("x = 1")
 

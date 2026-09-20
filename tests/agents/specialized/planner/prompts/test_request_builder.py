@@ -21,7 +21,7 @@ class TestBuildRequest:
             top_p=1.0,
         )
         result = build_request("System", "User", config)
-        
+
         assert result.system_prompt == "System"
         assert len(result.messages) == 1
         assert result.messages[0]["role"] == "user"

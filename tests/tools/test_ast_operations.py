@@ -15,7 +15,7 @@ def test_rename_symbol(monkeypatch):
         "tools.ast.operations.base.ASTEditor",
         DummyEditor
     )
-    
+
     ops = ASTOperations("python")
     out, summary = ops.rename_symbol("x = 1", {"symbol": "x", "new_name": "y"})
 

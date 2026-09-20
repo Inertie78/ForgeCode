@@ -2,4 +2,3 @@
 🎉 Patch accepté !
 Résultat final :
 {{RESULT}}
-

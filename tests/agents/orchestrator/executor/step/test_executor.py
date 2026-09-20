@@ -61,7 +61,7 @@ class TestBasicExecution:
         mock_exec_ctx,
     ):
         step = {"type": "read", "path": "file.py"}
-        
+
         result = await execute_step(
             mock_orch,
             mock_dispatcher,
@@ -69,10 +69,10 @@ class TestBasicExecution:
             step,
             mock_exec_ctx,
         )
-        
+
         assert result == {"success": True}
         assert mock_dispatcher.dispatch.called
-    
+
     @pytest.mark.asyncio
     async def test_last_step_stored(
         self,
@@ -82,7 +82,7 @@ class TestBasicExecution:
         mock_exec_ctx,
     ):
         step = {"type": "read", "path": "file.py"}
-        
+
         await execute_step(
             mock_orch,
             mock_dispatcher,
@@ -90,9 +90,9 @@ class TestBasicExecution:
             step,
             mock_exec_ctx,
         )
-        
+
         assert mock_ctx.last_step == step
-    
+
     @pytest.mark.asyncio
     async def test_invalid_step_raises(
         self,
@@ -128,7 +128,7 @@ class TestAnalysisMetadata:
             "type": "analysis",
             "content": "This is the analysis content",
         }
-        
+
         await execute_step(
             mock_orch,
             mock_dispatcher,
@@ -136,7 +136,7 @@ class TestAnalysisMetadata:
             step,
             mock_exec_ctx,
         )
-        
+
         assert mock_ctx.metadata["analysis"]["step_content"] == (
             "This is the analysis content"
         )
@@ -153,19 +153,19 @@ class TestReviewPreGeneration:
     ):
         test_file = tmp_path / "test.py"
         test_file.write_text("print('hello')")
-        
+
         # 👇 UTILISER metadata (pas last_step, qui sera écrasé)
         mock_ctx.metadata["last_write_file"] = {"path": "test.py"}
-        
+
         step = {"type": "review"}
-        
+
         await execute_step(
             mock_orch, mock_dispatcher, mock_ctx, step, mock_exec_ctx,
         )
-        
+
         assert "patch" in mock_ctx.metadata
         assert mock_ctx.metadata["patch"]["path"] == "test.py"
-        
+
     @pytest.mark.asyncio
     async def test_does_not_overwrite_existing_patch(
         self,
@@ -177,12 +177,12 @@ class TestReviewPreGeneration:
     ):
         test_file = tmp_path / "test.py"
         test_file.write_text("content")
-        
+
         mock_ctx.metadata["patch"] = {"path": "existing.py"}
         mock_ctx.last_step = {"path": "test.py"}
-        
+
         step = {"type": "review"}
-        
+
         await execute_step(
             mock_orch,
             mock_dispatcher,
@@ -190,7 +190,7 @@ class TestReviewPreGeneration:
             step,
             mock_exec_ctx,
         )
-        
+
         # Le patch existant ne doit pas être écrasé
         assert mock_ctx.metadata["patch"]["path"] == "existing.py"
 
@@ -209,14 +209,14 @@ class TestPatchDeserialization:
         mock_exec_ctx,
     ):
         import json
-        
+
         mock_ctx.metadata["patch"] = json.dumps({
             "path": "test.py",
             "new_content": "content",
         })
-        
+
         step = {"type": "read"}
-        
+
         await execute_step(
             mock_orch,
             mock_dispatcher,
@@ -224,6 +224,6 @@ class TestPatchDeserialization:
             step,
             mock_exec_ctx,
         )
-        
+
         # Le patch doit être désérialisé
         assert isinstance(mock_ctx.metadata["patch"], dict)

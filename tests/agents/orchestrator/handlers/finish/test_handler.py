@@ -33,34 +33,34 @@ def ctx():
 
 class TestHandleFinishSuccess:
     """Tests de succès."""
-    
+
     @pytest.mark.asyncio
     async def test_default_output(self, mock_orch, ctx):
         """Retourne 'Done.' par défaut."""
         step = {}
         meta = {}
-        
+
         result = await handle_finish(mock_orch, ctx, step, meta)
-        
+
         assert result == "Done."
-    
+
     @pytest.mark.asyncio
     async def test_custom_output(self, mock_orch, ctx):
         """Retourne le message personnalisé."""
         step = {"output": "Finished!"}
         meta = {}
-        
+
         result = await handle_finish(mock_orch, ctx, step, meta)
-        
+
         assert result == "Finished!"
-    
+
     @pytest.mark.asyncio
     async def test_updates_timeline(self, mock_orch, ctx):
         """Met à jour la timeline."""
         step = {}
         meta = {}
-        
+
         await handle_finish(mock_orch, ctx, step, meta)
-        
+
         assert "timeline" in meta
         assert any("Finish" in t for t in meta["timeline"])

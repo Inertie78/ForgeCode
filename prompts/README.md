@@ -1,6 +1,6 @@
 # 📘 ForgeCode — Architecture complète des prompts
 
-Ce dossier contient **tous les prompts utilisés par ForgeCode**, organisés par rôle fonctionnel.  
+Ce dossier contient **tous les prompts utilisés par ForgeCode**, organisés par rôle fonctionnel.
 Chaque sous‑dossier correspond à un **moteur agentique** ou à un **composant du pipeline**.
 
 ForgeCode utilise un **moteur de templates unifié**, capable de charger :
@@ -53,11 +53,11 @@ Ils définissent **le comportement du moteur autonome**, étape par étape.
 
 ## Exemple de variables utilisées
 
-- `{{I}}` → numéro d’itération  
-- `{{MAX_ITERS}}`  
-- `{{RESULT}}`  
-- `{{ERROR}}`  
-- `{{FIX}}`  
+- `{{I}}` → numéro d’itération
+- `{{MAX_ITERS}}`
+- `{{RESULT}}`
+- `{{ERROR}}`
+- `{{FIX}}`
 
 ---
 
@@ -87,9 +87,9 @@ Utilisés par `executor.py`.
 
 ### Variables
 
-- `{{COUNT}}` → nombre d’étapes  
-- `{{TYPE}}` → type d’étape  
-- `{{TOOL}}` → outil utilisé  
+- `{{COUNT}}` → nombre d’étapes
+- `{{TYPE}}` → type d’étape
+- `{{TOOL}}` → outil utilisé
 
 ---
 
@@ -108,8 +108,8 @@ Utilisés par `planner_flow.py`.
 
 ### Variables
 
-- `{{PLAN}}`  
-- `{{ITER}}`  
+- `{{PLAN}}`
+- `{{ITER}}`
 
 ---
 
@@ -133,10 +133,10 @@ Ces templates sont utilisés par :
 
 ### Variables
 
-- `{{AGENT}}`  
-- `{{STEP}}`  
-- `{{THOUGHT}}`  
-- `{{ACTION}}`  
+- `{{AGENT}}`
+- `{{STEP}}`
+- `{{THOUGHT}}`
+- `{{ACTION}}`
 
 ---
 
@@ -203,4 +203,3 @@ prompts/
 - **professionnelle**
 - **entièrement template‑driven**
 - **compatible avec le moteur unifié**
-

@@ -36,13 +36,13 @@ class TestWithHistory:
             ]
         }
         result = build_failure_history(mock_ctx, mock_logger)
-        
+
         assert "PREVIOUS ATTEMPTS" in result
         assert "Attempt 1" in result
         assert "plan1" in result
         assert "err1" in result
         assert "i1, i2" in result
-    
+
     def test_max_recent(self, mock_logger, mock_ctx):
         mock_ctx.data = {
             "failure_history": [
@@ -51,6 +51,6 @@ class TestWithHistory:
             ]
         }
         result = build_failure_history(mock_ctx, mock_logger)
-        
+
         # Seuls les 3 derniers sont inclus
         assert result.count("### Attempt") == 3
