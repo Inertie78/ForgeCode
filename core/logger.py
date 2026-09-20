@@ -91,8 +91,6 @@ class LoggerManager:
         settings = get_settings()
         LOGS_DIR.mkdir(parents=True, exist_ok=True)
 
-        # Pylint peut interpréter un champ Pydantic comme FieldInfo.
-        # La conversion explicite garantit une valeur str avant upper().
         log_level_name = str(settings.log_level).upper()
         log_level = getattr(
             logging,
@@ -100,12 +98,23 @@ class LoggerManager:
             logging.INFO,
         )
 
+        # ────────────────────────────────────────────────────────────
+        # Reset du root logger
+        # ────────────────────────────────────────────────────────────
+        # basicConfig est un no-op si le root a déjà des handlers.
+        # On force la reconfiguration en retirant les handlers existants
+        # et en utilisant force=True.
+        root = logging.getLogger()
+        for handler in root.handlers[:]:
+            root.removeHandler(handler)
+
         # Root logger (console Rich)
         logging.basicConfig(
             level=log_level,
             format="%(message)s",
             datefmt="[%X]",
             handlers=[cls._create_rich_handler()],
+            force=True,
         )
 
         # File handler
@@ -113,12 +122,19 @@ class LoggerManager:
             LOGS_DIR / f"{APP_NAME.lower()}.log",
             log_level,
         )
-        logging.getLogger().addHandler(file_handler)
+        root.addHandler(file_handler)
 
         # UI handler (panneau Logs)
         ui_handler = UILogHandler()
         ui_handler.setLevel(log_level)
-        logging.getLogger().addHandler(ui_handler)
+        root.addHandler(ui_handler)
+
+        # ────────────────────────────────────────────────────────────
+        # Forcer le niveau du root logger
+        # ────────────────────────────────────────────────────────────
+        # Sécurité : si un module a fait getLogger().setLevel(DEBUG)
+        # avant nous, on l'écrase.
+        root.setLevel(log_level)
 
         cls._configured = True
 

@@ -44,12 +44,12 @@ def _initialize_sandbox(context: Any) -> None:
         return
 
     if getattr(context, "sandbox", None) is not None:
-        logger.info("🔍 [ToolRegistry] Existing sandbox reused.")
+        logger.debug("🔍 [ToolRegistry] Existing sandbox reused.")
         return
 
     try:
         context.sandbox = SandboxManager(workspace_root)
-        logger.info("🔍 [ToolRegistry] Sandbox initialized: %s", workspace_root)
+        logger.debug("🔍 [ToolRegistry] Sandbox initialized: %s", workspace_root)
     except Exception as exc:
         logger.exception("💥 [ToolRegistry] Failed to initialize sandbox: %s", exc)
         raise ToolExecutionError(f"Failed to initialize sandbox: {exc}") from exc

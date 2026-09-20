@@ -15,6 +15,10 @@ from typing import Any
 from core.logger import LoggerManager
 from utils.templates.engine import TemplateEngine
 
+# Nombre max de caractères loggés pour un résultat de step.
+# Au-delà, on tronque pour éviter de saturer les logs (list_files, etc.)
+_MAX_RESULT_LOG_CHARS: int = 1000
+
 # ---------------------------------------------------------------------------
 # LOGGER
 # ---------------------------------------------------------------------------
@@ -98,8 +102,8 @@ def log_start(count: int, plan: Any) -> None:
     )
 
     logger.debug(
-        "🔧 [EXECUTOR] Full plan received: "
-        f"🔧 {safe_json_dump(plan)}"
+        "🔧 [EXECUTOR] Full plan received: %s",
+        safe_json_dump(plan)[:500],   # ← tronqué
     )
 
     safe_log(
@@ -142,11 +146,28 @@ def log_step_result(
     step_type: str,
     result: Any,
 ) -> None:
-    """Log le résultat d'une étape."""
+    """
+    Log le résultat d'une étape.
+
+    Tronque les résultats très longs (ex : list_files avec 500+ entrées)
+    pour garder les logs lisibles. Le détail complet reste disponible
+    dans le ToolResult en mémoire.
+    """
+    serialized = safe_json_dump(result)
+
+    if len(serialized) > _MAX_RESULT_LOG_CHARS:
+        logger.debug(
+            "🔧 [EXECUTOR] Result of step '%s': %s... (truncated, %d chars total)",
+            step_type,
+            serialized[:_MAX_RESULT_LOG_CHARS],
+            len(serialized),
+        )
+        return
+
     logger.debug(
         "🔧 [EXECUTOR] Result of step '%s': %s",
         step_type,
-        safe_json_dump(result),
+        serialized,
     )
 
 

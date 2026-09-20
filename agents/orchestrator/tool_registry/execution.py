@@ -23,14 +23,18 @@ async def execute_tool(
     """Exécute un tool et normalise son résultat."""
     tool = registry.get(name)
 
-    logger.info(
+    # DEBUG : le détail de chaque appel de tool est utile pour débugger,
+    # mais trop verbeux pour les logs par défaut (500+ appels/run).
+    logger.debug(
         "🔍 [ToolRegistry] Executing tool '%s' with args=%s", name, kwargs
     )
 
     try:
         raw = await _call_tool(name, tool, kwargs)
         result = normalize_result(name, raw)
-        logger.info(
+
+        # DEBUG également : le résumé final est déjà loggé par le dispatcher.
+        logger.debug(
             "🔍 [ToolRegistry] Tool '%s' completed: success=%s",
             name, result.success,
         )
@@ -53,6 +57,7 @@ async def _call_tool(name: str, tool: Any, kwargs: dict[str, Any]) -> Any:
 
 
 def _execution_error(name: str, exc: Exception) -> ToolResult:
+    # ERROR : on garde ce niveau car c'est une vraie erreur.
     logger.exception("💥 [ToolRegistry] Tool '%s' failed: %s", name, exc)
     return ToolResult(
         success=False,

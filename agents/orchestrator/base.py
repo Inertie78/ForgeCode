@@ -194,6 +194,26 @@ class AgentOrchestrator:
         performance = self.runtime_settings.get("performance", {})
         return int(performance.get("max_parallel_agents", 1))
 
+        # ------------------------------------------------------------------
+    # DEBUG HELPERS
+    # ------------------------------------------------------------------
+
+    @staticmethod
+    def _truncate_debug(
+        value: Any,
+        max_chars: int = 500,
+    ) -> str:
+        """
+        Tronque une valeur pour le logging debug.
+
+        Évite de logger des JSON de plusieurs kilo-octets
+        (metadata, plans, résultats volumineux).
+        """
+        s = repr(value)
+        if len(s) <= max_chars:
+            return s
+        return f"{s[:max_chars]}... (truncated, {len(s)} chars total)"
+    
     # ------------------------------------------------------------------
     # ÉTAT AUTONOME (façade)
     # ------------------------------------------------------------------
@@ -319,11 +339,14 @@ class AgentOrchestrator:
         meta = self._normalize_meta(raw_meta)
 
         if self.settings.debug:
+            # Tronqué pour éviter de logger des JSON de plusieurs ko.
             self.logger.debug(
-                "🔧 [DEBUG] ORCHESTRATOR RESULT: %r", result
+                "🔧 [DEBUG] ORCHESTRATOR RESULT: %s",
+                self._truncate_debug(result),
             )
             self.logger.debug(
-                "🔧 [DEBUG] ORCHESTRATOR META: %r", meta
+                "🔧 [DEBUG] ORCHESTRATOR META: %s",
+                self._truncate_debug(meta),
             )
 
         return result, meta

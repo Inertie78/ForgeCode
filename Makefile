@@ -17,18 +17,26 @@ TEST_RUNNER := ./run_tests.sh
 AUTOMATED_TEST := test_forgecode_automated.py
 
 # ============================================
+# ENVIRONMENT
+# ============================================
+# ENVIRONMENT détermine quel .env est chargé :
+#   - test   → .env.test    (LOG_LEVEL=WARNING)
+#   - dev    → .env.dev     (LOG_LEVEL=INFO)
+#   - debug  → .env.debug   (LOG_LEVEL=DEBUG, verbeux)
+#   - prod   → .env.prod    (LOG_LEVEL=INFO)
+#
+# Les cibles de test forcent ENVIRONMENT=test.
+# Surchargeable : ENVIRONMENT=debug make test-automated
+TEST_ENV := ENVIRONMENT=test
+
+# ============================================
 # OLLAMA SAFETY
 # ============================================
-# Limite à 1 modèle chargé en parallèle pour éviter les deadlocks
-# quand le pipeline enchaîne planner/coder/reviewer/architect.
-# Décharge après 60s d'inactivité.
 OLLAMA_ENV := \
 	OLLAMA_MAX_LOADED_MODELS=1 \
 	OLLAMA_NUM_PARALLEL=1 \
 	OLLAMA_KEEP_ALIVE=60s
 
-# Timeout global (secondes) pour la suite de tests automatisés.
-# Ceinture de sécurité ultime : si tout fige, make s'arrête.
 AUTOMATED_TIMEOUT := 3600
 
 
@@ -37,42 +45,15 @@ AUTOMATED_TIMEOUT := 3600
 # ============================================
 
 .PHONY: \
-	up \
-	down \
-	restart \
-	logs \
-	logs-ollama \
-	logs-vllm \
-	health \
-	ollama-pull \
-	ollama-list \
-	run \
-	cli \
-	test \
-	test-automated \
-	test-automated-verbose \
-	test-report \
-	test-filesystem \
-	test-ast \
-	test-patch \
-	test-project \
-	test-shell \
-	test-web \
-	test-git \
-	test-autonomous \
-	test-system \
-	test-slash \
+	up down restart logs logs-ollama logs-vllm health \
+	ollama-pull ollama-list \
+	run cli \
+	test test-automated test-automated-verbose test-report \
+	test-filesystem test-ast test-patch test-project test-shell \
+	test-web test-git test-autonomous test-system test-slash \
 	test-full \
-	quality \
-	complexity \
-	maintainability \
-	size \
-	lint \
-	clean \
-	clean-docker \
-	reset \
-	clean-workspace \
-	compile
+	quality complexity maintainability size lint \
+	clean clean-docker clean-workspace reset compile config
 
 
 # ============================================
@@ -80,10 +61,25 @@ AUTOMATED_TIMEOUT := 3600
 # ============================================
 
 run:
-	@echo "🚀 Lancement de ForgeCode..."
+	@echo "🚀 Lancement de ForgeCode (ENVIRONMENT=$(or $(ENVIRONMENT),dev))..."
 	$(PYTHON) main.py
 
 cli: run
+
+
+# ============================================
+# CONFIG INSPECTION
+# ============================================
+
+config:
+	@echo "🔧 Configuration effective :"
+	@$(PYTHON) -c "from core.config import get_settings; \
+		s = get_settings(); \
+		print(f'  environment  = {s.environment}'); \
+		print(f'  debug        = {s.debug}'); \
+		print(f'  log_level    = {s.log_level}'); \
+		print(f'  default_model= {s.default_model}'); \
+		print(f'  workspace    = {s.workspace_dir}')"
 
 
 # ============================================
@@ -159,7 +155,6 @@ complexity:
 	@echo "========================================"
 	@echo " XENON - GLOBAL COMPLEXITY"
 	@echo "========================================"
-
 	$(XENON) \
 		--max-absolute B \
 		--max-modules B \
@@ -171,11 +166,7 @@ complexity:
 	@echo "========================================"
 	@echo " RADON - COMPLEX BLOCKS"
 	@echo "========================================"
-
-	$(RADON) cc \
-		$(SRC) \
-		-s \
-		--min C
+	$(RADON) cc $(SRC) -s --min C
 
 
 maintainability:
@@ -183,10 +174,7 @@ maintainability:
 	@echo "========================================"
 	@echo " RADON - MAINTAINABILITY"
 	@echo "========================================"
-
-	$(RADON) mi \
-		$(SRC) \
-		-s
+	$(RADON) mi $(SRC) -s
 
 
 size:
@@ -194,10 +182,7 @@ size:
 	@echo "========================================"
 	@echo " RADON - RAW METRICS"
 	@echo "========================================"
-
-	$(RADON) raw \
-		$(SRC) \
-		-s
+	$(RADON) raw $(SRC) -s
 
 
 lint:
@@ -205,7 +190,6 @@ lint:
 	@echo "========================================"
 	@echo " PYLINT"
 	@echo "========================================"
-
 	$(PYLINT) $(SRC)
 
 
@@ -216,7 +200,7 @@ lint:
 test:
 	@echo ""
 	@echo "========================================"
-	@echo " PYTEST"
+	@echo " PYTEST (ENVIRONMENT=test)"
 	@echo "========================================"
 
 	@echo "🧹 Nettoyage du cache pytest..."
@@ -225,22 +209,24 @@ test:
 	@echo "🧹 Nettoyage des __pycache__..."
 	find . -type d -name "__pycache__" -prune -exec rm -rf {} +
 
-	$(PYTEST) -vv -s
+	$(TEST_ENV) $(PYTEST) -vv -s
 
 
 # ============================================
 # FORGECODE AUTOMATED TESTS
 # ============================================
+# Toutes les cibles de test forcent ENVIRONMENT=test.
+# Surcharge : ENVIRONMENT=debug make test-automated
 
 test-automated:
 	@echo "🧪 Running ForgeCode automated tests..."
-	@echo "   OLLAMA_MAX_LOADED_MODELS=1 KEEP_ALIVE=60s TIMEOUT=$(AUTOMATED_TIMEOUT)s"
-	$(OLLAMA_ENV) timeout $(AUTOMATED_TIMEOUT) $(TEST_RUNNER)
+	@echo "   ENVIRONMENT=$(or $(ENVIRONMENT),test) | OLLAMA_MAX_LOADED_MODELS=1 | TIMEOUT=$(AUTOMATED_TIMEOUT)s"
+	$(TEST_ENV) $(OLLAMA_ENV) timeout $(AUTOMATED_TIMEOUT) $(TEST_RUNNER)
 
 test-automated-verbose:
 	@echo "🧪 Running ForgeCode automated tests (verbose)..."
-	@echo "   OLLAMA_MAX_LOADED_MODELS=1 KEEP_ALIVE=60s TIMEOUT=$(AUTOMATED_TIMEOUT)s"
-	$(OLLAMA_ENV) timeout $(AUTOMATED_TIMEOUT) $(TEST_RUNNER) --verbose
+	@echo "   ENVIRONMENT=debug | OLLAMA_MAX_LOADED_MODELS=1 | TIMEOUT=$(AUTOMATED_TIMEOUT)s"
+	ENVIRONMENT=debug $(OLLAMA_ENV) timeout $(AUTOMATED_TIMEOUT) $(TEST_RUNNER) --verbose
 
 test-report:
 	@echo "📄 Showing ForgeCode test report..."
@@ -256,38 +242,35 @@ test-report:
 # TEST CATEGORIES
 # ============================================
 
-# Makefile
-# APRÈS :
-# ---------------------------------------------------------------------------
 test-filesystem:
-	$(OLLAMA_ENV) timeout $(AUTOMATED_TIMEOUT) $(TEST_RUNNER) --test filesystem
+	$(TEST_ENV) $(OLLAMA_ENV) timeout $(AUTOMATED_TIMEOUT) $(TEST_RUNNER) --test filesystem
 
 test-ast:
-	$(OLLAMA_ENV) timeout $(AUTOMATED_TIMEOUT) $(TEST_RUNNER) --test ast
+	$(TEST_ENV) $(OLLAMA_ENV) timeout $(AUTOMATED_TIMEOUT) $(TEST_RUNNER) --test ast
 
 test-patch:
-	$(OLLAMA_ENV) timeout $(AUTOMATED_TIMEOUT) $(TEST_RUNNER) --test patch
+	$(TEST_ENV) $(OLLAMA_ENV) timeout $(AUTOMATED_TIMEOUT) $(TEST_RUNNER) --test patch
 
 test-project:
-	$(OLLAMA_ENV) timeout $(AUTOMATED_TIMEOUT) $(TEST_RUNNER) --test project
+	$(TEST_ENV) $(OLLAMA_ENV) timeout $(AUTOMATED_TIMEOUT) $(TEST_RUNNER) --test project
 
 test-shell:
-	$(OLLAMA_ENV) timeout $(AUTOMATED_TIMEOUT) $(TEST_RUNNER) --test shell
+	$(TEST_ENV) $(OLLAMA_ENV) timeout $(AUTOMATED_TIMEOUT) $(TEST_RUNNER) --test shell
 
 test-web:
-	$(OLLAMA_ENV) timeout $(AUTOMATED_TIMEOUT) $(TEST_RUNNER) --test web
+	$(TEST_ENV) $(OLLAMA_ENV) timeout $(AUTOMATED_TIMEOUT) $(TEST_RUNNER) --test web
 
 test-git:
-	$(OLLAMA_ENV) timeout $(AUTOMATED_TIMEOUT) $(TEST_RUNNER) --test git
+	$(TEST_ENV) $(OLLAMA_ENV) timeout $(AUTOMATED_TIMEOUT) $(TEST_RUNNER) --test git
 
 test-autonomous:
-	$(OLLAMA_ENV) timeout $(AUTOMATED_TIMEOUT) $(TEST_RUNNER) --test autonomous
+	$(TEST_ENV) $(OLLAMA_ENV) timeout $(AUTOMATED_TIMEOUT) $(TEST_RUNNER) --test autonomous
 
 test-system:
-	$(OLLAMA_ENV) timeout $(AUTOMATED_TIMEOUT) $(TEST_RUNNER) --test system
+	$(TEST_ENV) $(OLLAMA_ENV) timeout $(AUTOMATED_TIMEOUT) $(TEST_RUNNER) --test system
 
 test-slash:
-	$(OLLAMA_ENV) timeout $(AUTOMATED_TIMEOUT) $(TEST_RUNNER) --test slash
+	$(TEST_ENV) $(OLLAMA_ENV) timeout $(AUTOMATED_TIMEOUT) $(TEST_RUNNER) --test slash
 
 
 # ============================================
@@ -295,8 +278,9 @@ test-slash:
 # ============================================
 
 test-full:
-	@echo "🧪 Running full clean ForgeCode test suite..."
-	$(OLLAMA_ENV) timeout $(AUTOMATED_TIMEOUT) $(TEST_RUNNER) --test all --verbose
+	@echo "🧪 Running full clean ForgeCode test suite (verbose)..."
+	ENVIRONMENT=debug $(OLLAMA_ENV) timeout $(AUTOMATED_TIMEOUT) $(TEST_RUNNER) --test all --verbose
+
 
 # ============================================
 # COMPILATION
@@ -316,29 +300,21 @@ compile:
 
 clean:
 	@echo "🧹 Nettoyage complet des fichiers temporaires et caches..."
-
 	@echo "🗑️ Suppression des fichiers .pyc..."
 	find . -name "*.pyc" -delete
-
 	@echo "🗑️ Suppression des répertoires __pycache__..."
 	find . -type d -name "__pycache__" -prune -exec rm -rf {} +
-
 	@echo "🗑️ Suppression du cache pytest..."
 	rm -rf .pytest_cache/
-
 	@echo "🗑️ Suppression du cache coverage..."
 	rm -rf .coverage coverage.xml htmlcov/
-
 	@echo "🗑️ Suppression du cache mypy..."
 	rm -rf .mypy_cache/
-
 	@echo "🗑️ Suppression des logs..."
 	rm -f logs/*.log 2>/dev/null || true
-
 	@echo "🗑️ Suppression des rapports de test..."
 	rm -f test_report.json 2>/dev/null || true
 	rm -f .forgecode_patch.json 2>/dev/null || true
-
 	@echo "✅ Nettoyage terminé."
 	@echo "ℹ️ Le workspace/ n'a pas été modifié."
 

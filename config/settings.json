@@ -1,4 +1,6 @@
 {
+  "log_level": "INFO",
+  
   "performance": {
     "max_parallel_agents": 1,
     "max_context_tokens": 4096,

@@ -159,27 +159,40 @@ def _handle_finish(
 
 
 def _handle_list(result: Any) -> None:
-    """Affiche les fichiers d'un résultat 'list'."""
+    """
+    Affiche un résumé court d'un résultat 'list'.
+
+    Le détail complet (liste des fichiers) est loggé en DEBUG
+    pour ne pas polluer les logs en mode normal.
+    """
     try:
         data = _parse_list_result(result)
 
         if not data or not data.get("success"):
             return
 
+        files = data.get("files", [])
+        count = data.get("count", len(files) if isinstance(files, list) else 0)
+
+        # Résumé court en INFO (toujours visible)
+        logger.info(
+            "🔍 [EXECUTOR] List result: %d entries (path=%s)",
+            count,
+            data.get("path", "."),
+        )
+
+        # Détail complet en DEBUG (verbose uniquement)
         formatted = data.get("formatted")
 
         if formatted:
-            logger.info(f"🔍 \n{formatted}")
+            logger.debug("📂 Files in workspace:\n%s", formatted)
             return
 
-        files = data.get("files", [])
-
         if isinstance(files, list):
-            formatted_files = "\n".join(
-                f"  📄 {f}" for f in files
-            )
-            logger.info(
-                f"🔍 \n📂 Files in workspace:\n{formatted_files}"
+            formatted_files = "\n".join(f"  📄 {f}" for f in files)
+            logger.debug(
+                "📂 Files in workspace:\n%s",
+                formatted_files,
             )
 
     except Exception as exc:
@@ -187,7 +200,6 @@ def _handle_list(result: Any) -> None:
             "🔧 [EXECUTOR] Could not format list result: %s",
             exc,
         )
-
 
 def _parse_list_result(result: Any) -> dict[str, Any] | None:
     """Parse le résultat d'un step list."""

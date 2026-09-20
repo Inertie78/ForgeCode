@@ -53,4 +53,4 @@ def _store(registry: Any, name: str, description: str, tool: Any) -> None:
         logger.warning("⚠️ [ToolRegistry] Replacing existing tool: %s", name)
 
     registry.tools[name] = tool
-    logger.info("🔍 [ToolRegistry] Registered tool: %s - %s", name, description)
+    logger.debug("🔍 [ToolRegistry] Registered tool: %s - %s", name, description)
