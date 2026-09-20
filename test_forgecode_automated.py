@@ -1290,8 +1290,10 @@ class ForgeCodeTester:
                 ),
                 (
                     "Apply patch",
-                    "Apply the patch "
-                    "to workspace/hello.py",
+                    "Modify the greet function in workspace/hello.py "
+                    "to add an exclamation point at the end of the greeting "
+                    "(e.g. 'Hello, World!'), then apply the change "
+                    "using apply_patch",
                 ),
             ],
             "project": [
