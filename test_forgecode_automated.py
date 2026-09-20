@@ -29,6 +29,7 @@ import json
 import shutil
 import sys
 import time
+import subprocess
 
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -133,8 +134,6 @@ class ForgeCodeTester:
 
     CONTROLLED_FILES = (
         "test.txt",
-        "factorial.py",
-        "test_factorial.py",
     )
 
     CONTROLLED_DIRS = (
@@ -182,6 +181,70 @@ class ForgeCodeTester:
     # WORKSPACE
     # ======================================================================
 
+    def _init_workspace_git(self) -> None:
+        """
+        Initialise un repo git isolé dans le workspace.
+
+        Sans ça, les tools git_status/git_diff remonteraient au repo
+        parent ForgeCode et verraient toutes ses modifications.
+        """
+        git_dir = WORKSPACE / ".git"
+
+        # Cas 1 — Repo déjà initialisé : reset à HEAD + clean
+        if git_dir.is_dir():
+            self._reset_existing_workspace_git()
+            return
+
+        # Cas 2 — Premier init
+        self._create_workspace_git()
+
+    def _reset_existing_workspace_git(self) -> None:
+        """Reset un repo workspace existant à son état initial."""
+        base_cmd = ["git", "-C", str(WORKSPACE)]
+
+        subprocess.run(
+            base_cmd + ["reset", "--hard", "--quiet"],
+            capture_output=True,
+        )
+
+    def _create_workspace_git(self) -> None:
+        """Crée un repo git isolé et commit les fichiers de référence."""
+        base_cmd = ["git", "-C", str(WORKSPACE)]
+
+        # Init
+        subprocess.run(
+            base_cmd + ["init", "--quiet"],
+            capture_output=True,
+        )
+
+        # Config user (obligatoire pour commit)
+        subprocess.run(
+            base_cmd + [
+                "config", "user.email", "forgecode-test@local",
+            ],
+            capture_output=True,
+        )
+        subprocess.run(
+            base_cmd + [
+                "config", "user.name", "ForgeCode Test",
+            ],
+            capture_output=True,
+        )
+
+        # Commit initial de l'état de référence
+        subprocess.run(
+            base_cmd + ["add", "-A"],
+            capture_output=True,
+        )
+        subprocess.run(
+            base_cmd + [
+                "commit", "--quiet", "--no-gpg-sign",
+                "-m", "initial",
+            ],
+            capture_output=True,
+        )
+
+
     def prepare_workspace(self) -> None:
         """Prépare le workspace de test."""
 
@@ -220,6 +283,26 @@ class ForgeCodeTester:
             elif path.exists() or path.is_symlink():
                 path.unlink()
 
+        # 🆕 Nettoyage récursif des artefacts pytest/Python
+        cleaned_pycache = 0
+        for pycache in WORKSPACE.rglob("__pycache__"):
+            if pycache.is_dir():
+                shutil.rmtree(pycache, ignore_errors=True)
+                cleaned_pycache += 1
+
+        cleaned_pyc = 0
+        for pyc in WORKSPACE.rglob("*.pyc"):
+            pyc.unlink(missing_ok=True)
+            cleaned_pyc += 1
+
+        # Log silencieux si rien nettoyé, verbeux sinon
+        if cleaned_pycache or cleaned_pyc:
+            print(
+                "🧹 reset_workspace: %d __pycache__ dir(s), %d .pyc file(s) cleaned",
+                cleaned_pycache,
+                cleaned_pyc,
+            )
+
         shutil.copy2(HELLO_FIXTURE, HELLO_FILE)
 
         # 🆕 Créer un conftest.py vide pour que pytest ajoute
@@ -232,6 +315,9 @@ class ForgeCodeTester:
                 "# Force pytest à ajouter la racine au sys.path.\n",
                 encoding="utf-8",
             )
+
+        # 🆕 Isoler le workspace comme repo git dédié
+        self._init_workspace_git()
         
     def cleanup_workspace(self) -> None:
         """Nettoyage final du workspace contrôlé."""
