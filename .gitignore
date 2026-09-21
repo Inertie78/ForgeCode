@@ -61,3 +61,11 @@ workspace/scrape_docs.py
 benchmarks/report.md
 # Benchmark outputs (generated)
 benchmarks/report.md
+
+# Workspace — ignore tout le runtime (sauf fixtures explicites)
+workspace/**/*.py
+workspace/**/*.md
+workspace/**/*.json
+workspace/**/*.html
+workspace/**/*.txt
+workspace/**/*.log
