@@ -56,3 +56,8 @@ workspace/*.html
 workspace/*.txt
 workspace/tests/*.py
 workspace/scrape_docs.py
+
+# Benchmark outputs (generated)
+benchmarks/report.md
+# Benchmark outputs (generated)
+benchmarks/report.md

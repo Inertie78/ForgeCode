@@ -13,6 +13,68 @@ from models.core.vram_sampler import VramSampler
 DEFAULT_ADAPTER_TIMEOUT = 330.0
 DEFAULT_EMBEDDING_TIMEOUT = 60.0
 
+def _coerce_int(value: Any) -> int:
+    """
+    Convertit une valeur en int de manière sûre.
+
+    Accepte : int, float, str convertible, bool.
+    Refuse : None, objets non convertibles.
+
+    Retourne 0 si la conversion échoue.
+    """
+    if value is None:
+        return 0
+    if isinstance(value, bool):
+        return int(value)
+    if isinstance(value, int):
+        return value
+    if isinstance(value, float):
+        return int(value)
+    if isinstance(value, str):
+        try:
+            return int(value)
+        except ValueError:
+            return 0
+    return 0
+
+
+def _extract_tokens(res: Any) -> tuple[int, int]:
+    """
+    Extrait (prompt_tokens, completion_tokens) depuis une réponse Ollama.
+
+    Supporte :
+        - objet ChatResponse (pydantic v2) → attributs
+        - dict (JSON brut) → clés
+        - objet avec .get() → fallback
+
+    Retourne (0, 0) si aucun n'est disponible.
+    """
+    if res is None:
+        return 0, 0
+
+    # Cas 1 : objet avec attributs (ChatResponse)
+    if hasattr(res, "prompt_eval_count") or hasattr(res, "eval_count"):
+        prompt = getattr(res, "prompt_eval_count", 0)
+        completion = getattr(res, "eval_count", 0)
+        return _coerce_int(prompt), _coerce_int(completion)
+
+    # Cas 2 : dict
+    if isinstance(res, dict):
+        prompt = res.get("prompt_eval_count", 0)
+        completion = res.get("eval_count", 0)
+        return _coerce_int(prompt), _coerce_int(completion)
+
+    # Cas 3 : objet avec .get() mais pas dict
+    get_method = getattr(res, "get", None)
+    if callable(get_method):
+        try:
+            prompt = get_method("prompt_eval_count", 0)
+            completion = get_method("eval_count", 0)
+            return _coerce_int(prompt), _coerce_int(completion)
+        except (TypeError, ValueError):
+            pass
+
+    return 0, 0
 
 class OllamaCallAdapter:
     """
@@ -95,16 +157,9 @@ class OllamaCallAdapter:
                 snapshot.ram_peak_mb,
             )
 
-        # Tokens : Ollama les expose dans la réponse
-        prompt_tokens = 0
-        completion_tokens = 0
-        if isinstance(res, dict):
-            prompt_tokens = int(
-                res.get("prompt_eval_count", 0) or 0
-            )
-            completion_tokens = int(
-                res.get("eval_count", 0) or 0
-            )
+        # Tokens : Ollama les expose soit en attributs (ChatResponse),
+        # soit en clés de dict (raw JSON).
+        prompt_tokens, completion_tokens = _extract_tokens(res)
 
         collector.record_prompt_tokens(prompt_tokens)
         collector.record_completion_tokens(completion_tokens)

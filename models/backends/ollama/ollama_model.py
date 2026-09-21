@@ -27,7 +27,7 @@ from .call_adapter import OllamaCallAdapter
 from .response_parser import OllamaResponseParser
 from .text_extractor import extract_text_from_response
 from .text_cleaner import clean_text
-
+from .call_adapter import OllamaCallAdapter, _extract_tokens
 
 # ---------------------------------------------------------------------------
 # FALLBACKS
@@ -294,20 +294,15 @@ class OllamaLLM(BaseLLM):
             )
 
         # Stats tokens (mise à jour du _stats comme avant)
-        if isinstance(final_chunk, dict):
+        if final_chunk is not None:
             self.parser.update_stats(
                 self._stats,
                 final_chunk,
                 getattr(request.config, "context_length", 0),
             )
 
-            # Tokens pour le collector
-            prompt_tokens = int(
-                final_chunk.get("prompt_eval_count", 0) or 0
-            )
-            completion_tokens = int(
-                final_chunk.get("eval_count", 0) or 0
-            )
+            # Tokens : ChatResponse → attributs, dict → clés
+            prompt_tokens, completion_tokens = _extract_tokens(final_chunk)
             collector.record_prompt_tokens(prompt_tokens)
             collector.record_completion_tokens(completion_tokens)
 
