@@ -51,5 +51,6 @@ workspace/**/*.log
 # !workspace/tests/fixtures/**/*.py
 
 # Benchmark outputs (generated)
-benchmarks/report.mdworkspace/
+benchmarks/report.md
+
 workspace/
