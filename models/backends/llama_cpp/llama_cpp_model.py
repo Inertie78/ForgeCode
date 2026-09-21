@@ -1,7 +1,9 @@
 # models/llama_cpp_model.py
 
 from __future__ import annotations
-from typing import AsyncIterator
+
+from dataclasses import replace
+from typing import AsyncIterator, Optional
 
 from llama_cpp import Llama
 
@@ -12,6 +14,7 @@ from models.core.base import (
     EmbeddingsRequest,
     EmbeddingsResponse,
 )
+from models.core.metrics import CallMetrics
 
 from .prompt_builder import LlamaPromptBuilder
 from .call_adapter import LlamaCppCaller
@@ -72,6 +75,45 @@ class LlamaCppLLM(BaseLLM):
         self.calls = LlamaCppCaller()
         self.parser = LlamaCppParser()
 
+    # ---------------------------------------------------------
+    # METRICS
+    # ---------------------------------------------------------
+
+    def _record_metrics_from_calls(self) -> None:
+        """
+        Récupère les métriques du dernier appel llama.cpp
+        (latence + VRAM + RAM, dans self.calls.last_metrics),
+        les enrichit avec les tokens issus de self._stats,
+        puis publie le résultat via BaseLLM.set_metrics().
+
+        No-op si last_metrics est None.
+        """
+        base: Optional[CallMetrics] = getattr(
+            self.calls, "last_metrics", None
+        )
+        if base is None:
+            return
+
+        prompt_tokens = int(self._stats.get("prompt_tokens", 0) or 0)
+        completion_tokens = int(
+            self._stats.get("completion_tokens", 0) or 0
+        )
+        total_tokens = prompt_tokens + completion_tokens
+
+        latency_s = base.latency_s
+        tokens_per_s = (
+            completion_tokens / latency_s if latency_s > 0 else 0.0
+        )
+
+        enriched = replace(
+            base,
+            prompt_tokens=prompt_tokens,
+            completion_tokens=completion_tokens,
+            total_tokens=total_tokens,
+            tokens_per_s=round(tokens_per_s, 3),
+        )
+
+        self.set_metrics(enriched)
 
     # ---------------------------------------------------------
     # COMPLETION
@@ -95,6 +137,11 @@ class LlamaCppLLM(BaseLLM):
         text = self.parser.parse_text(res)
 
         self.parser.update_stats(self._stats, self._llm, request.config.max_tokens)
+
+        # -----------------------------
+        # Métriques (latence, tokens, VRAM, RAM)
+        # -----------------------------
+        self._record_metrics_from_calls()
 
         return CompletionResponse(text=text, tool_calls=[], raw=res)
 
@@ -125,6 +172,11 @@ class LlamaCppLLM(BaseLLM):
                 yield c
 
         self.parser.update_stats(self._stats, self._llm, request.config.max_tokens)
+
+        # -----------------------------
+        # Métriques (latence, TTFT, tokens, VRAM, RAM)
+        # -----------------------------
+        self._record_metrics_from_calls()
 
     # ---------------------------------------------------------
     # EMBEDDINGS

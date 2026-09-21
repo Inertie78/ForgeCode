@@ -5,6 +5,9 @@ from __future__ import annotations
 import asyncio
 from typing import Any, Optional
 
+from models.core.metrics import CallMetrics, MetricsCollector
+from models.core.vram_sampler import VramSampler
+
 
 # Fallback si aucun timeout n'est fourni explicitement.
 DEFAULT_ADAPTER_TIMEOUT = 330.0
@@ -32,6 +35,10 @@ class OllamaCallAdapter:
     ):
         self.timeout = timeout
 
+        # Métriques du dernier appel run_chat().
+        # None tant qu'aucun appel n'a été instrumenté.
+        self.last_metrics: Optional[CallMetrics] = None
+
     # ---------------------------------------------------------
     # CHAT
     # ---------------------------------------------------------
@@ -49,6 +56,10 @@ class OllamaCallAdapter:
             client: instance ollama.Client
             payload: arguments de client.chat()
             timeout: override du timeout par défaut (secondes)
+
+        Retourne la réponse brute.
+        Les métriques (latence, TTFT non mesuré ici, tokens, VRAM,
+        RAM) sont stockées dans self.last_metrics.
         """
         effective_timeout = (
             timeout if timeout is not None else self.timeout
@@ -57,17 +68,49 @@ class OllamaCallAdapter:
         def _call() -> Any:
             return client.chat(**payload)
 
+        collector = MetricsCollector()
+        sampler = VramSampler()
+        collector.start()
+        sampler.start()
+
         try:
-            return await asyncio.wait_for(
+            res = await asyncio.wait_for(
                 asyncio.to_thread(_call),
                 timeout=effective_timeout,
             )
-
         except asyncio.TimeoutError as exc:
             raise TimeoutError(
                 "Ollama chat request timed out "
                 f"after {effective_timeout:.0f} seconds."
             ) from exc
+        finally:
+            # Snapshot VRAM/RAM (safe, jamais bloquant)
+            snapshot = sampler.stop()
+            collector.set_vram(
+                snapshot.vram_baseline_mb,
+                snapshot.vram_peak_mb,
+            )
+            collector.set_ram(
+                snapshot.ram_baseline_mb,
+                snapshot.ram_peak_mb,
+            )
+
+        # Tokens : Ollama les expose dans la réponse
+        prompt_tokens = 0
+        completion_tokens = 0
+        if isinstance(res, dict):
+            prompt_tokens = int(
+                res.get("prompt_eval_count", 0) or 0
+            )
+            completion_tokens = int(
+                res.get("eval_count", 0) or 0
+            )
+
+        collector.record_prompt_tokens(prompt_tokens)
+        collector.record_completion_tokens(completion_tokens)
+
+        self.last_metrics = collector.finish()
+        return res
 
     # ---------------------------------------------------------
     # EMBEDDING
@@ -84,6 +127,10 @@ class OllamaCallAdapter:
 
         Les embeddings sont en général beaucoup plus rapides
         qu'un chat : on utilise un timeout plus court par défaut.
+
+        Les embeddings ne sont PAS instrumentés (pas de tokens
+        générés, pas de VRAM significative). self.last_metrics
+        n'est pas modifié ici.
         """
         effective_timeout = (
             timeout

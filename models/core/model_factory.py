@@ -52,13 +52,23 @@ def build_models(data: dict[str, Any]) -> ModelManager:
                 f"Missing required model field: {exc.args[0]}"
             ) from exc
 
+        # model_factory.py
+        extra = model_data.get("extra", {})
+        if not isinstance(extra, dict):
+            extra = {}
+
         config = LLMConfig(
             model_name=model_name,
             temperature=model_data.get("temperature", 0.2),
             max_tokens=model_data.get("max_tokens", 512),
-            # 🆕 Propager response_format depuis extra
-            response_format=model_data.get("extra", {}).get("response_format"),
-            extra=model_data.get("extra", {}),
+            # Champs llama.cpp : priorité à extra (models.json),
+            # fallback settings.json appliqué plus tard par ModelLoader.
+            n_threads=extra.get("n_threads"),
+            n_batch=extra.get("n_batch"),
+            n_gpu_layers=extra.get("n_gpu_layers"),
+            # Format de réponse (JSON mode Ollama)
+            response_format=extra.get("response_format"),
+            extra=extra,
         )
 
         manager.register(

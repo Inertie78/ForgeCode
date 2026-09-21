@@ -1,0 +1,20 @@
+{
+  "id": "plan",
+  "description": "Générer un plan JSON pour ajouter une fonction greet() à hello.py",
+  "scoring": "plan",
+  "system_prompt": "Tu es un planner. Tu génères des plans d'action en JSON strict. Tu ne produis AUCUN texte en dehors du JSON. Le JSON doit contenir exactement deux clés : 'goal' (string) et 'steps' (array de strings). Chaque step est une action atomique, concrète, exécutable.",
+  "user_prompt": "Objectif : ajouter une fonction greet(name: str) -> str à hello.py qui retourne 'Hello, <name>!'. Génère un plan JSON avec 'goal' et 'steps'. Maximum 5 steps. Réponds uniquement avec le JSON.",
+  "expected": {
+    "format": "json",
+    "keys": ["goal", "steps"],
+    "min_steps": 1,
+    "max_steps": 5,
+    "goal_keywords": ["greet", "hello"],
+    "step_keywords_any": ["greet", "hello.py", "fonction", "function"]
+  },
+  "config": {
+    "temperature": 0.0,
+    "max_tokens": 512,
+    "response_format": "json"
+  }
+}

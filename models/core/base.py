@@ -4,9 +4,21 @@ from __future__ import annotations
 
 import abc
 import asyncio
-from typing import Any, AsyncIterator, Dict, List, Optional, Type, TypeVar
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    AsyncIterator,
+    Dict,
+    List,
+    Optional,
+    Type,
+    TypeVar,
+)
 
 from pydantic import BaseModel, Field
+
+if TYPE_CHECKING:
+    from .metrics import CallMetrics
 
 
 # ---------------------------------------------------------------------------
@@ -99,6 +111,10 @@ class BaseLLM(abc.ABC):
             "context_window": config.max_tokens + 2048,
         }
 
+        # Métriques du dernier appel (latence, TTFT, tokens, VRAM, RAM).
+        # None tant qu'aucun appel n'a été instrumenté.
+        self._metrics: Optional["CallMetrics"] = None
+
     # ------------------------------------------------------------------ #
     # COMPLETION
     # ------------------------------------------------------------------ #
@@ -180,3 +196,41 @@ class BaseLLM(abc.ABC):
 
     def get_stats(self) -> Dict[str, int]:
         return self._stats
+
+    # ------------------------------------------------------------------ #
+    # METRICS (latence, TTFT, tokens, VRAM, RAM)
+    # ------------------------------------------------------------------ #
+
+    def get_metrics(self) -> Optional["CallMetrics"]:
+        """
+        Retourne les métriques du dernier appel, ou None si aucun
+        appel n'a encore été instrumenté.
+        """
+        return self._metrics
+
+    def set_metrics(self, metrics: "CallMetrics") -> None:
+        """
+        Enregistre les métriques d'un appel.
+
+        Appelé par les backends concrets (OllamaLLM, LlamaCppLLM)
+        à la fin de complete() et stream_completion().
+        """
+        self._metrics = metrics
+
+    def clear_metrics(self) -> None:
+        """
+        Remet les métriques à None.
+
+        Utile dans les tests ou avant un nouveau run.
+        """
+        self._metrics = None
+
+    def metrics_to_dict(self) -> Optional[Dict[str, Any]]:
+        """
+        Retourne les métriques sous forme de dict, ou None.
+
+        Confort pour les logs / rapports de benchmark.
+        """
+        if self._metrics is None:
+            return None
+        return self._metrics.to_dict()

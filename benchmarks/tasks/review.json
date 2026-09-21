@@ -1,0 +1,27 @@
+{
+  "id": "review",
+  "description": "Détecter le bug dans un snippet Python donné",
+  "scoring": "review",
+  "system_prompt": "Tu es un reviewer de code. Tu analyses un snippet Python et tu identifies les bugs. Tu réponds en JSON strict avec exactement deux clés : 'bug_found' (booléen) et 'explanation' (string courte). Tu ne produis AUCUN texte en dehors du JSON.",
+  "user_prompt": "Analyse ce code Python et détecte le bug :\n\ndef is_none(value):\n    if value == None:\n        return True\n    return False\n\nRéponds en JSON avec 'bug_found' (true/false) et 'explanation' (une phrase).",
+  "expected": {
+    "format": "json",
+    "keys": ["bug_found", "explanation"],
+    "bug_found": true,
+    "explanation_keywords_any": [
+      "==",
+      "is",
+      "comparaison",
+      "comparison",
+      "identity",
+      "identité",
+      "none"
+    ],
+    "known_bug": "Comparaison avec None via == au lieu de is"
+  },
+  "config": {
+    "temperature": 0.0,
+    "max_tokens": 256,
+    "response_format": "json"
+  }
+}

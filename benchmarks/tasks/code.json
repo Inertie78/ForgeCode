@@ -1,0 +1,28 @@
+{
+  "id": "code",
+  "description": "Écrire la fonction greet(name: str) -> str qui retourne 'Hello, <name>!'",
+  "scoring": "code",
+  "system_prompt": "Tu es un développeur Python. Tu écris du code propre, correct et minimal. Tu ne produis AUCUN texte en dehors du code. Tu ne mets PAS de balises markdown (pas de ```). Tu écris uniquement la fonction demandée, avec sa signature exacte.",
+  "user_prompt": "Écris une fonction Python greet(name: str) -> str qui retourne la chaîne 'Hello, <name>!' où <name> est la valeur du paramètre. N'ajoute aucun import. N'ajoute aucun exemple d'utilisation. Réponds uniquement avec le code de la fonction.",
+  "expected": {
+    "format": "python",
+    "function_name": "greet",
+    "signature": {
+      "params": ["name"],
+      "return_annotation": "str"
+    },
+    "behavior": {
+      "input": "World",
+      "output": "Hello, World!"
+    },
+    "forbidden_patterns": [
+      "```",
+      "import ",
+      "print("
+    ]
+  },
+  "config": {
+    "temperature": 0.0,
+    "max_tokens": 256
+  }
+}

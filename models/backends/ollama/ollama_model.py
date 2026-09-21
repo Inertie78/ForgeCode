@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
-from typing import Any, AsyncIterator
+from typing import Any, AsyncIterator, Optional
+
+from models.core.metrics import CallMetrics, MetricsCollector
+from models.core.vram_sampler import VramSampler
 
 import asyncio
 import httpx
@@ -133,6 +136,24 @@ class OllamaLLM(BaseLLM):
         )
 
     # ---------------------------------------------------------
+    # METRICS
+    # ---------------------------------------------------------
+
+    def _record_metrics_from_calls(self) -> None:
+        """
+        Récupère les métriques du dernier appel Ollama
+        (stockées dans self.calls.last_metrics) et les publie
+        dans self._metrics via BaseLLM.set_metrics().
+
+        No-op si last_metrics est None (embeddings, erreur, etc.).
+        """
+        metrics: Optional[CallMetrics] = getattr(
+            self.calls, "last_metrics", None
+        )
+        if metrics is not None:
+            self.set_metrics(metrics)
+
+    # ---------------------------------------------------------
     # COMPLETION
     # ---------------------------------------------------------
 
@@ -163,6 +184,11 @@ class OllamaLLM(BaseLLM):
                 res,
                 getattr(request.config, "context_length", 0),
             )
+
+            # -----------------------------
+            # Métriques (latence, tokens, VRAM, RAM)
+            # -----------------------------
+            self._record_metrics_from_calls()
 
             return CompletionResponse(
                 text=text,
@@ -224,14 +250,26 @@ class OllamaLLM(BaseLLM):
                     queue.put_nowait, ("done", last_chunk)
                 )
 
+        # ---------------------------------------------------------
+        # MÉTRIQUES : démarrage du collector + sampler
+        # ---------------------------------------------------------
+        collector = MetricsCollector()
+        sampler = VramSampler()
+        collector.start()
+        sampler.start()
+
         producer_task = loop.run_in_executor(None, _producer)
         final_chunk = None
+        first_token = True
 
         try:
             while True:
                 event_type, value = await queue.get()
 
                 if event_type == "token":
+                    if first_token:
+                        collector.mark_first_token()
+                        first_token = False
                     yield value
                     continue
                 if event_type == "error":
@@ -242,6 +280,20 @@ class OllamaLLM(BaseLLM):
         finally:
             await producer_task
 
+            # ---------------------------------------------------------
+            # MÉTRIQUES : arrêt sampler + injection dans le collector
+            # ---------------------------------------------------------
+            snapshot = sampler.stop()
+            collector.set_vram(
+                snapshot.vram_baseline_mb,
+                snapshot.vram_peak_mb,
+            )
+            collector.set_ram(
+                snapshot.ram_baseline_mb,
+                snapshot.ram_peak_mb,
+            )
+
+        # Stats tokens (mise à jour du _stats comme avant)
         if isinstance(final_chunk, dict):
             self.parser.update_stats(
                 self._stats,
@@ -249,6 +301,20 @@ class OllamaLLM(BaseLLM):
                 getattr(request.config, "context_length", 0),
             )
 
+            # Tokens pour le collector
+            prompt_tokens = int(
+                final_chunk.get("prompt_eval_count", 0) or 0
+            )
+            completion_tokens = int(
+                final_chunk.get("eval_count", 0) or 0
+            )
+            collector.record_prompt_tokens(prompt_tokens)
+            collector.record_completion_tokens(completion_tokens)
+
+        # ---------------------------------------------------------
+        # MÉTRIQUES : publication
+        # ---------------------------------------------------------
+        self.set_metrics(collector.finish())
     # ---------------------------------------------------------
     # EMBEDDINGS
     # ---------------------------------------------------------

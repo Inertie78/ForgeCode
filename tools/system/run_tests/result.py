@@ -101,6 +101,54 @@ def _fallback_summary(
     }
 
 
+def _resolve_success_status(
+    summary: dict[str, object],
+) -> tuple[str, bool, str | None]:
+    """
+    Résout le statut quand pytest a retourné 0.
+
+    Sous-cas :
+        - failed > 0 → FAILED (rare, bug pytest)
+        - errors > 0 → ERRORS
+        - tests == 0 + source fallback → PASSED
+        - tests == 0 sans source → NO_TESTS
+        - sinon → PASSED
+    """
+    tests = summary.get("tests", 0)
+    failed = summary.get("failed", 0)
+    errors = summary.get("errors", 0)
+
+    if isinstance(failed, int) and failed > 0:
+        return "FAILED", False, f"{failed} test(s) failed."
+
+    if isinstance(errors, int) and errors > 0:
+        return "ERRORS", False, f"{errors} error(s) during tests."
+
+    if isinstance(tests, int) and tests == 0:
+        if summary.get("source") == "raw_output_fallback":
+            return "PASSED", True, None
+        return "NO_TESTS", False, "No tests were found."
+
+    return "PASSED", True, None
+
+
+def _resolve_failed_status(
+    summary: dict[str, object],
+) -> tuple[str, bool, str | None]:
+    """
+    Résout le statut quand pytest a retourné 1 (échec classique).
+    """
+    failed = summary.get("failed", 0)
+    errors = summary.get("errors", 0)
+
+    total_failed = (
+        (failed if isinstance(failed, int) else 0)
+        + (errors if isinstance(errors, int) else 0)
+    )
+    msg = f"{total_failed} test(s) failed." if total_failed else "Tests failed."
+    return "FAILED", False, msg
+
+
 def _resolve_status(
     summary: dict[str, object],
     returncode: int | None,
@@ -111,16 +159,11 @@ def _resolve_status(
     Règles :
         1. returncode 5 → NO_TESTS
         2. returncode 2 → INTERRUPTED/ERRORS selon summary
-        3. returncode 0 + tests passés → PASSED
-        4. returncode 0 + tests échoués → FAILED (cas rare)
-        5. returncode 1 → FAILED
-        6. returncode non-standard → FAILED
-        7. returncode None → INTERNAL_ERROR
+        3. returncode 0 → _resolve_success_status()
+        4. returncode 1 → _resolve_failed_status()
+        5. returncode non-standard → FAILED
+        6. returncode None → INTERNAL_ERROR
     """
-    tests = summary.get("tests", 0)
-    failed = summary.get("failed", 0)
-    errors = summary.get("errors", 0)
-
     # Cas 1 : aucun test collecté (code officiel pytest = 5)
     if returncode == 5:
         return "NO_TESTS", False, "No tests were collected."
@@ -128,37 +171,18 @@ def _resolve_status(
     # Cas 2 : erreur de collection (returncode 2)
     # pytest retourne 2 pour : interruption, erreur de collection, erreur interne
     if returncode == 2:
+        errors = summary.get("errors", 0)
         if isinstance(errors, int) and errors > 0:
             return "ERRORS", False, f"Collection error: {errors} error(s)."
         return "INTERRUPTED", False, "Test run was interrupted."
 
-    # Cas 3 : tout va bien
+    # Cas 3 : succès pytest
     if returncode == 0:
-        if isinstance(failed, int) and failed > 0:
-            # Rare : pytest retourne 0 malgré des failed (bug ?)
-            return "FAILED", False, f"{failed} test(s) failed."
-        if isinstance(errors, int) and errors > 0:
-            return "ERRORS", False, f"{errors} error(s) during tests."
-
-        # Cas ambigu : pas de tests trouvés mais returncode 0
-        if isinstance(tests, int) and tests == 0:
-            # Vérifier si le rapport signale des tests via fallback
-            if summary.get("source") == "raw_output_fallback":
-                # Fallback a trouvé quelque chose → considérer comme PASSED
-                return "PASSED", True, None
-            # Vraiment aucun test
-            return "NO_TESTS", False, "No tests were found."
-
-        return "PASSED", True, None
+        return _resolve_success_status(summary)
 
     # Cas 4 : échec classique (returncode 1)
     if returncode == 1:
-        total_failed = (
-            (failed if isinstance(failed, int) else 0)
-            + (errors if isinstance(errors, int) else 0)
-        )
-        msg = f"{total_failed} test(s) failed." if total_failed else "Tests failed."
-        return "FAILED", False, msg
+        return _resolve_failed_status(summary)
 
     # Cas 5 : returncode inattendu
     if returncode is not None:
@@ -170,7 +194,6 @@ def _resolve_status(
 
     # Cas 6 : pas de returncode
     return "INTERNAL_ERROR", False, "Tests terminated unexpectedly."
-
 
 def build_result(
     returncode: int | None,
