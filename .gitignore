@@ -29,12 +29,6 @@ logs/*.log
 .env.*
 !.env.example
 
-# Workspace runtime
-workspace/*.json
-workspace/**/*.json
-workspace/test_report.json
-workspace/docs/
-
 # OS
 .DS_Store
 Thumbs.db
@@ -45,27 +39,17 @@ Thumbs.db
 # Legacy
 .old/
 
-# Workspace runtime artifacts
-workspace/scraped_content.html
-workspace/test.txt
-workspace/tests/test_factorial.py
-workspace/scrape_docs.py
-
-# Workspace — ignore runtime, garde uniquement les fixtures explicites
-workspace/*.html
-workspace/*.txt
-workspace/tests/*.py
-workspace/scrape_docs.py
-
-# Benchmark outputs (generated)
-benchmarks/report.md
-# Benchmark outputs (generated)
-benchmarks/report.md
-
-# Workspace — ignore tout le runtime (sauf fixtures explicites)
+# Workspace — ignore tout le runtime
 workspace/**/*.py
 workspace/**/*.md
 workspace/**/*.json
 workspace/**/*.html
 workspace/**/*.txt
 workspace/**/*.log
+
+# Exception : fixtures de tests versionnées (si besoin)
+# !workspace/tests/fixtures/**/*.py
+
+# Benchmark outputs (generated)
+benchmarks/report.mdworkspace/
+workspace/
