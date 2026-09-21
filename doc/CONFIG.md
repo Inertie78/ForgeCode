@@ -77,3 +77,30 @@ Pour tester un modèle en GPU sans modifier `models.json` :
     model = mm.get("general_llama")
 
 Le benchmark utilise ce mécanisme pour forcer une config sans polluer `models.json`.
+
+
+## Optimisations Ollama testées
+
+### `OLLAMA_KV_CACHE_TYPE=q8_0` ✅
+
+**Gain** : -466 MB VRAM (10.1 GB → 9.6 GB), +1.6% tok/s.
+
+**Testé sur** : `qwen2.5-coder:14b-instruct-q4_K_M`, RTX 3060 12 GB.
+
+**Décision** : gardé.
+
+### `OLLAMA_FLASH_ATTENTION=1` ❌
+
+**Gain** : aucun (-2% tok/s, VRAM identique).
+
+**Testé sur** : même modèle, même GPU.
+
+**Décision** : retiré.
+
+### `OLLAMA_NUM_PARALLEL=2` ⏸️
+
+**Gain** : throughput × 2 (si multi-agents).
+
+**Risque** : +1-2 GB VRAM.
+
+**Décision** : pas maintenant (max_parallel_agents=1).
