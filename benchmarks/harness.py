@@ -198,7 +198,7 @@ def _build_llama_cpp_llm(n_gpu_layers: int) -> BaseLLM:
         n_gpu_layers=n_gpu_layers,
         extra={
             "model_path": LLAMA_CPP_MODEL_PATH,
-            "n_ctx": 32768,
+            "n_ctx": 4096,
         },
     )
     return LlamaCppLLM(config)

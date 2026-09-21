@@ -150,3 +150,12 @@ print(result)
 
 Fournir un moteur agentique complet, robuste et extensible,
 capable de résoudre des tâches complexes de développement logiciel.
+
+### CUDA runtime pour llama-cpp-python
+
+Le venv est configuré pour utiliser CUDA 13.4 via `LD_LIBRARY_PATH`
+(dans `.venv/bin/activate`).
+
+Si tu recrées le venv, ajoute :
+
+    export LD_LIBRARY_PATH=/usr/local/cuda-13.4/lib64:$LD_LIBRARY_PATH
