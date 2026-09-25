@@ -37,8 +37,8 @@ from models.core import (
     CompletionRequest,
     LLMConfig,
 )
-from benchmarks.scorer import ScoreResult, score as score_response
-from benchmarks.tasks import load_task, load_tasks
+from benchmarks.simple.scorer import ScoreResult, score as score_response
+from benchmarks.simple.tasks import load_task, load_tasks
 
 
 # ---------------------------------------------------------------------------

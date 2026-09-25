@@ -3,25 +3,22 @@
 """
 Harnais de benchmark ForgeCode.
 
-Compare les backends LLM (Ollama, llama.cpp) sur des tâches
-représentatives du pipeline agentique, avec des métriques
-objectives :
+Trois modes :
 
-    - latence totale
-    - TTFT (time to first token)
-    - tokens/s
-    - VRAM pic (delta)
-    - RAM pic (delta)
-    - qualité (scorer objectif)
+1. **Simple** (`benchmarks/simple/`)
+   Mesure les performances LLM sur des tâches atomiques
+   (plan, code, review). Comparaison backend vs backend.
 
-API publique :
-    - harness.run_benchmark(...)  → orchestration
-    - scorer.score(...)           → qualité
-    - report.render(...)          → rapport markdown
-    - run.main()                  → CLI
+2. **Agentique** (`benchmarks/agentic/`) — à venir
+   Mesure les workflows complets multi-agents
+   (planner → coder → tester → debugger → reviewer).
 
-Pour lancer :
-    python -m benchmarks.run
+3. **Classement** (`benchmarks/ranking/`) — à venir
+   Agrège les métriques des deux modes en un score composite
+   pondéré par profil (qualité, vitesse, économie, équilibré).
+
+CLI global (à venir) :
+    python -m benchmarks.run_all
 """
 
 from __future__ import annotations

@@ -1,0 +1,15 @@
+{
+  "id": "refactor",
+  "description": "Refactorer une fonction en classe (TODO Phase 1)",
+  "initial_code": "def area(radius):\n    return 3.14159 * radius * radius\n",
+  "test_command": "pytest tests/test_circle.py",
+  "expected": {
+    "class_name": "Circle",
+    "test_file": "tests/test_circle.py",
+    "min_tests": 2
+  },
+  "config": {
+    "temperature": 0.0,
+    "max_tokens": 1024
+  }
+}

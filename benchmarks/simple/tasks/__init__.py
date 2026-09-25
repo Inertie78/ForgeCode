@@ -1,7 +1,7 @@
-# benchmarks/tasks/__init__.py
+# benchmarks/simple/tasks/__init__.py
 
 """
-Définitions des tâches de benchmark.
+Définitions des tâches de benchmark simple.
 
 Chaque tâche est un fichier JSON dans ce dossier, avec la structure :
 
@@ -19,7 +19,7 @@ Chaque tâche est un fichier JSON dans ce dossier, avec la structure :
     }
 
 Le champ `scoring` détermine quelle fonction du scorer
-utiliser (voir benchmarks/scorer.py).
+utiliser (voir benchmarks/simple/scorer.py).
 
 Tâches fournies :
     - plan.json   : génération de plan JSON

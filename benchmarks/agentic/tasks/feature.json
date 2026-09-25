@@ -1,0 +1,16 @@
+{
+  "id": "feature",
+  "description": "Ajouter une feature à un mini-projet (TODO Phase 1)",
+  "initial_code": "class Calculator:\n    def add(self, a, b):\n        return a + b\n",
+  "test_command": "pytest tests/test_calculator.py",
+  "expected": {
+    "class_name": "Calculator",
+    "method_name": "subtract",
+    "test_file": "tests/test_calculator.py",
+    "min_tests": 3
+  },
+  "config": {
+    "temperature": 0.0,
+    "max_tokens": 1024
+  }
+}

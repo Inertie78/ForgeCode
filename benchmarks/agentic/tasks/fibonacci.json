@@ -1,0 +1,15 @@
+{
+  "id": "fibonacci",
+  "description": "Écrire fibonacci(n) avec tests unitaires (TODO Phase 1)",
+  "initial_code": "",
+  "test_command": "pytest tests/test_fibonacci.py",
+  "expected": {
+    "function_name": "fibonacci",
+    "test_file": "tests/test_fibonacci.py",
+    "min_tests": 3
+  },
+  "config": {
+    "temperature": 0.0,
+    "max_tokens": 1024
+  }
+}

@@ -33,9 +33,9 @@ import argparse
 import sys
 from pathlib import Path
 
-from benchmarks.harness import run_benchmark_sync
-from benchmarks.report import write as write_report
-from benchmarks.tasks import load_tasks
+from benchmarks.simple.harness import run_benchmark_sync
+from benchmarks.simple.report import write as write_report
+from benchmarks.simple.tasks import load_tasks
 
 
 # ---------------------------------------------------------------------------

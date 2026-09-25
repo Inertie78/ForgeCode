@@ -22,7 +22,7 @@ import platform
 from pathlib import Path
 from typing import Any, Optional
 
-from benchmarks.harness import (
+from benchmarks.simple.harness import (
     CellSummary,
     LLAMA_CPP_MODEL_PATH,
     OLLAMA_MODEL_NAME,
