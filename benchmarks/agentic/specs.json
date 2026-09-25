@@ -1,0 +1,33 @@
+{
+  "specs": [
+    {
+      "spec_id": "llama3.1-8b-q4km-ollama",
+      "backend": "ollama",
+      "model_id": "llama3.1:8b",
+      "device": "auto",
+      "temperature": 0.0,
+      "max_tokens": 1024
+    },
+    {
+      "spec_id": "llama3.1-8b-q4km-llamacpp-gpu",
+      "backend": "llama_cpp",
+      "model_id": "llama3.1-8b-q4km",
+      "model_path": "/home/inertie/models/gguf/Llama-3.1-8B-Instruct-Q4_K_M.gguf",
+      "device": "gpu",
+      "n_gpu_layers": -1,
+      "n_ctx": 4096,
+      "max_tokens": 1024
+    },
+    {
+      "spec_id": "llama3.1-8b-q4km-llamacpp-cpu",
+      "backend": "llama_cpp",
+      "model_id": "llama3.1-8b-q4km",
+      "model_path": "/home/inertie/models/gguf/Llama-3.1-8B-Instruct-Q4_K_M.gguf",
+      "device": "cpu",
+      "n_gpu_layers": 0,
+      "n_threads": 12,
+      "n_ctx": 4096,
+      "max_tokens": 1024
+    }
+  ]
+}
