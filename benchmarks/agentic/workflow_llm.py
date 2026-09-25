@@ -124,11 +124,14 @@ async def run_workflow(
     try:
         # --- 1. Planner ---
         task_description = task.get("description", "") or task.get("user_prompt", "")
-        plan = await run_planner(llm, task_description)
+        initial_code = task.get("initial_code", "") or ""
+        plan = await run_planner(
+            llm, task_description, initial_code=initial_code
+        )
         steps.append(WorkflowStep(STEP_PLANNER, code=plan))
 
         # --- 2. Coder ---
-        code = await run_coder(llm, plan)
+        code = await run_coder(llm, plan, initial_code=initial_code)
         steps.append(WorkflowStep(STEP_CODER, code=code))
 
         # --- 3. Tester ---

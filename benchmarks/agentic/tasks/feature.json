@@ -1,13 +1,11 @@
 {
   "id": "feature",
-  "description": "Ajouter une feature à un mini-projet (TODO Phase 1)",
-  "initial_code": "class Calculator:\n    def add(self, a, b):\n        return a + b\n",
-  "test_command": "pytest tests/test_calculator.py",
+  "description": "Ajouter une méthode subtract(self, a, b) à la classe Calculator qui retourne a - b. La méthode add existante doit rester intacte.",
+  "initial_code": "class Calculator:\n    def add(self, a: int, b: int) -> int:\n        return a + b\n",
   "expected": {
-    "class_name": "Calculator",
-    "method_name": "subtract",
+    "function_name": "subtract",
     "test_file": "tests/test_calculator.py",
-    "min_tests": 3
+    "min_tests": 2
   },
   "config": {
     "temperature": 0.0,

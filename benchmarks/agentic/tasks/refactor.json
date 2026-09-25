@@ -1,8 +1,7 @@
 {
   "id": "refactor",
-  "description": "Refactorer une fonction en classe (TODO Phase 1)",
-  "initial_code": "def area(radius):\n    return 3.14159 * radius * radius\n",
-  "test_command": "pytest tests/test_circle.py",
+  "description": "Refactorer la fonction area(radius) en une classe Circle avec une méthode area(). La classe doit conserver le même comportement.",
+  "initial_code": "import math\n\ndef area(radius: float) -> float:\n    return math.pi * radius ** 2\n",
   "expected": {
     "class_name": "Circle",
     "test_file": "tests/test_circle.py",

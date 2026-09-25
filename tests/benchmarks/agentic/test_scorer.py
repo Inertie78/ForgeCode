@@ -146,6 +146,46 @@ class TestScoreFinalCriteria:
         # pas de spec → naming=tests=1.0, types=0
         assert score.score_final == 0.9
 
+    def test_class_name_matches(self):
+        task = {
+            "id": "refactor",
+            "expected": {"class_name": "Circle", "min_tests": 1},
+            "_generated_tests": "def test_1(): pass",
+        }
+        code = 'class Circle:\n    def area(self): return 0'
+        steps = [WorkflowStep(STEP_CODER, code=code, sandbox=_sandbox(True))]
+        score = score_workflow(steps, task)
+        # naming OK → 0.6 + 0.2 + 0.1 + types(0) = 0.9
+        assert score.score_final == 0.9
+
+    def test_class_name_missing(self):
+        task = {
+            "id": "refactor",
+            "expected": {"class_name": "Circle", "min_tests": 1},
+            "_generated_tests": "def test_1(): pass",
+        }
+        code = "def area(r): return 0"
+        steps = [WorkflowStep(STEP_CODER, code=code, sandbox=_sandbox(True))]
+        score = score_workflow(steps, task)
+        # naming KO → 0.6 + 0.2 + 0.0 + 0.0 = 0.8
+        assert score.score_final == 0.8
+
+    def test_both_function_and_class_accepts_either(self):
+        task = {
+            "id": "x",
+            "expected": {
+                "function_name": "foo",
+                "class_name": "Bar",
+                "min_tests": 1,
+            },
+            "_generated_tests": "def test_1(): pass",
+        }
+        # Seule la classe matche → naming = 1.0
+        code = "class Bar: pass"
+        steps = [WorkflowStep(STEP_CODER, code=code, sandbox=_sandbox(True))]
+        score = score_workflow(steps, task)
+        assert score.score_final >= 0.9
+
 
 # ---------------------------------------------------------------------------
 # errors_found / errors_fixed

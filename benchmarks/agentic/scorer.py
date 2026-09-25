@@ -56,7 +56,7 @@ STEP_DEBUGGER = "debugger"
 # Regex minimalistes pour détecter type hints / docstrings
 _TYPE_HINT_RE = re.compile(r"def\s+\w+\s*\([^)]*:\s*\w+")
 _DOCSTRING_RE = re.compile(r'""".+?"""', re.DOTALL)
-
+_CLASS_NAME_RE_TEMPLATE = r"\bclass\s+{name}\b"
 
 # ---------------------------------------------------------------------------
 # ENTRÉE
@@ -169,13 +169,30 @@ def _score_tests_count(code: str, tests: str, expected: dict[str, Any]) -> float
 
 
 def _score_naming(code: str, expected: dict[str, Any]) -> float:
-    """Score [0, 1] du nom de fonction attendu."""
-    name = expected.get("function_name")
-    if not name:
+    """
+    Score [0, 1] du nom attendu (fonction OU classe).
+
+    Si expected contient 'function_name', on cherche `def <name>(`.
+    Si expected contient 'class_name', on cherche `class <name>`.
+    Si les deux, on accepte que l'un des deux matche.
+    """
+    candidates: list[bool] = []
+
+    fname = expected.get("function_name")
+    if fname:
+        candidates.append(
+            bool(re.search(rf"\bdef\s+{re.escape(fname)}\s*\(", code))
+        )
+
+    cname = expected.get("class_name")
+    if cname:
+        candidates.append(
+            bool(re.search(_CLASS_NAME_RE_TEMPLATE.format(name=re.escape(cname)), code))
+        )
+
+    if not candidates:
         return 1.0  # pas de spec → neutre
-    if re.search(rf"\bdef\s+{re.escape(name)}\s*\(", code):
-        return 1.0
-    return 0.0
+    return 1.0 if any(candidates) else 0.0
 
 
 def _score_types(code: str) -> float:

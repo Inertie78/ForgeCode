@@ -1,0 +1,14 @@
+{
+  "id": "api",
+  "description": "Écrire une fonction parse_json_safe(s: str) -> dict | None qui parse une chaîne JSON et retourne le dictionnaire correspondant, ou None si le JSON est invalide. Ne doit jamais lever d'exception.",
+  "initial_code": "",
+  "expected": {
+    "function_name": "parse_json_safe",
+    "test_file": "tests/test_parse_json.py",
+    "min_tests": 3
+  },
+  "config": {
+    "temperature": 0.0,
+    "max_tokens": 1024
+  }
+}

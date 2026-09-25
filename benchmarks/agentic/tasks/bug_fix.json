@@ -1,8 +1,7 @@
 {
   "id": "bug_fix",
-  "description": "Corriger un bug dans un code fourni (TODO Phase 1)",
-  "initial_code": "def add(a, b):\n    return a - b\n",
-  "test_command": "pytest tests/test_add.py",
+  "description": "La fonction add(a, b) retourne a - b au lieu de a + b. Corrige-la pour qu'elle retourne la somme.",
+  "initial_code": "def add(a: int, b: int) -> int:\n    return a - b\n",
   "expected": {
     "function_name": "add",
     "test_file": "tests/test_add.py",
@@ -10,6 +9,6 @@
   },
   "config": {
     "temperature": 0.0,
-    "max_tokens": 512
+    "max_tokens": 1024
   }
 }

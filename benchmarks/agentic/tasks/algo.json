@@ -1,0 +1,14 @@
+{
+  "id": "algo",
+  "description": "Écrire une fonction quicksort(arr: list) -> list qui trie une liste d'entiers par ordre croissant en utilisant l'algorithme du tri rapide. La fonction ne doit pas modifier la liste d'entrée.",
+  "initial_code": "",
+  "expected": {
+    "function_name": "quicksort",
+    "test_file": "tests/test_quicksort.py",
+    "min_tests": 3
+  },
+  "config": {
+    "temperature": 0.0,
+    "max_tokens": 1024
+  }
+}

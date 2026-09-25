@@ -281,3 +281,107 @@ async def test_to_dict_roundtrip():
     assert isinstance(d["score"], dict)
     assert isinstance(d["steps"], list)
     assert len(d["steps"]) == 4
+
+
+# ---------------------------------------------------------------------------
+# initial_code
+# ---------------------------------------------------------------------------
+
+
+INITIAL_CODE = "def add(a: int, b: int) -> int:\n    return a - b\n"
+
+BUG_FIX_TASK = {
+    "id": "bug_fix",
+    "description": "Corrige add",
+    "initial_code": INITIAL_CODE,
+    "expected": {"function_name": "add", "min_tests": 2},
+}
+
+FIXED_CODE = (
+    'def add(a: int, b: int) -> int:\n'
+    '    """Additionne deux entiers."""\n'
+    "    return a + b\n"
+)
+
+FIXED_TESTS = (
+    "from solution import add\n"
+    "def test_1(): assert add(1, 2) == 3\n"
+    "def test_2(): assert add(-1, 1) == 0\n"
+)
+
+
+class CapturingLLM:
+    """FakeLLM qui capture les prompts reçus (pour vérifier leur contenu)."""
+
+    def __init__(self, responses: list[str], model_name: str = "fake"):
+        from models.core import LLMConfig
+
+        self._responses = list(responses)
+        self._call_index = 0
+        self.prompts: list[str] = []
+        self.config = LLMConfig(model_name=model_name)
+
+    async def complete(self, request):
+        from models.core import CompletionResponse
+
+        # Capture le contenu utilisateur
+        for msg in request.messages:
+            if msg["role"] == "user":
+                self.prompts.append(msg["content"])
+
+        text = self._responses[self._call_index]
+        self._call_index += 1
+        return CompletionResponse(text=text)
+
+
+@pytest.mark.asyncio
+async def test_planner_receives_initial_code():
+    llm = CapturingLLM([
+        "plan",
+        FIXED_CODE,
+        FIXED_TESTS,
+        GOOD_REVIEW,
+    ])
+    await run_workflow(llm, BUG_FIX_TASK)
+    # Le prompt du planner (1er appel) doit contenir le code initial
+    assert INITIAL_CODE in llm.prompts[0]
+
+
+@pytest.mark.asyncio
+async def test_coder_receives_initial_code():
+    llm = CapturingLLM([
+        "plan",
+        FIXED_CODE,
+        FIXED_TESTS,
+        GOOD_REVIEW,
+    ])
+    await run_workflow(llm, BUG_FIX_TASK)
+    # Le prompt du coder (2e appel) doit contenir le code initial
+    assert INITIAL_CODE in llm.prompts[1]
+
+
+@pytest.mark.asyncio
+async def test_no_initial_code_scratch_prompt():
+    llm = CapturingLLM([
+        "plan",
+        GOOD_CODE,
+        GOOD_TESTS,
+        GOOD_REVIEW,
+    ])
+    await run_workflow(llm, TASK)  # TASK n'a pas initial_code
+    # Aucun prompt ne doit contenir "Code existant"
+    assert all("Code existant" not in p for p in llm.prompts)
+
+
+@pytest.mark.asyncio
+async def test_bug_fix_workflow_full():
+    llm = CapturingLLM([
+        "plan",
+        FIXED_CODE,
+        FIXED_TESTS,
+        GOOD_REVIEW,
+    ])
+    result = await run_workflow(llm, BUG_FIX_TASK)
+    assert result.error is None
+    assert result.score.success_final is True
+    assert result.task_id == "bug_fix"

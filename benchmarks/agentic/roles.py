@@ -108,18 +108,31 @@ def _make_request(
 # ---------------------------------------------------------------------------
 
 
-async def run_planner(llm: LLMProtocol, task: str) -> str:
+async def run_planner(
+    llm: LLMProtocol,
+    task: str,
+    initial_code: str = "",
+) -> str:
     """
     Demande un plan au LLM.
 
     Args:
-        llm  : backend LLM (Ollama, llama.cpp, …)
-        task : description textuelle de la tâche
+        llm          : backend LLM
+        task         : description textuelle de la tâche
+        initial_code : code existant à corriger (optionnel)
 
     Returns:
         Le plan brut renvoyé par le LLM (str).
     """
-    user = f"Tâche :\n{task}\n\nPlan :"
+    if initial_code:
+        user = (
+            f"Tâche :\n{task}\n\n"
+            f"Code existant à corriger :\n{initial_code}\n\n"
+            f"Plan de correction :"
+        )
+    else:
+        user = f"Tâche :\n{task}\n\nPlan :"
+
     request = _make_request(
         model_name=llm.config.model_name,
         system_prompt=PLANNER_SYSTEM_PROMPT,
@@ -130,18 +143,31 @@ async def run_planner(llm: LLMProtocol, task: str) -> str:
     return response.text
 
 
-async def run_coder(llm: LLMProtocol, plan: str) -> str:
+async def run_coder(
+    llm: LLMProtocol,
+    plan: str,
+    initial_code: str = "",
+) -> str:
     """
     Demande du code au LLM à partir d'un plan.
 
     Args:
-        llm  : backend LLM
-        plan : plan produit par run_planner
+        llm          : backend LLM
+        plan         : plan produit par run_planner
+        initial_code : code existant à modifier (optionnel)
 
     Returns:
         Le code Python brut (str).
     """
-    user = f"Plan :\n{plan}\n\nCode :"
+    if initial_code:
+        user = (
+            f"Code existant :\n{initial_code}\n\n"
+            f"Plan de correction :\n{plan}\n\n"
+            f"Code corrigé :"
+        )
+    else:
+        user = f"Plan :\n{plan}\n\nCode :"
+
     request = _make_request(
         model_name=llm.config.model_name,
         system_prompt=CODER_SYSTEM_PROMPT,
@@ -150,7 +176,6 @@ async def run_coder(llm: LLMProtocol, plan: str) -> str:
     )
     response = await llm.complete(request)
     return response.text
-
 
 async def run_tester(llm: LLMProtocol, code: str) -> str:
     """
