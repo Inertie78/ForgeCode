@@ -30,8 +30,8 @@ from __future__ import annotations
 import json
 from typing import Any
 
+from benchmarks.agentic.protocols import LLMProtocol
 from models.core import (
-    BaseLLM,
     CompletionRequest,
     LLMConfig,
 )
@@ -108,7 +108,7 @@ def _make_request(
 # ---------------------------------------------------------------------------
 
 
-async def run_planner(llm: BaseLLM, task: str) -> str:
+async def run_planner(llm: LLMProtocol, task: str) -> str:
     """
     Demande un plan au LLM.
 
@@ -130,7 +130,7 @@ async def run_planner(llm: BaseLLM, task: str) -> str:
     return response.text
 
 
-async def run_coder(llm: BaseLLM, plan: str) -> str:
+async def run_coder(llm: LLMProtocol, plan: str) -> str:
     """
     Demande du code au LLM à partir d'un plan.
 
@@ -152,7 +152,7 @@ async def run_coder(llm: BaseLLM, plan: str) -> str:
     return response.text
 
 
-async def run_tester(llm: BaseLLM, code: str) -> str:
+async def run_tester(llm: LLMProtocol, code: str) -> str:
     """
     Demande des tests pytest au LLM à partir d'un code.
 
@@ -174,7 +174,7 @@ async def run_tester(llm: BaseLLM, code: str) -> str:
     return response.text
 
 
-async def run_debugger(llm: BaseLLM, code: str, error: str) -> str:
+async def run_debugger(llm: LLMProtocol, code: str, error: str) -> str:
     """
     Demande une correction au LLM à partir d'un code et d'une erreur.
 
@@ -197,7 +197,7 @@ async def run_debugger(llm: BaseLLM, code: str, error: str) -> str:
     return response.text
 
 
-async def run_reviewer(llm: BaseLLM, code: str) -> dict[str, str]:
+async def run_reviewer(llm: LLMProtocol, code: str) -> dict[str, str]:
     """
     Demande une revue au LLM et parse le JSON de verdict.
 

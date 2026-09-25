@@ -111,6 +111,8 @@ class WorkflowScore:
     errors_found_by_step: dict[str, int] = field(default_factory=dict)
     errors_fixed_by_step: dict[str, int] = field(default_factory=dict)
     false_positives: int = 0
+    reviewer_verdict: Optional[str] = None
+    reviewer_agrees_with_sandbox: Optional[bool] = None
 
     # --- Coût ---
     turns: int = 0
@@ -138,6 +140,8 @@ class WorkflowScore:
             "errors_found_total": self.errors_found_total,
             "errors_fixed_total": self.errors_fixed_total,
             "false_positives": self.false_positives,
+            "reviewer_verdict": self.reviewer_verdict,
+            "reviewer_agrees_with_sandbox": self.reviewer_agrees_with_sandbox,
             "turns": self.turns,
             "total_time_s": round(self.total_time_s, 3),
             "total_tokens": self.total_tokens,
@@ -322,6 +326,12 @@ def score_workflow(
             entry["markdown_stripped"] = step.sandbox.markdown_stripped
         details.append(entry)
 
+    # Reviewer : verdict optionnel fourni par le workflow (pas calculé ici)
+    reviewer_verdict = task.get("_reviewer_verdict")
+    reviewer_agrees: Optional[bool] = None
+    if reviewer_verdict in ("ok", "ko") and final_step is not None:
+        reviewer_agrees = (reviewer_verdict == "ok") == success_final
+
     return WorkflowScore(
         success_final=success_final,
         score_final=score_final,
@@ -332,6 +342,8 @@ def score_workflow(
         total_time_s=total_time_s,
         total_tokens=total_tokens,
         details=details,
+        reviewer_verdict=reviewer_verdict if reviewer_verdict in ("ok", "ko") else None,
+        reviewer_agrees_with_sandbox=reviewer_agrees,
     )
 
 

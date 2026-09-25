@@ -264,6 +264,8 @@ class TestToDict:
             "errors_found_total",
             "errors_fixed_total",
             "false_positives",
+            "reviewer_verdict",
+            "reviewer_agrees_with_sandbox",
             "turns",
             "total_time_s",
             "total_tokens",
@@ -276,3 +278,24 @@ class TestToDict:
         d = score.to_dict()
         assert isinstance(d["score_final"], float)
         assert d["score_final"] == 1.0
+
+class TestReviewerFields:
+    def test_reviewer_absent_by_default(self):
+        steps = [WorkflowStep(STEP_CODER, sandbox=_sandbox(True))]
+        score = score_workflow(steps, FIB_TASK)
+        assert score.reviewer_verdict is None
+        assert score.reviewer_agrees_with_sandbox is None
+
+    def test_reviewer_ok_on_success(self):
+        task = {**FIB_TASK, "_reviewer_verdict": "ok"}
+        steps = [WorkflowStep(STEP_CODER, sandbox=_sandbox(True))]
+        score = score_workflow(steps, task)
+        assert score.reviewer_verdict == "ok"
+        assert score.reviewer_agrees_with_sandbox is True
+
+    def test_reviewer_disagrees(self):
+        task = {**FIB_TASK, "_reviewer_verdict": "ko"}
+        steps = [WorkflowStep(STEP_CODER, sandbox=_sandbox(True))]
+        score = score_workflow(steps, task)
+        assert score.reviewer_verdict == "ko"
+        assert score.reviewer_agrees_with_sandbox is False
