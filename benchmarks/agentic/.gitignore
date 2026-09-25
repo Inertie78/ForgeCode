@@ -1,0 +1,6 @@
+# Rapports générés
+runs/*.json
+report.md
+
+# Garder la structure
+!runs/.gitkeep
