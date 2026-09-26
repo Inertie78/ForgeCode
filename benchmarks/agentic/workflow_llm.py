@@ -146,11 +146,13 @@ async def run_workflow(
         steps[-2].sandbox = sandbox  # steps[-2] = coder
 
         # --- 5. Boucle debugger (early stop) ---
+        # Le debugger reçoit code + tests + erreur, mais ne peut modifier
+        # QUE le code (les tests restent figés, cf. roles.run_debugger).
         for _ in range(max_debug_attempts):
             if sandbox.passed:
                 break
             error_msg = sandbox.error or sandbox.stderr or sandbox.stdout or "unknown"
-            code = await run_debugger(llm, code, error_msg)
+            code = await run_debugger(llm, code, tests, error_msg)
             step = WorkflowStep(STEP_DEBUGGER, code=code)
             steps.append(step)
             sandbox = await run_code(code, tests, timeout_s=sandbox_timeout_s)

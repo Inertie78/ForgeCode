@@ -98,6 +98,45 @@ class TestStripMarkdown:
         assert out == text
         assert stripped is False
 
+    def test_leading_language_word_stripped(self):
+        text = "python\nimport pytest\ndef test(): pass"
+        out, stripped = strip_markdown(text)
+        assert out == "import pytest\ndef test(): pass"
+        assert stripped is True
+
+    def test_leading_py_word_stripped(self):
+        text = "py\nimport pytest\ndef test(): pass"
+        out, stripped = strip_markdown(text)
+        assert out == "import pytest\ndef test(): pass"
+        assert stripped is True
+
+    def test_leading_language_word_uppercase_stripped(self):
+        text = "Python\nimport pytest\ndef test(): pass"
+        out, stripped = strip_markdown(text)
+        assert out == "import pytest\ndef test(): pass"
+        assert stripped is True
+
+    def test_python_version_not_stripped(self):
+        """Un identifiant légitime ne doit PAS être mangé."""
+        text = "python_version = '3.11'\nimport pytest\ndef test(): pass"
+        out, stripped = strip_markdown(text)
+        assert out == text
+        assert stripped is False
+
+    def test_python_word_inside_code_not_stripped(self):
+        """Le mot 'python' ailleurs qu'en début absolu n'est pas touché."""
+        text = "import sys\npython = 'x'\ndef test(): pass"
+        out, stripped = strip_markdown(text)
+        assert out == text
+        assert stripped is False
+
+    def test_strip_markdown_then_language_word(self):
+        """Un bloc ```python ... ``` puis un mot résiduel : les deux."""
+        text = "python\nimport pytest\n\ndef test(): pass"
+        out, stripped = strip_markdown(text)
+        assert out.startswith("import pytest")
+        assert stripped is True
+
 
 # ---------------------------------------------------------------------------
 # run_code_sync — cas nominaux

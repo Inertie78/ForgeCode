@@ -51,23 +51,29 @@ PLANNER_SYSTEM_PROMPT = (
 
 CODER_SYSTEM_PROMPT = (
     "Tu es un coder. À partir d'un plan, tu écris UNIQUEMENT du code "
-    "Python valide, sans markdown, sans explication. Le code doit être "
-    "auto-suffisant (stdlib uniquement). Tu ne produis AUCUN texte "
-    "hors du code."
+    "Python valide, sans markdown, sans explication, sans le mot "
+    "'python' en début de réponse. Le code doit être auto-suffisant "
+    "(stdlib uniquement). Tu ne produis AUCUN texte hors du code."
 )
 
 TESTER_SYSTEM_PROMPT = (
     "Tu es un tester. À partir d'un code Python, tu écris UNIQUEMENT "
-    "des tests pytest valides, sans markdown, sans explication. "
-    "Suppose que le code testé est déjà importable. Tu ne produis "
-    "AUCUN texte hors des tests."
+    "des tests pytest valides, sans markdown, sans explication, sans "
+    "le mot 'python' en début de réponse. Suppose que le code testé "
+    "est importable depuis le module 'solution' "
+    "(from solution import <nom_fonction>). Tu ne produis AUCUN texte "
+    "hors des tests."
 )
 
 DEBUGGER_SYSTEM_PROMPT = (
-    "Tu es un debugger. À partir d'un code Python qui échoue et de "
-    "l'erreur associée, tu renvoies UNIQUEMENT le code corrigé, sans "
-    "markdown, sans explication. Tu ne produis AUCUN texte hors du "
-    "code."
+    "Tu es un debugger. À partir d'un code Python, de tests pytest, et "
+    "d'une erreur, tu renvoies UNIQUEMENT le code Python corrigé.\n\n"
+    "RÈGLES ABSOLUES :\n"
+    "- Tu ne modifies JAMAIS les tests.\n"
+    "- Tu ne produis QUE le code Python corrigé.\n"
+    "- Pas de markdown, pas du mot 'python', pas d'explication.\n\n"
+    "Si le problème est dans les tests, adapte le code pour satisfaire "
+    "les tests tels quels."
 )
 
 REVIEWER_SYSTEM_PROMPT = (
@@ -199,19 +205,34 @@ async def run_tester(llm: LLMProtocol, code: str) -> str:
     return response.text
 
 
-async def run_debugger(llm: LLMProtocol, code: str, error: str) -> str:
+async def run_debugger(
+    llm: LLMProtocol,
+    code: str,
+    tests: str,
+    error: str,
+) -> str:
     """
     Demande une correction au LLM à partir d'un code et d'une erreur.
+
+    Le debugger VOIT les tests mais ne peut PAS les modifier : il ne
+    retourne que du code. C'est volontaire (anti-triche : pas de
+    suppression de tests pour faire passer le workflow).
 
     Args:
         llm   : backend LLM
         code  : code Python qui échoue
+        tests : tests pytest (lecture seule)
         error : message d'erreur (traceback ou assertion)
 
     Returns:
-        Le code corrigé brut (str).
+        Le code corrigé brut (str). Les tests ne sont jamais renvoyés.
     """
-    user = f"Code :\n{code}\n\nErreur :\n{error}\n\nCode corrigé :"
+    user = (
+        f"Code :\n{code}\n\n"
+        f"Tests :\n{tests}\n\n"
+        f"Erreur :\n{error}\n\n"
+        f"Code corrigé :"
+    )
     request = _make_request(
         model_name=llm.config.model_name,
         system_prompt=DEBUGGER_SYSTEM_PROMPT,

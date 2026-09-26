@@ -62,6 +62,13 @@ _MARKDOWN_BLOCK_RE = re.compile(
     re.DOTALL | re.IGNORECASE,
 )
 
+# NOUVEAU : ligne "python" ou "py" seule au début (LLM qui garde le langage
+# après strip markdown)
+_LEADING_LANG_RE = re.compile(
+    r"^\s*(?:python|py)\s*\n",
+    re.IGNORECASE,
+)
+
 
 # ---------------------------------------------------------------------------
 # RÉSULTAT
@@ -101,17 +108,34 @@ class SandboxResult:
 
 def strip_markdown(text: str) -> tuple[str, bool]:
     """
-    Retire un éventuel bloc markdown englobant.
+    Nettoie une réponse LLM pour la rendre exécutable.
+
+    Traite :
+        1. Bloc markdown englobant : ```python ... ```
+        2. Mot de langage résiduel en début : "python\\n..."
+        3. Espaces superflus en début/fin
 
     Returns:
-        (texte_nettoyé, a_été_strippé)
+        (texte_nettoyé, a_été_modifié)
     """
     stripped = text.strip()
-    match = _MARKDOWN_BLOCK_RE.match(stripped)
-    if not match:
-        return text, False
-    return match.group(1).strip(), True
+    modified = False
 
+    # 1. Bloc markdown englobant
+    match = _MARKDOWN_BLOCK_RE.match(stripped)
+    if match:
+        stripped = match.group(1).strip()
+        modified = True
+
+    # 2. Mot de langage résiduel ("python" seul en début, suivi d'un \n)
+    lang_match = _LEADING_LANG_RE.match(stripped)
+    if lang_match:
+        stripped = stripped[lang_match.end():]
+        modified = True
+
+    if modified:
+        return stripped, True
+    return text, False
 
 def _make_preexec_fn() -> Callable[[], None]:
     """

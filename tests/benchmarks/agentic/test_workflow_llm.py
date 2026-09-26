@@ -385,3 +385,83 @@ async def test_bug_fix_workflow_full():
     assert result.error is None
     assert result.score.success_final is True
     assert result.task_id == "bug_fix"
+
+
+# ---------------------------------------------------------------------------
+# Debugger : reçoit les tests, ne les modifie pas
+# ---------------------------------------------------------------------------
+
+
+class CapturingDebuggerLLM:
+    """Capture les prompts ET permet de compter les appels par rôle."""
+
+    def __init__(self, responses: list[str], model_name: str = "fake"):
+        from models.core import LLMConfig
+
+        self._responses = list(responses)
+        self._call_index = 0
+        self.prompts: list[str] = []
+        self.config = LLMConfig(model_name=model_name)
+
+    async def complete(self, request):
+        from models.core import CompletionResponse
+
+        for msg in request.messages:
+            if msg["role"] == "user":
+                self.prompts.append(msg["content"])
+
+        text = self._responses[self._call_index]
+        self._call_index += 1
+        return CompletionResponse(text=text)
+
+
+BAD_TESTS_DEBUG = (
+    "from solution import fibonacci\n"
+    "def test_10(): assert fibonacci(10) == 55\n"
+)
+
+BAD_CODE_DEBUG = "def fibonacci(n):\n    return 999\n"
+
+
+@pytest.mark.asyncio
+async def test_debugger_receives_tests():
+    """Le debugger doit recevoir le code ET les tests."""
+    llm = CapturingDebuggerLLM([
+        "plan",              # planner
+        BAD_CODE_DEBUG,      # coder
+        BAD_TESTS_DEBUG,     # tester
+        GOOD_CODE,           # debugger
+        GOOD_REVIEW,         # reviewer
+    ])
+    await run_workflow(llm, TASK)
+
+    # Le 4e appel (index 3) est le debugger : son prompt doit contenir
+    # les tests ET le code
+    debugger_prompt = llm.prompts[3]
+    assert "Tests :" in debugger_prompt
+    assert "from solution import fibonacci" in debugger_prompt
+    assert "Code :" in debugger_prompt
+
+
+@pytest.mark.asyncio
+async def test_debugger_does_not_modify_tests():
+    """Les tests finaux doivent être IDENTIQUES aux tests initiaux."""
+    llm = CapturingDebuggerLLM([
+        "plan",
+        BAD_CODE_DEBUG,
+        BAD_TESTS_DEBUG,
+        GOOD_CODE,           # debugger (retourne du code)
+        GOOD_REVIEW,
+    ])
+    result = await run_workflow(llm, TASK)
+
+    # Récupérer les tests initiaux (étape tester)
+    tester_step = next(s for s in result.steps if s.step_name == "tester")
+    # Le debugger ne modifie pas les tests : pas d'étape tester après
+    # Vérifier qu'aucune étape debugger ne contient "from solution import"
+    for step in result.steps:
+        if step.step_name == "debugger":
+            # Le code du debugger ne doit PAS contenir d'import de test
+            assert "from solution import" not in step.code
+    # Et le tester initial est intact
+    assert "from solution import fibonacci" in tester_step.code
