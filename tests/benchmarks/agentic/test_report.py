@@ -91,9 +91,32 @@ class TestAlerts:
     def test_no_alerts_on_perfect_run(self):
         cells = [_make_cell()]
         alerts = compute_alerts(cells)
-        assert len(alerts) == 7
+        assert len(alerts) == 9   # ← 9 maintenant
         assert all(isinstance(a, Alert) for a in alerts)
         assert all(a.level == "ok" for a in alerts)
+
+    def test_reviewer_false_negative_warn(self):
+        """Reviewer dit 'ko' alors que la sandbox passe → alerte."""
+        from benchmarks.agentic.workflow_llm import WorkflowResult
+        from benchmarks.agentic.scorer import WorkflowScore
+
+        cell = CellSummaryAgentic(
+            spec_id="s", task_id="t", backend="ollama", device="auto"
+        )
+        cell.runs.append(
+            WorkflowResult(
+                task_id="t",
+                score=WorkflowScore(
+                    success_final=True,
+                    reviewer_verdict="ko",
+                    reviewer_false_negative=True,
+                ),
+            )
+        )
+        cell.finalize()
+        alerts = compute_alerts([cell])
+        labels = [a.label for a in alerts if a.level == "warn"]
+        assert "Reviewer faux négatifs" in labels
 
     def test_no_runs(self):
         cell = CellSummaryAgentic(spec_id="s", task_id="t")
@@ -138,6 +161,28 @@ class TestAlerts:
         assert "✅" in alert_ok.to_markdown()
         assert "Faire" not in alert_ok.to_markdown()
 
+    def test_reviewer_false_positive_warn(self):
+        """Un run avec reviewer_false_positive → alerte."""
+        from benchmarks.agentic.workflow_llm import WorkflowResult
+        from benchmarks.agentic.scorer import WorkflowScore
+
+        cell = CellSummaryAgentic(
+            spec_id="s", task_id="t", backend="ollama", device="auto"
+        )
+        cell.runs.append(
+            WorkflowResult(
+                task_id="t",
+                score=WorkflowScore(
+                    success_final=False,
+                    reviewer_verdict="ok",
+                    reviewer_false_positive=True,
+                ),
+            )
+        )
+        cell.finalize()
+        alerts = compute_alerts([cell])
+        labels = [a.label for a in alerts if a.level == "warn"]
+        assert "Reviewer faux positifs" in labels
 
 # ---------------------------------------------------------------------------
 # AGRÉGATION

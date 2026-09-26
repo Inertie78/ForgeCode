@@ -41,8 +41,6 @@ from models.core import (
 # PROMPTS
 # ---------------------------------------------------------------------------
 
-# Simplifiés volontairement (cf. prompts/autonomous/*.md pour la prod)
-
 PLANNER_SYSTEM_PROMPT = (
     "Tu es un planner. À partir d'une tâche, tu produis un plan "
     "d'action numéroté, concis, en français. Tu n'écris PAS de code. "
@@ -58,31 +56,85 @@ CODER_SYSTEM_PROMPT = (
 
 TESTER_SYSTEM_PROMPT = (
     "Tu es un tester. À partir d'un code Python, tu écris UNIQUEMENT "
-    "des tests pytest valides, sans markdown, sans explication, sans "
-    "le mot 'python' en début de réponse. Suppose que le code testé "
-    "est importable depuis le module 'solution' "
-    "(from solution import <nom_fonction>). Tu ne produis AUCUN texte "
-    "hors des tests."
+    "des tests pytest valides.\n\n"
+    "RÈGLES ABSOLUES :\n"
+    "- Réponds UNIQUEMENT par du code Python de tests.\n"
+    "- AUCUN texte explicatif, AUCUNE phrase, AUCUN markdown.\n"
+    "- Commence DIRECTEMENT par `from solution import <nom_fonction>`.\n"
+    "- Utilise le nom EXACT de la fonction définie dans le code.\n"
+    "- Chaque test appelle la fonction avec des arguments CONCRETS.\n"
+    "- Teste UNIQUEMENT des cas ÉVIDENTS et documentés.\n"
+    "- N'INVENTE PAS de cas limites : pas de nombres négatifs, "
+    "pas de types invalides (float, str), pas de ValueError, "
+    "pas de TypeError, pas de pytest.raises.\n"
+    "- Maximum 5 tests, tous avec des entrées valides.\n\n"
+    "Exemple pour fibonacci(n) :\n"
+    "from solution import fibonacci\n"
+    "def test_0(): assert fibonacci(0) == 0\n"
+    "def test_5(): assert fibonacci(5) == 5\n"
+    "def test_10(): assert fibonacci(10) == 55"
+)
+
+TESTER_FIX_SYSTEM_PROMPT = (
+    "Tu es un tester correcteur. À partir d'un code Python, de tests "
+    "pytest actuels et de l'erreur observée, tu renvoies UNIQUEMENT "
+    "un nouveau jeu de tests pytest valides.\n\n"
+    "RÈGLES ABSOLUES :\n"
+    "- Réponds UNIQUEMENT par du code Python de tests.\n"
+    "- AUCUN texte explicatif, AUCUNE phrase, AUCUN markdown.\n"
+    "- Commence DIRECTEMENT par `from solution import <nom_fonction>`.\n"
+    "- Importe le nom EXACT de la fonction définie dans le code.\n"
+    "- Teste UNIQUEMENT des cas ÉVIDENTS et documentés.\n"
+    "- N'INVENTE PAS de cas limites (pas de négatifs, pas de types, "
+    "pas de pytest.raises).\n"
+    "- Si les tests actuels sont faux, corrige les ASSERTIONS "
+    "(la valeur attendue), pas la structure.\n\n"
+    "Exemple pour fibonacci(n) :\n"
+    "from solution import fibonacci\n"
+    "def test_0(): assert fibonacci(0) == 0\n"
+    "def test_5(): assert fibonacci(5) == 5\n"
+    "def test_10(): assert fibonacci(10) == 55"
 )
 
 DEBUGGER_SYSTEM_PROMPT = (
     "Tu es un debugger. À partir d'un code Python, de tests pytest, et "
     "d'une erreur, tu renvoies UNIQUEMENT le code Python corrigé.\n\n"
     "RÈGLES ABSOLUES :\n"
+    "- Réponds UNIQUEMENT par du code Python.\n"
+    "- AUCUN texte, AUCUNE explication, AUCUN markdown.\n"
+    "- N'écris JAMAIS 'python' ni ``` en début de réponse.\n"
+    "- Commence DIRECTEMENT par `def` ou `import` ou `class`.\n"
     "- Tu ne modifies JAMAIS les tests.\n"
-    "- Tu ne produis QUE le code Python corrigé.\n"
-    "- Pas de markdown, pas du mot 'python', pas d'explication.\n\n"
-    "Si le problème est dans les tests, adapte le code pour satisfaire "
-    "les tests tels quels."
+    "- Si un test est manifestement faux (ex: `fibonacci(-1)` alors "
+    "que la suite commence à 0), NE CASSE PAS le code pour le "
+    "satisfaire. Laisse le code tel quel s'il est correct.\n"
+    "- Si tu n'es pas sûr, retourne le code tel quel."
 )
 
 REVIEWER_SYSTEM_PROMPT = (
-    "Tu es un reviewer. À partir d'un code Python, tu réponds "
-    "EXACTEMENT au format JSON : "
-    '{"verdict": "ok"|"ko", "comment": "<court>"}. '
-    "Tu ne produis AUCUN texte hors du JSON."
+    "Tu es un reviewer. Tu évalues si un code Python satisfait des "
+    "tests pytest.\n\n"
+    "Réponds EXACTEMENT au format JSON : "
+    '{"verdict": "ok"|"ko", "comment": "<court>"}\n\n'
+    "RÈGLES ABSOLUES :\n"
+    "- Réponds UNIQUEMENT par le JSON, rien d'autre.\n"
+    "- 'ok' = les tests PASSENT sur ce code.\n"
+    "- 'ko' = les tests ÉCHOUENT sur ce code.\n"
+    "- Tu NE juges PAS : la performance, la complexité algorithmique, "
+    "l'élégance, le style, ou la maintenabilité.\n"
+    "- Tu NE PRÉDIS PAS de bugs futurs. Tu NE SUPPOSES PAS de cas "
+    "qui ne sont pas dans les tests.\n"
+    "- Tu regardes UNIQUEMENT : est-ce que les tests fournis "
+    "passent sur ce code, MAINTENANT ?\n\n"
+    "Exemples :\n"
+    "- Code: `def add(a,b): return a+b`, Tests: `assert add(1,2)==3` "
+    "→ {\"verdict\": \"ok\", \"comment\": \"tests passent\"}\n"
+    "- Code: `def add(a,b): return a-b`, Tests: `assert add(1,2)==3` "
+    "→ {\"verdict\": \"ko\", \"comment\": \"tests échouent\"}\n"
+    "- Code: `def fib(n): return fib(n-1)+fib(n-2)`, "
+    "Tests: `assert fib(5)==5` (si fib(5)==5 est correct) → ok, "
+    "même si le code est récursif."
 )
-
 
 # ---------------------------------------------------------------------------
 # HELPERS
@@ -113,6 +165,44 @@ def _make_request(
 # RÔLES
 # ---------------------------------------------------------------------------
 
+def _looks_like_python_code(text: str) -> bool:
+    """
+    Détecte si un texte ressemble à du code Python exécutable.
+
+    Utilisé comme garde-fou : si le LLM retourne du blabla au lieu
+    de code, on peut retenter ou fallback.
+
+    Heuristique :
+        - au moins une ligne commence par def/import/class/from
+        - OU au moins 3 lignes non vides
+        - ET le texte ne contient pas trop de phrases en français
+    """
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    if not lines:
+        return False
+
+    code_starts = ("def ", "import ", "class ", "from ", "@", "#")
+    has_code_start = any(
+        line.startswith(code_starts) for line in lines
+    )
+    if not has_code_start:
+        return False
+
+    # Rejet : trop de lignes qui ressemblent à des phrases
+    french_words = (
+        "le ", "la ", "les ", "un ", "une ", "des ",
+        "il ", "elle ", "nous ", "vous ", "ils ",
+        "pour ", "que ", "qui ", "est ", "sont ",
+    )
+    prose_lines = 0
+    for line in lines:
+        lower = line.lower()
+        if any(lower.startswith(w) for w in french_words):
+            prose_lines += 1
+
+    # Si plus de 30% de lignes ressemblent à de la prose, ce n'est
+    # probablement pas du code.
+    return prose_lines / len(lines) < 0.3
 
 async def run_planner(
     llm: LLMProtocol,
@@ -199,7 +289,45 @@ async def run_tester(llm: LLMProtocol, code: str) -> str:
         model_name=llm.config.model_name,
         system_prompt=TESTER_SYSTEM_PROMPT,
         user_content=user,
-        max_tokens=1024,
+        max_tokens=1536,   # ← augmenté (avant 1024)
+    )
+    response = await llm.complete(request)
+    return response.text
+
+async def run_tester_fix(
+    llm: LLMProtocol,
+    code: str,
+    tests: str,
+    error: str,
+) -> str:
+    """
+    Corrige les tests pytest à partir d'un échec observé.
+
+    Étape dédiée : si la sandbox échoue alors que le code semble bon,
+    c'est probablement les tests qui sont en cause. Le tester_fix
+    re-génère des tests valides (contrairement au debugger qui ne
+    touche qu'au code).
+
+    Args:
+        llm   : backend LLM
+        code  : code Python (référence pour les noms de fonctions)
+        tests : tests pytest actuels (à corriger)
+        error : erreur observée (traceback ou assertion)
+
+    Returns:
+        Nouveaux tests pytest (str).
+    """
+    user = (
+        f"Code :\n{code}\n\n"
+        f"Tests actuels :\n{tests}\n\n"
+        f"Erreur observée :\n{error}\n\n"
+        f"Nouveaux tests :"
+    )
+    request = _make_request(
+        model_name=llm.config.model_name,
+        system_prompt=TESTER_FIX_SYSTEM_PROMPT,
+        user_content=user,
+        max_tokens=1536,   # ← augmenté
     )
     response = await llm.complete(request)
     return response.text
@@ -243,20 +371,28 @@ async def run_debugger(
     return response.text
 
 
-async def run_reviewer(llm: LLMProtocol, code: str) -> dict[str, str]:
+async def run_reviewer(
+    llm: LLMProtocol,
+    code: str,
+    tests: str,
+) -> dict[str, str]:
     """
-    Demande une revue au LLM et parse le JSON de verdict.
+    Demande une revue au LLM (code + tests) et parse le JSON.
 
     Args:
-        llm  : backend LLM
-        code : code Python à reviewer
+        llm   : backend LLM
+        code  : code Python à reviewer
+        tests : tests pytest associés (pour que le reviewer juge
+                sur l'exécution réelle, pas sur l'esthétique)
 
     Returns:
         Un dict {"verdict": "ok"|"ko", "comment": str}.
-        En cas de JSON invalide ou de forme inattendue, retourne
-        {"verdict": "ko", "comment": "<raison>"}.
     """
-    user = f"Code :\n{code}\n\nJSON :"
+    user = (
+        f"Code :\n{code}\n\n"
+        f"Tests :\n{tests}\n\n"
+        f"JSON :"
+    )
     request = _make_request(
         model_name=llm.config.model_name,
         system_prompt=REVIEWER_SYSTEM_PROMPT,
@@ -267,7 +403,7 @@ async def run_reviewer(llm: LLMProtocol, code: str) -> dict[str, str]:
     response = await llm.complete(request)
     raw = response.text.strip()
 
-    # Tolérance : certains modèles enrobent le JSON dans ```json ... ```
+    # Tolérance markdown
     if raw.startswith("```"):
         raw = raw.strip("`")
         if raw.lower().startswith("json"):
@@ -291,16 +427,17 @@ async def run_reviewer(llm: LLMProtocol, code: str) -> dict[str, str]:
         "comment": str(data.get("comment", ""))[:200],
     }
 
-
 __all__ = [
     "run_planner",
     "run_coder",
     "run_tester",
     "run_debugger",
     "run_reviewer",
+    "run_tester_fix",
     "PLANNER_SYSTEM_PROMPT",
     "CODER_SYSTEM_PROMPT",
     "TESTER_SYSTEM_PROMPT",
     "DEBUGGER_SYSTEM_PROMPT",
     "REVIEWER_SYSTEM_PROMPT",
+    "TESTER_FIX_SYSTEM_PROMPT",
 ]

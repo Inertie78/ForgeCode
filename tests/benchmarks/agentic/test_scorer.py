@@ -306,6 +306,8 @@ class TestToDict:
             "false_positives",
             "reviewer_verdict",
             "reviewer_agrees_with_sandbox",
+            "reviewer_false_positive",
+            "reviewer_false_negative",
             "turns",
             "total_time_s",
             "total_tokens",
@@ -339,3 +341,40 @@ class TestReviewerFields:
         score = score_workflow(steps, task)
         assert score.reviewer_verdict == "ko"
         assert score.reviewer_agrees_with_sandbox is False
+
+    def test_reviewer_false_positive_detected(self):
+        """Reviewer dit 'ok' alors que la sandbox échoue."""
+        task = {**FIB_TASK, "_reviewer_verdict": "ok"}
+        steps = [WorkflowStep(STEP_CODER, sandbox=_sandbox(False))]
+        score = score_workflow(steps, task)
+        assert score.reviewer_verdict == "ok"
+        assert score.reviewer_false_positive is True
+
+    def test_reviewer_no_false_positive_on_success(self):
+        """Reviewer dit 'ok' et sandbox passe → pas de faux positif."""
+        task = {**FIB_TASK, "_reviewer_verdict": "ok"}
+        steps = [WorkflowStep(STEP_CODER, sandbox=_sandbox(True))]
+        score = score_workflow(steps, task)
+        assert score.reviewer_false_positive is False
+
+    def test_reviewer_ko_on_failure_not_false_positive(self):
+        """Reviewer dit 'ko' sur un échec → pas de faux positif."""
+        task = {**FIB_TASK, "_reviewer_verdict": "ko"}
+        steps = [WorkflowStep(STEP_CODER, sandbox=_sandbox(False))]
+        score = score_workflow(steps, task)
+        assert score.reviewer_false_positive is False
+
+    def test_reviewer_false_negative_detected(self):
+        """Reviewer dit 'ko' alors que la sandbox passe."""
+        task = {**FIB_TASK, "_reviewer_verdict": "ko"}
+        steps = [WorkflowStep(STEP_CODER, sandbox=_sandbox(True))]
+        score = score_workflow(steps, task)
+        assert score.reviewer_verdict == "ko"
+        assert score.reviewer_false_negative is True
+
+    def test_reviewer_no_false_negative_on_failure(self):
+        """Reviewer dit 'ko' sur un échec → pas de faux négatif."""
+        task = {**FIB_TASK, "_reviewer_verdict": "ko"}
+        steps = [WorkflowStep(STEP_CODER, sandbox=_sandbox(False))]
+        score = score_workflow(steps, task)
+        assert score.reviewer_false_negative is False

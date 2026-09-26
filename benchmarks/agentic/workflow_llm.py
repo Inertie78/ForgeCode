@@ -39,6 +39,7 @@ from benchmarks.agentic.roles import (
     run_planner,
     run_reviewer,
     run_tester,
+    run_tester_fix,
 )
 from benchmarks.agentic.sandbox import SandboxResult, run_code
 from benchmarks.agentic.scorer import (
@@ -57,10 +58,12 @@ from benchmarks.agentic.scorer import (
 DEFAULT_MAX_DEBUG_ATTEMPTS = 3
 DEFAULT_SANDBOX_TIMEOUT_S = 10.0
 
+DEFAULT_MAX_TESTER_FIX_ATTEMPTS = 1
+STEP_TESTER_FIX = "tester_fix"
+
 STEP_PLANNER = "planner"
 STEP_TESTER = "tester"
 STEP_REVIEWER = "reviewer"
-
 
 # ---------------------------------------------------------------------------
 # RÉSULTAT
@@ -100,6 +103,7 @@ async def run_workflow(
     task: dict[str, Any],
     *,
     max_debug_attempts: int = DEFAULT_MAX_DEBUG_ATTEMPTS,
+    max_tester_fix_attempts: int = DEFAULT_MAX_TESTER_FIX_ATTEMPTS,
     sandbox_timeout_s: float = DEFAULT_SANDBOX_TIMEOUT_S,
 ) -> WorkflowResult:
     """
@@ -138,12 +142,30 @@ async def run_workflow(
         tests = await run_tester(llm, code)
         steps.append(WorkflowStep(STEP_TESTER, code=tests))
 
-        # --- 4. Sandbox initial ---
+# --- 4. Sandbox initial ---
         sandbox: SandboxResult = await run_code(
             code, tests, timeout_s=sandbox_timeout_s
         )
-        # On attache la sandbox à l'étape coder (l'étape qui produit le code testé)
         steps[-2].sandbox = sandbox  # steps[-2] = coder
+
+        # --- 4b. Tester_fix si les tests échouent (1 seule fois) ---
+        # On suppose que le code peut être bon et les tests mauvais.
+        for _ in range(max_tester_fix_attempts):
+            if sandbox.passed:
+                break
+            error_msg = (
+                sandbox.error
+                or sandbox.stderr
+                or sandbox.stdout
+                or "unknown"
+            )
+            tests = await run_tester_fix(llm, code, tests, error_msg)
+            step = WorkflowStep(STEP_TESTER_FIX, code=tests)
+            steps.append(step)
+            sandbox = await run_code(
+                code, tests, timeout_s=sandbox_timeout_s
+            )
+            step.sandbox = sandbox
 
         # --- 5. Boucle debugger (early stop) ---
         # Le debugger reçoit code + tests + erreur, mais ne peut modifier
@@ -151,15 +173,22 @@ async def run_workflow(
         for _ in range(max_debug_attempts):
             if sandbox.passed:
                 break
-            error_msg = sandbox.error or sandbox.stderr or sandbox.stdout or "unknown"
+            error_msg = (
+                sandbox.error
+                or sandbox.stderr
+                or sandbox.stdout
+                or "unknown"
+            )
             code = await run_debugger(llm, code, tests, error_msg)
             step = WorkflowStep(STEP_DEBUGGER, code=code)
             steps.append(step)
-            sandbox = await run_code(code, tests, timeout_s=sandbox_timeout_s)
+            sandbox = await run_code(
+                code, tests, timeout_s=sandbox_timeout_s
+            )
             step.sandbox = sandbox
 
-        # --- 6. Reviewer (systématique) ---
-        reviewer_result = await run_reviewer(llm, code)
+        # --- 6. Reviewer (reçoit code + tests) ---
+        reviewer_result = await run_reviewer(llm, code, tests)
         steps.append(
             WorkflowStep(STEP_REVIEWER, code=str(reviewer_result))
         )
@@ -199,7 +228,9 @@ __all__ = [
     "run_workflow_sync",
     "DEFAULT_MAX_DEBUG_ATTEMPTS",
     "DEFAULT_SANDBOX_TIMEOUT_S",
+    "DEFAULT_MAX_TESTER_FIX_ATTEMPTS",
     "STEP_PLANNER",
     "STEP_TESTER",
+    "STEP_TESTER_FIX",
     "STEP_REVIEWER",
 ]

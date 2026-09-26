@@ -62,7 +62,7 @@ THRESHOLD_DEBUGGER_USED = 0.50
 THRESHOLD_SANDBOX_TIMEOUT = 0.05
 THRESHOLD_ERRORS_UNFIXED = 0.30
 THRESHOLD_LOW_SCORE_TASK = 0.50
-
+THRESHOLD_REVIEWER_FALSE_POSITIVE = 0.15
 
 # ---------------------------------------------------------------------------
 # ALERTES
@@ -131,6 +131,55 @@ def compute_alerts(cells: list[CellSummaryAgentic]) -> list[Alert]:
             else f"{disagree_rate:.0%}",
             "Désactiver le reviewer ou revoir son prompt"
             if disagree_rate > THRESHOLD_REVIEWER_DISAGREEMENT else "",
+        )
+    )
+
+    # --- 2a. Faux positifs reviewer (reviewer=ok / sandbox=ko) ---
+    reviewer_fp_runs = sum(
+        int(
+            sum(
+                1 for r in c.runs
+                if r.score.reviewer_false_positive
+            ) / max(c.n_runs, 1) * c.n_runs
+        )
+        for c in cells
+    )
+    reviewer_fp_rate = _ratio(reviewer_fp_runs, total_runs)
+    alerts.append(
+        Alert(
+            "warn" if reviewer_fp_rate > THRESHOLD_REVIEWER_FALSE_POSITIVE else "ok",
+            "Reviewer faux positifs",
+            f"{reviewer_fp_rate:.0%} (> {THRESHOLD_REVIEWER_FALSE_POSITIVE:.0%})"
+            if reviewer_fp_rate > THRESHOLD_REVIEWER_FALSE_POSITIVE
+            else f"{reviewer_fp_rate:.0%}",
+            "Le reviewer valide du code qui échoue — revoir son prompt"
+            if reviewer_fp_rate > THRESHOLD_REVIEWER_FALSE_POSITIVE else "",
+        )
+    )
+
+    # --- 2b. Faux négatifs reviewer (reviewer=ko / sandbox=ok) ---
+    reviewer_fn_runs = sum(
+        int(
+            sum(
+                1 for r in c.runs
+                if (
+                    r.score.reviewer_verdict == "ko"
+                    and r.score.success_final
+                )
+            ) / max(c.n_runs, 1) * c.n_runs
+        )
+        for c in cells
+    )
+    reviewer_fn_rate = _ratio(reviewer_fn_runs, total_runs)
+    alerts.append(
+        Alert(
+            "warn" if reviewer_fn_rate > THRESHOLD_REVIEWER_FALSE_POSITIVE else "ok",
+            "Reviewer faux négatifs",
+            f"{reviewer_fn_rate:.0%} (> {THRESHOLD_REVIEWER_FALSE_POSITIVE:.0%})"
+            if reviewer_fn_rate > THRESHOLD_REVIEWER_FALSE_POSITIVE
+            else f"{reviewer_fn_rate:.0%}",
+            "Le reviewer rejette du code qui passe — revoir son prompt"
+            if reviewer_fn_rate > THRESHOLD_REVIEWER_FALSE_POSITIVE else "",
         )
     )
 
@@ -538,4 +587,5 @@ __all__ = [
     "THRESHOLD_SANDBOX_TIMEOUT",
     "THRESHOLD_ERRORS_UNFIXED",
     "THRESHOLD_LOW_SCORE_TASK",
+    "THRESHOLD_REVIEWER_FALSE_POSITIVE",
 ]

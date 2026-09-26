@@ -113,6 +113,13 @@ class WorkflowScore:
     false_positives: int = 0
     reviewer_verdict: Optional[str] = None
     reviewer_agrees_with_sandbox: Optional[bool] = None
+    reviewer_false_positive: bool = False
+    reviewer_false_negative: bool = False
+
+    # --- Diagnostic reviewer ---
+    reviewer_verdict: Optional[str] = None
+    reviewer_agrees_with_sandbox: Optional[bool] = None
+    reviewer_false_positive: bool = False   # ← NOUVEAU
 
     # --- Coût ---
     turns: int = 0
@@ -142,6 +149,8 @@ class WorkflowScore:
             "false_positives": self.false_positives,
             "reviewer_verdict": self.reviewer_verdict,
             "reviewer_agrees_with_sandbox": self.reviewer_agrees_with_sandbox,
+            "reviewer_false_positive": self.reviewer_false_positive,
+            "reviewer_false_negative": self.reviewer_false_negative,
             "turns": self.turns,
             "total_time_s": round(self.total_time_s, 3),
             "total_tokens": self.total_tokens,
@@ -343,11 +352,22 @@ def score_workflow(
             entry["markdown_stripped"] = step.sandbox.markdown_stripped
         details.append(entry)
 
-    # Reviewer : verdict optionnel fourni par le workflow (pas calculé ici)
+    # Reviewer : verdict optionnel fourni par le workflow
     reviewer_verdict = task.get("_reviewer_verdict")
     reviewer_agrees: Optional[bool] = None
+    reviewer_false_positive = False
+    reviewer_false_negative = False
+
     if reviewer_verdict in ("ok", "ko") and final_step is not None:
         reviewer_agrees = (reviewer_verdict == "ok") == success_final
+        # Faux positif : reviewer dit "ok" alors que sandbox échoue
+        reviewer_false_positive = (
+            reviewer_verdict == "ok" and not success_final
+        )
+        # Faux négatif : reviewer dit "ko" alors que sandbox passe
+        reviewer_false_negative = (
+            reviewer_verdict == "ko" and success_final
+        )
 
     return WorkflowScore(
         success_final=success_final,
@@ -360,6 +380,8 @@ def score_workflow(
         total_tokens=total_tokens,
         details=details,
         reviewer_verdict=reviewer_verdict if reviewer_verdict in ("ok", "ko") else None,
+        reviewer_false_positive=reviewer_false_positive,
+        reviewer_false_negative=reviewer_false_negative,
         reviewer_agrees_with_sandbox=reviewer_agrees,
     )
 
