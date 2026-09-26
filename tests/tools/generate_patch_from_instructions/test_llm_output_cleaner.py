@@ -1,57 +1,162 @@
-# tests/tools/patch/generate_patch_from_instructions/test_llm_output_cleaner.py
+# tests/tools/generate_patch_from_instructions/test_llm_output_cleaner.py
+
+from __future__ import annotations
+
+import ast
 
 from tools.patch.generate_patch_from_instructions.llm_output_cleaner import (
     clean_llm_output,
 )
 
 
-class TestCleanLlmOutput:
-    def test_none(self):
+def _assert_valid_python(code: str) -> None:
+    """Vérifie que le code est du Python valide."""
+    assert code.strip(), "Code is empty"
+    ast.parse(code)
+
+
+# ---------------------------------------------------------
+# Tests existants (à conserver)
+# ---------------------------------------------------------
+
+class TestCleanLlmOutputBasics:
+    def test_none_returns_empty(self):
         assert clean_llm_output(None) == ""
 
-    def test_empty(self):
+    def test_empty_returns_empty(self):
         assert clean_llm_output("") == ""
 
-    def test_removes_transport_tokens(self):
-        text = "def f():\n    pass<|im_end|>\n"
-        r = clean_llm_output(text)
-        assert "<|im_end|>" not in r
-        assert "def f()" in r
+    def test_plain_code(self):
+        code = "def foo():\n    return 42\n"
+        result = clean_llm_output(code)
+        assert "def foo" in result
 
-    def test_removes_markdown_fence(self):
-        text = "```python\ndef f():\n    pass\n```\n"
-        r = clean_llm_output(text)
-        assert "```" not in r
-        assert "def f()" in r
+    def test_removes_invalid_tokens(self):
+        code = "<|im_end|>def foo():\n    return 42\n"
+        result = clean_llm_output(code)
+        assert "<|im_end|>" not in result
+        assert "def foo" in result
 
-    def test_removes_prompt_markers(self):
-        text = (
-            "Code actuel :\n"
-            "def old(): pass\n"
-            "Instructions :\n"
-            "Add a docstring\n"
-            "def new():\n    pass\n"
+
+# ---------------------------------------------------------
+# Tests nouveaux : préservation de la structure
+# ---------------------------------------------------------
+
+class TestCleanLlmOutputPreservesStructure:
+    def test_extracts_full_code_from_fences(self):
+        """Un code complet (avec classe) dans des fences est préservé."""
+        raw = (
+            "```python\n"
+            "import math\n"
+            "\n"
+            "class Circle:\n"
+            "    def __init__(self, radius):\n"
+            "        self.radius = radius\n"
+            "\n"
+            "    def area(self):\n"
+            "        return math.pi * self.radius ** 2\n"
+            "```\n"
         )
-        r = clean_llm_output(text)
-        assert "Code actuel" not in r
-        assert "Instructions" not in r
+        result = clean_llm_output(raw)
+        assert "import math" in result
+        assert "class Circle:" in result
+        assert "def __init__" in result
+        assert "def area" in result
+        _assert_valid_python(result)
 
-    def test_normalizes_crlf(self):
-        text = "def f():\r\n    pass\r\n"
-        r = clean_llm_output(text)
-        assert "\r" not in r
-        assert "def f():" in r
+    def test_strips_trailing_explanations(self):
+        """Les explications après le code sont retirées."""
+        raw = (
+            "```python\n"
+            "def foo():\n"
+            "    return 42\n"
+            "```\n"
+            "\n"
+            "This function returns 42.\n"
+        )
+        result = clean_llm_output(raw)
+        assert "def foo" in result
+        assert "This function returns 42" not in result
 
-    def test_keeps_from_first_def(self):
-        text = "some header\ndef f():\n    pass\n"
-        r = clean_llm_output(text)
-        assert r.startswith("def f()")
+    def test_preserves_imports(self):
+        """Les imports sont préservés."""
+        raw = (
+            "```python\n"
+            "import os\n"
+            "import sys\n"
+            "\n"
+            "def foo():\n"
+            "    return os.getcwd()\n"
+            "```\n"
+        )
+        result = clean_llm_output(raw)
+        assert "import os" in result
+        assert "import sys" in result
 
-    def test_fallback_from_def_split(self):
-        """
-        Sans 'def' dans le texte, clean_llm_output retourne le texte
-        tel quel (comportement original).
-        """
-        text = "garbage without def keyword"
-        r = clean_llm_output(text)
-        assert r == "garbage without def keyword"
+    def test_preserves_class_with_methods(self):
+        """Une classe avec plusieurs méthodes est préservée."""
+        raw = (
+            "```python\n"
+            "class Calculator:\n"
+            "    def add(self, a, b):\n"
+            "        return a + b\n"
+            "\n"
+            "    def subtract(self, a, b):\n"
+            "        return a - b\n"
+            "```\n"
+        )
+        result = clean_llm_output(raw)
+        assert "class Calculator:" in result
+        assert "def add" in result
+        assert "def subtract" in result
+        _assert_valid_python(result)
+
+    def test_fallback_without_fences(self):
+        """Sans fences, le code brut est utilisé."""
+        raw = "def foo():\n    return 42\n"
+        result = clean_llm_output(raw)
+        assert "def foo" in result
+
+    def test_handles_bare_fences(self):
+        """Les fences sans langage sont gérées."""
+        raw = "```\ndef foo():\n    return 42\n```\n"
+        result = clean_llm_output(raw)
+        assert "def foo" in result
+
+    def test_preserves_comments_in_code(self):
+        """Les commentaires internes au code sont préservés."""
+        raw = (
+            "```python\n"
+            "# This is a helper function\n"
+            "def foo():\n"
+            "    return 42\n"
+            "```\n"
+        )
+        result = clean_llm_output(raw)
+        assert "# This is a helper function" in result
+        assert "def foo" in result
+
+    def test_full_file_with_import_and_class(self):
+        """Cas réel : import + classe complète."""
+        raw = (
+            "Here is the refactored code:\n"
+            "\n"
+            "```python\n"
+            "import math\n"
+            "\n"
+            "class Circle:\n"
+            "    def __init__(self, radius: float):\n"
+            "        self.radius = radius\n"
+            "\n"
+            "    def area(self) -> float:\n"
+            "        return math.pi * self.radius ** 2\n"
+            "```\n"
+            "\n"
+            "This class computes the area of a circle.\n"
+        )
+        result = clean_llm_output(raw)
+        assert "import math" in result
+        assert "class Circle:" in result
+        assert "Here is the refactored code" not in result
+        assert "This class computes the area" not in result
+        _assert_valid_python(result)

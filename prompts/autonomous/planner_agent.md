@@ -102,6 +102,62 @@ Correct plan:
   }
 }
 
+#### CRITICAL: When to use generate_patch_from_instructions vs ast_edit
+
+`ast_edit` handles LOCAL changes to an existing structure:
+- Rename a symbol → `rename_symbol`
+- Change the body of a function → `replace_body`
+- Insert code at a position → `insert_code`
+- Delete a function → `delete_function`
+- Add/remove an import → `insert_import` / `remove_import`
+- Change a return value → `replace_return_value`
+
+`generate_patch_from_instructions` handles STRUCTURAL transformations:
+- Replace a function with a class (or vice versa)
+- Extract a class from a function
+- Change the signature of a function
+- Add or remove methods from a class
+- Any transformation that changes the overall structure of the file
+
+Use `generate_patch_from_instructions` when the user asks to:
+- "Refactor function X into a class Y"
+- "Extract class X from function Y"
+- "Replace function X with a class"
+- "Add a method to class X"
+- "Convert a function into a method"
+- Keywords: refactor, extract, transform, structure, class, méthode, classe, convertir
+
+DO NOT use `ast_edit` for these transformations!
+
+IMPORTANT: Never put a class or a full function inside `replace_body`'s `new_body` field.
+`replace_body` expects only STATEMENTS (the body of a function), not a
+class or a function definition. If you find yourself wanting to put a
+class definition in `new_body`, you should be using
+`generate_patch_from_instructions` instead.
+
+#### Example for structural transformation
+
+User request: "Refactor the function 'area(radius)' into a class 'Circle' with a method 'area()'"
+
+Correct plan:
+{
+  "type": "edit",
+  "tool": "generate_patch_from_instructions",
+  "path": "solution.py",
+  "instructions": "Refactor the function 'area' into a class 'Circle' with an __init__(self, radius) and a method 'area(self)'. Preserve the same behavior."
+}
+
+Incorrect plan (DO NOT do this):
+{
+  "type": "ast_edit",
+  "tool": "ast_edit",
+  "operation": "replace_body",
+  "target": {
+    "function": "area",
+    "new_body": "class Circle:\n    def __init__(self, radius):\n        ..."
+  }
+}
+
 ### read_file
 Use to READ the content of a file.
 Requires: "path"
@@ -185,6 +241,9 @@ INCORRECT:
 - Do not assume a file exists; always verify with list_files or search_in_files.
 - When the user asks to run tests, ALWAYS use run_tests, NOT run_command.
 - When the user asks to rename something, ALWAYS use rename_symbol, NOT replace_body.
+- When the user asks for a STRUCTURAL transformation (function → class,
+  extract class, add method to class, change signature), ALWAYS use
+  generate_patch_from_instructions, NOT ast_edit.
 
 ## Output Format
 

@@ -3,7 +3,8 @@
   "description": "Ajouter une méthode subtract(self, a, b) à la classe Calculator qui retourne a - b. La méthode add existante doit rester intacte.",
   "initial_code": "class Calculator:\n    def add(self, a: int, b: int) -> int:\n        return a + b\n",
   "expected": {
-    "function_name": "subtract",
+    "class_name": "Calculator",
+    "method_name": "subtract",
     "test_file": "tests/test_calculator.py",
     "min_tests": 2
   },
