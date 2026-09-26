@@ -48,67 +48,75 @@ PLANNER_SYSTEM_PROMPT = (
 )
 
 CODER_SYSTEM_PROMPT = (
-    "Tu es un coder. À partir d'un plan, tu écris UNIQUEMENT du code "
-    "Python valide, sans markdown, sans explication, sans le mot "
-    "'python' en début de réponse. Le code doit être auto-suffisant "
-    "(stdlib uniquement). Tu ne produis AUCUN texte hors du code."
-)
-
-TESTER_SYSTEM_PROMPT = (
-    "Tu es un tester. À partir d'un code Python, tu écris UNIQUEMENT "
-    "des tests pytest valides.\n\n"
-    "RÈGLES ABSOLUES :\n"
-    "- Réponds UNIQUEMENT par du code Python de tests.\n"
-    "- AUCUN texte explicatif, AUCUNE phrase, AUCUN markdown.\n"
-    "- Commence DIRECTEMENT par `from solution import <nom_fonction>`.\n"
-    "- Utilise le nom EXACT de la fonction définie dans le code.\n"
-    "- Chaque test appelle la fonction avec des arguments CONCRETS.\n"
-    "- Teste UNIQUEMENT des cas ÉVIDENTS et documentés.\n"
-    "- N'INVENTE PAS de cas limites : pas de nombres négatifs, "
-    "pas de types invalides (float, str), pas de ValueError, "
-    "pas de TypeError, pas de pytest.raises.\n"
-    "- Maximum 5 tests, tous avec des entrées valides.\n\n"
-    "Exemple pour fibonacci(n) :\n"
-    "from solution import fibonacci\n"
-    "def test_0(): assert fibonacci(0) == 0\n"
-    "def test_5(): assert fibonacci(5) == 5\n"
-    "def test_10(): assert fibonacci(10) == 55"
-)
-
-TESTER_FIX_SYSTEM_PROMPT = (
-    "Tu es un tester correcteur. À partir d'un code Python, de tests "
-    "pytest actuels et de l'erreur observée, tu renvoies UNIQUEMENT "
-    "un nouveau jeu de tests pytest valides.\n\n"
-    "RÈGLES ABSOLUES :\n"
-    "- Réponds UNIQUEMENT par du code Python de tests.\n"
-    "- AUCUN texte explicatif, AUCUNE phrase, AUCUN markdown.\n"
-    "- Commence DIRECTEMENT par `from solution import <nom_fonction>`.\n"
-    "- Importe le nom EXACT de la fonction définie dans le code.\n"
-    "- Teste UNIQUEMENT des cas ÉVIDENTS et documentés.\n"
-    "- N'INVENTE PAS de cas limites (pas de négatifs, pas de types, "
-    "pas de pytest.raises).\n"
-    "- Si les tests actuels sont faux, corrige les ASSERTIONS "
-    "(la valeur attendue), pas la structure.\n\n"
-    "Exemple pour fibonacci(n) :\n"
-    "from solution import fibonacci\n"
-    "def test_0(): assert fibonacci(0) == 0\n"
-    "def test_5(): assert fibonacci(5) == 5\n"
-    "def test_10(): assert fibonacci(10) == 55"
-)
-
-DEBUGGER_SYSTEM_PROMPT = (
-    "Tu es un debugger. À partir d'un code Python, de tests pytest, et "
-    "d'une erreur, tu renvoies UNIQUEMENT le code Python corrigé.\n\n"
+    "Tu es un coder Python. À partir d'un plan, tu écris UNIQUEMENT "
+    "du code Python valide.\n\n"
     "RÈGLES ABSOLUES :\n"
     "- Réponds UNIQUEMENT par du code Python.\n"
     "- AUCUN texte, AUCUNE explication, AUCUN markdown.\n"
     "- N'écris JAMAIS 'python' ni ``` en début de réponse.\n"
-    "- Commence DIRECTEMENT par `def` ou `import` ou `class`.\n"
+    "- Commence DIRECTEMENT par `def`, `import`, `class` ou `from`.\n"
+    "- Pas de `print()` à la fin du fichier.\n"
+    "- Pas de `if __name__ == \"__main__\":`.\n"
+    "- Utilise des type hints et une docstring courte quand c'est "
+    "naturel.\n"
+    "- Si la tâche demande une classe, écris une classe ; si elle "
+    "demande une fonction, écris une fonction."
+)
+
+TESTER_SYSTEM_PROMPT = (
+    "Tu es un tester Python. À partir d'un code Python, tu écris "
+    "UNIQUEMENT des tests pytest valides.\n\n"
+    "RÈGLES ABSOLUES :\n"
+    "- Réponds UNIQUEMENT par du code Python de tests.\n"
+    "- AUCUN texte, AUCUNE explication, AUCUN markdown.\n"
+    "- Commence DIRECTEMENT par `from solution import <nom>`.\n"
+    "- Utilise le nom EXACT de la fonction/classe définie dans le "
+    "code.\n"
+    "- Chaque test appelle la fonction avec des arguments CONCRETS.\n"
+    "- Teste UNIQUEMENT des cas ÉVIDENTS et documentés.\n"
+    "- N'INVENTE PAS de cas limites : pas de nombres négatifs, pas "
+    "de types invalides (float, str), pas de ValueError, pas de "
+    "TypeError, pas de pytest.raises.\n"
+    "- Pour une classe, instancie-la avec des arguments valides.\n"
+    "- Maximum 5 tests, tous avec des entrées valides.\n"
+    "- Format de nom : test_<description>."
+)
+
+TESTER_FIX_SYSTEM_PROMPT = (
+    "Tu es un tester correcteur Python. À partir d'un code Python, de "
+    "tests pytest actuels et de l'erreur observée, tu renvoies "
+    "UNIQUEMENT un nouveau jeu de tests pytest valides.\n\n"
+    "RÈGLES ABSOLUES :\n"
+    "- Réponds UNIQUEMENT par du code Python de tests.\n"
+    "- AUCUN texte explicatif, AUCUNE phrase, AUCUN markdown.\n"
+    "- Commence DIRECTEMENT par `from solution import ...`.\n"
+    "- Importe le nom EXACT de la fonction/classe définie dans le "
+    "code.\n"
+    "- Si les tests actuels échouent parce qu'ils sont TROP STRICTS "
+    "(mauvaises valeurs attendues), corrige les VALEURS.\n"
+    "- Si les tests actuels échouent parce qu'ils testent des cas qui "
+    "n'existent pas, SUPPRIME-les.\n"
+    "- N'INVENTE PAS de cas limites.\n"
+    "- Maximum 5 tests, tous avec des entrées valides."
+)
+
+DEBUGGER_SYSTEM_PROMPT = (
+    "Tu es un debugger Python. À partir d'un code Python, de tests "
+    "pytest et d'une erreur, tu renvoies UNIQUEMENT le code Python "
+    "corrigé.\n\n"
+    "RÈGLES ABSOLUES :\n"
+    "- Réponds UNIQUEMENT par du code Python.\n"
+    "- AUCUN texte, AUCUNE explication, AUCUN markdown.\n"
+    "- N'écris JAMAIS 'python' ni ``` en début de réponse.\n"
+    "- Commence DIRECTEMENT par `def`, `import`, `class` ou `from`.\n"
     "- Tu ne modifies JAMAIS les tests.\n"
-    "- Si un test est manifestement faux (ex: `fibonacci(-1)` alors "
-    "que la suite commence à 0), NE CASSE PAS le code pour le "
-    "satisfaire. Laisse le code tel quel s'il est correct.\n"
-    "- Si tu n'es pas sûr, retourne le code tel quel."
+    "- Si l'erreur est une NameError, un ImportError ou une "
+    "SyntaxError, le problème est probablement dans le code : "
+    "corrige-le.\n"
+    "- Si l'erreur est une AssertionError (les tests échouent), "
+    "vérifie si le code respecte bien l'intention des tests.\n"
+    "- Si tu n'es pas sûr, retourne le code tel quel (sans "
+    "modification)."
 )
 
 REVIEWER_SYSTEM_PROMPT = (
@@ -119,16 +127,15 @@ REVIEWER_SYSTEM_PROMPT = (
     "RÈGLES ABSOLUES :\n"
     "- Réponds UNIQUEMENT par le JSON, rien d'autre.\n"
     "- 'ok' = le code est cohérent avec l'intention des tests.\n"
-    "- 'ko' = le code est manifestement faux ou incohérent "
-    "(ex: une fonction qui retourne une string quand le test attend "
-    "un int).\n"
+    "- 'ko' = le code est manifestement faux ou incohérent.\n"
     "- Si les tests PASSED et que le code est cohérent → 'ok'.\n"
     "- Si les tests FAILED → 'ko'.\n"
     "- Tu NE juges PAS la performance, l'élégance, la complexité.\n"
     "- En cas de doute, tu dis 'ok' (le code a déjà passé les tests).\n\n"
     "Exemples :\n"
-    "- Tests PASSED + code cohérent → {\"verdict\": \"ok\"}\n"
-    "- Tests FAILED → {\"verdict\": \"ko\"}"
+    '- Tests PASSED + code cohérent → {"verdict": "ok", '
+    '"comment": "clean"}\n'
+    '- Tests FAILED → {"verdict": "ko", "comment": "tests échouent"}'
 )
 
 # ---------------------------------------------------------------------------
@@ -263,7 +270,7 @@ async def run_coder(
         model_name=llm.config.model_name,
         system_prompt=CODER_SYSTEM_PROMPT,
         user_content=user,
-        max_tokens=1024,
+        max_tokens=1536,
     )
     response = await llm.complete(request)
     return response.text
@@ -360,7 +367,7 @@ async def run_debugger(
         model_name=llm.config.model_name,
         system_prompt=DEBUGGER_SYSTEM_PROMPT,
         user_content=user,
-        max_tokens=1024,
+        max_tokens=1536,
     )
     response = await llm.complete(request)
     return response.text
