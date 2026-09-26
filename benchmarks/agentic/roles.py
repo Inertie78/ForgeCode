@@ -112,28 +112,23 @@ DEBUGGER_SYSTEM_PROMPT = (
 )
 
 REVIEWER_SYSTEM_PROMPT = (
-    "Tu es un reviewer. Tu évalues si un code Python satisfait des "
-    "tests pytest.\n\n"
+    "Tu es un reviewer. Tu reçois un code Python, ses tests pytest, "
+    "ET le résultat de l'exécution des tests sur ce code.\n\n"
     "Réponds EXACTEMENT au format JSON : "
     '{"verdict": "ok"|"ko", "comment": "<court>"}\n\n'
     "RÈGLES ABSOLUES :\n"
     "- Réponds UNIQUEMENT par le JSON, rien d'autre.\n"
-    "- 'ok' = les tests PASSENT sur ce code.\n"
-    "- 'ko' = les tests ÉCHOUENT sur ce code.\n"
-    "- Tu NE juges PAS : la performance, la complexité algorithmique, "
-    "l'élégance, le style, ou la maintenabilité.\n"
-    "- Tu NE PRÉDIS PAS de bugs futurs. Tu NE SUPPOSES PAS de cas "
-    "qui ne sont pas dans les tests.\n"
-    "- Tu regardes UNIQUEMENT : est-ce que les tests fournis "
-    "passent sur ce code, MAINTENANT ?\n\n"
+    "- 'ok' = le code est cohérent avec l'intention des tests.\n"
+    "- 'ko' = le code est manifestement faux ou incohérent "
+    "(ex: une fonction qui retourne une string quand le test attend "
+    "un int).\n"
+    "- Si les tests PASSED et que le code est cohérent → 'ok'.\n"
+    "- Si les tests FAILED → 'ko'.\n"
+    "- Tu NE juges PAS la performance, l'élégance, la complexité.\n"
+    "- En cas de doute, tu dis 'ok' (le code a déjà passé les tests).\n\n"
     "Exemples :\n"
-    "- Code: `def add(a,b): return a+b`, Tests: `assert add(1,2)==3` "
-    "→ {\"verdict\": \"ok\", \"comment\": \"tests passent\"}\n"
-    "- Code: `def add(a,b): return a-b`, Tests: `assert add(1,2)==3` "
-    "→ {\"verdict\": \"ko\", \"comment\": \"tests échouent\"}\n"
-    "- Code: `def fib(n): return fib(n-1)+fib(n-2)`, "
-    "Tests: `assert fib(5)==5` (si fib(5)==5 est correct) → ok, "
-    "même si le code est récursif."
+    "- Tests PASSED + code cohérent → {\"verdict\": \"ok\"}\n"
+    "- Tests FAILED → {\"verdict\": \"ko\"}"
 )
 
 # ---------------------------------------------------------------------------
@@ -375,22 +370,29 @@ async def run_reviewer(
     llm: LLMProtocol,
     code: str,
     tests: str,
+    sandbox_passed: bool,
 ) -> dict[str, str]:
     """
-    Demande une revue au LLM (code + tests) et parse le JSON.
+    Demande une revue au LLM (code + tests + résultat sandbox).
+
+    Le reviewer reçoit l'information « les tests passent ou non ».
+    Il ne juge PAS l'exécution (déjà validée par la sandbox), il
+    valide que le code est cohérent avec l'intention des tests.
 
     Args:
-        llm   : backend LLM
-        code  : code Python à reviewer
-        tests : tests pytest associés (pour que le reviewer juge
-                sur l'exécution réelle, pas sur l'esthétique)
+        llm            : backend LLM
+        code           : code Python à reviewer
+        tests          : tests pytest associés
+        sandbox_passed : True si les tests passent sur ce code
 
     Returns:
         Un dict {"verdict": "ok"|"ko", "comment": str}.
     """
+    sandbox_status = "PASSED" if sandbox_passed else "FAILED"
     user = (
         f"Code :\n{code}\n\n"
         f"Tests :\n{tests}\n\n"
+        f"Résultat de l'exécution des tests : {sandbox_status}\n\n"
         f"JSON :"
     )
     request = _make_request(

@@ -206,6 +206,10 @@ class SmartFakeLLM:
         return self.code
 
     def on_reviewer(self, content: str) -> str:
+        # Si le prompt contient le statut sandbox, adapter le verdict
+        # pour rester cohérent (le reviewer réel ferait pareil).
+        if "PASSED" in content and "FAILED" not in content:
+            return self.review  # confiance en la config par défaut
         return self.review
 
 

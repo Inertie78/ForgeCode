@@ -187,8 +187,10 @@ async def run_workflow(
             )
             step.sandbox = sandbox
 
-        # --- 6. Reviewer (reçoit code + tests) ---
-        reviewer_result = await run_reviewer(llm, code, tests)
+        # --- 6. Reviewer (reçoit code + tests + statut sandbox) ---
+        reviewer_result = await run_reviewer(
+            llm, code, tests, sandbox.passed
+        )
         steps.append(
             WorkflowStep(STEP_REVIEWER, code=str(reviewer_result))
         )
