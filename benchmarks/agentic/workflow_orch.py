@@ -32,8 +32,11 @@ Design :
 
 from __future__ import annotations
 
-import shutil
-import tempfile
+
+from models.core.bootstrap import load_models_from_config
+from agents.orchestrator.base import AgentOrchestrator
+from agents.orchestrator.config import OrchestratorConfig
+
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Optional
@@ -43,9 +46,9 @@ from benchmarks.agentic.scorer import (
     WorkflowStep,
     score_workflow,
 )
+
 from benchmarks.agentic.sandbox import SandboxResult, run_code
 from benchmarks.agentic.workflow_llm import (
-    STEP_PLANNER,
     STEP_TESTER,
     WorkflowResult,
 )
@@ -79,15 +82,29 @@ def build_orchestrator(
 
     Returns:
         AgentOrchestrator configuré.
+
+    Raises:
+        RuntimeError : si aucun modèle courant n'est configuré.
     """
-    from models.core.bootstrap import load_models_from_config
-    from agents.orchestrator.base import AgentOrchestrator
-    from agents.orchestrator.config import OrchestratorConfig
 
     manager = load_models_from_config(str(models_config_path))
 
+    current_name = manager.get_current()
+    if not current_name:
+        raise RuntimeError(
+            f"No current model configured in {models_config_path}. "
+            "Check the config file."
+        )
+
+    current_llm = manager.get(current_name)
+    if current_llm is None:
+        raise RuntimeError(
+            f"Current model '{current_name}' could not be loaded "
+            f"from {models_config_path}."
+        )
+
     config = OrchestratorConfig(
-        llm=manager.get_current(),
+        llm=current_llm,
         model_manager=manager,
         workspace_root=str(workspace_root) if workspace_root else "workspace",
     )

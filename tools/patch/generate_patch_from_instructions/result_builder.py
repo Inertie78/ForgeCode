@@ -16,7 +16,16 @@ logger = logging.getLogger(__name__)
 
 
 def _normalize(code: str) -> str:
-    return code.replace("\r\n", "\n").replace("\r", "\n")
+    """
+    Normalise le code pour le hash canonique.
+
+    Convention : trailing newline TOUJOURS présent.
+    Cohérent avec hasher.hash_file() (patch_pipeline).
+    """
+    normalized = code.replace("\r\n", "\n").replace("\r", "\n")
+    if not normalized.endswith("\n"):
+        normalized += "\n"
+    return normalized
 
 
 def _hash(code: str) -> str:
