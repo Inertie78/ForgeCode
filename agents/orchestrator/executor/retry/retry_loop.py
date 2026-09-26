@@ -20,7 +20,7 @@ from ..step.executor import execute_step
 from ..step.post_handler import handle_post_step
 from ..step.preparer import prepare_step
 from ..step.validator import validate_step
-from .constants import STEP_TYPE_EDIT
+from ..constants import EDIT_STEP_TYPES
 from .helpers import (
     handle_max_retries,
     make_run_controlled,
@@ -186,7 +186,7 @@ async def _execute_single_step(
     log_step_result(step_type, result)
 
     # EDIT FAILURE → STOP IMMEDIATELY
-    if step_type == STEP_TYPE_EDIT:
+    if step_type in EDIT_STEP_TYPES:
         edit_outcome = await handle_edit_outcome(
             result,
             ctx,
