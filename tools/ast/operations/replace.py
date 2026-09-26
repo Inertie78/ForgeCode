@@ -3,6 +3,9 @@
 """Opérations de remplacement."""
 from __future__ import annotations
 
+import ast
+import textwrap
+
 from typing import Any
 
 from .base import ASTOperationsBase
@@ -20,6 +23,11 @@ class ReplaceMixin(ASTOperationsBase):
         name = target.get("function") or target.get("name")
         if not name:
             raise ValueError("replace_function_body requires target.function")
+
+        # Refuser les corps qui contiennent une définition de classe
+        # ou de fonction au niveau racine : ce n'est pas un corps
+        # de fonction, c'est un nœud complet.
+        self._validate_body_is_a_body(body, name)
 
         func_node = self._find_function_node_or_raise(code, name)
         body_node = func_node.child_by_field_name("body")
@@ -42,6 +50,42 @@ class ReplaceMixin(ASTOperationsBase):
             new_body = "\n" + "\n".join(indented) + "\n"
 
         return code[:line_start] + new_body + code[end:], f"Replaced body of function {name}"
+
+    @staticmethod
+    def _validate_body_is_a_body(body: str, function_name: str) -> None:
+        """
+        Vérifie que `body` est bien un corps de fonction, pas un
+        nœud complet (classe ou fonction).
+
+        Raises:
+            ValueError si `body` contient une définition au niveau racine.
+        """
+        # Désindenter pour analyser la structure réelle
+        dedented = textwrap.dedent(body)
+
+        try:
+            tree = ast.parse(dedented)
+        except SyntaxError as exc:
+            raise ValueError(
+                f"new_body for function '{function_name}' is not valid Python: {exc}"
+            ) from exc
+
+        for node in tree.body:
+            if isinstance(node, ast.ClassDef):
+                raise ValueError(
+                    f"new_body for function '{function_name}' contains "
+                    f"a class definition ('{node.name}'). "
+                    f"replace_body expects a function body (statements), "
+                    f"not a class. Use 'replace_function' or 'replace_node' instead."
+                )
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                raise ValueError(
+                    f"new_body for function '{function_name}' contains "
+                    f"a function definition ('{node.name}'). "
+                    f"replace_body expects a function body (statements), "
+                    f"not a nested function. "
+                    f"Use 'replace_function' or 'replace_node' instead."
+                )
 
     def replace_return_value(
         self,
