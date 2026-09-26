@@ -18,7 +18,7 @@ Usage :
 
 from __future__ import annotations
 
-from typing import Any
+from pathlib import Path
 
 import pytest
 
@@ -212,16 +212,69 @@ class SmartFakeLLM:
             return self.review  # confiance en la config par défaut
         return self.review
 
+# ---------------------------------------------------------------------------
+# FAKE ORCHESTRATOR
+# ---------------------------------------------------------------------------
+
+
+class FakeOrchestrator:
+    """
+    Faux AgentOrchestrator pour les tests.
+
+    Simule handle_with_meta() et context_factory.create().
+    Écrit un solution.py dans le workspace.
+    """
+
+    def __init__(
+        self,
+        *,
+        code: str = "",
+        workspace_root: Path | None = None,
+        should_fail: bool = False,
+    ) -> None:
+        self.code = code or DEFAULT_CODE
+        self.workspace_root = Path(workspace_root or "workspace")
+        self.should_fail = should_fail
+        self.calls: list[str] = []
+        self.config = type("C", (), {"workspace_root": str(self.workspace_root)})()
+        self.context_factory = self  # self est le context_factory
+
+    def create(self, user_input: str, history=None):
+        """Simule context_factory.create()."""
+        return type("Ctx", (), {"user_input": user_input})()
+
+    async def handle_with_meta(self, ctx):
+        """Simule handle_with_meta()."""
+        self.calls.append(ctx.user_input)
+
+        if self.should_fail:
+            raise RuntimeError("FakeOrchestrator: forced failure")
+
+        # Écrire le code dans le workspace (comme le vrai orchestrateur)
+        self.workspace_root.mkdir(parents=True, exist_ok=True)
+        (self.workspace_root / "solution.py").write_text(
+            self.code, encoding="utf-8"
+        )
+
+        return (
+            {"success": True, "output": "Done."},
+            {"timeline": ["[FAKE]"], "errors_detected": 0},
+        )
+
 
 # ---------------------------------------------------------------------------
 # FIXTURES
 # ---------------------------------------------------------------------------
 
-
 @pytest.fixture
 def smart_llm() -> SmartFakeLLM:
     """Fixture par défaut : SmartFakeLLM avec réponses bonnes."""
     return SmartFakeLLM()
+
+@pytest.fixture
+def fake_orchestrator(tmp_path) -> FakeOrchestrator:
+    """Fixture par défaut : FakeOrchestrator dans tmp_path."""
+    return FakeOrchestrator(workspace_root=tmp_path / "workspace")
 
 
 __all__ = [

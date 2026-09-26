@@ -393,3 +393,49 @@ class TestTruncate:
         from benchmarks.agentic.run import _truncate
 
         assert "\n" not in _truncate("a\nb\nc")
+
+
+# ---------------------------------------------------------------------------
+# MODE ORCH
+# ---------------------------------------------------------------------------
+
+
+class TestModeOrch:
+    def test_mode_default_is_llm(self):
+        parser = build_parser()
+        args = parser.parse_args([])
+        assert args.mode == "llm"
+
+    def test_mode_orch(self):
+        parser = build_parser()
+        args = parser.parse_args(["--mode", "orch"])
+        assert args.mode == "orch"
+
+    def test_mode_invalid(self):
+        parser = build_parser()
+        with pytest.raises(SystemExit):
+            parser.parse_args(["--mode", "invalid"])
+
+    def test_models_config(self):
+        parser = build_parser()
+        args = parser.parse_args(
+            ["--models-config", "/tmp/models.json"]
+        )
+        assert args.models_config == Path("/tmp/models.json")
+
+    def test_spec_orch(self):
+        parser = build_parser()
+        args = parser.parse_args(["--spec-orch", "orch::x.json"])
+        assert args.spec_orch == "orch::x.json"
+
+    def test_orch_unknown_spec(self, capsys):
+        rc = main(
+            [
+                "--mode", "orch",
+                "--spec-orch", "orch::nonexistent.json",
+                "--no-save", "-q",
+            ]
+        )
+        err = capsys.readouterr().err
+        assert rc == 1
+        assert "not found" in err or "introuvable" in err

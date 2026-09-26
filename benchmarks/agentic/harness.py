@@ -35,7 +35,7 @@ from __future__ import annotations
 
 import asyncio
 import statistics
-import time
+from pathlib import Path
 from dataclasses import dataclass, field
 from typing import Any, Optional
 
@@ -51,6 +51,15 @@ from benchmarks.agentic.workflow_llm import (
     run_workflow,
 )
 
+from benchmarks.agentic.orch_spec import (
+    OrchSpec,
+    load_orch_specs,
+)
+from benchmarks.agentic.workflow_orch import (
+    build_orchestrator,
+    run_workflow_orch,
+)
+from benchmarks.agentic.workspace import WorkspaceManager
 
 # ---------------------------------------------------------------------------
 # CONSTANTES
@@ -280,6 +289,63 @@ async def _run_cell(
     cell.finalize()
     return cell
 
+async def _run_cell_orch(
+    orchestrator: Any,
+    spec: OrchSpec,
+    task: dict[str, Any],
+    runs: int,
+    warmup: int,
+    sandbox_timeout_s: float,
+) -> CellSummaryAgentic:
+    """
+    Exécute une cellule en mode orch (1 OrchSpec × 1 tâche).
+
+    Warmup : runs jetés (chauffage).
+    Runs : runs mesurés.
+    """
+    cell = CellSummaryAgentic(
+        spec_id=spec.spec_id,
+        task_id=task.get("id", "unknown"),
+        backend=spec.backend,
+        device=spec.device,
+    )
+
+    # Warmup
+    for _ in range(warmup):
+        await _run_once_orch(orchestrator, task, sandbox_timeout_s)
+
+    # Runs mesurés
+    for _ in range(runs):
+        result = await _run_once_orch(
+            orchestrator, task, sandbox_timeout_s
+        )
+        cell.runs.append(result)
+
+    cell.finalize()
+    return cell
+
+
+async def _run_once_orch(
+    orchestrator: Any,
+    task: dict[str, Any],
+    sandbox_timeout_s: float,
+) -> WorkflowResult:
+    """Exécute un workflow orch unique, sans lever d'exception."""
+    try:
+        return await run_workflow_orch(
+            orchestrator,
+            task,
+            sandbox_timeout_s=sandbox_timeout_s,
+        )
+    except Exception as exc:  # noqa: BLE001
+        from benchmarks.agentic.scorer import WorkflowScore
+
+        return WorkflowResult(
+            task_id=task.get("id", "unknown"),
+            score=WorkflowScore(),
+            steps=[],
+            error=f"{type(exc).__name__}: {exc}",
+        )
 
 # ---------------------------------------------------------------------------
 # ORCHESTRATION
@@ -357,6 +423,73 @@ async def run_benchmark_agentic(
 
     return cells
 
+async def run_benchmark_orch(
+    orch_specs: Optional[list[OrchSpec]] = None,
+    task_ids: Optional[list[str]] = None,
+    runs: int = DEFAULT_RUNS,
+    warmup: int = DEFAULT_WARMUP,
+    sandbox_timeout_s: float = DEFAULT_SANDBOX_TIMEOUT_S,
+    verbose: bool = True,
+    workspace_root: Optional[Path] = None,
+) -> list[CellSummaryAgentic]:
+    """
+    Lance le benchmark en mode orch (via AgentOrchestrator).
+
+    Args:
+        orch_specs        : configs à tester (None → [models.json])
+        task_ids          : ids des tâches (None → toutes)
+        runs              : runs mesurés par cellule
+        warmup            : runs de warmup (jetés)
+        sandbox_timeout_s : timeout par exécution sandbox
+        verbose           : afficher la progression
+        workspace_root    : racine du workspace (None → "workspace")
+
+    Returns:
+        Liste de CellSummaryAgentic.
+    """
+    if orch_specs is None:
+        orch_specs = load_orch_specs()
+
+    if task_ids is None:
+        tasks = load_tasks()
+    else:
+        tasks = [load_task(tid) for tid in task_ids]
+
+    # Backup le workspace avant (restore après)
+    workspace = workspace_root or Path("workspace")
+    cells: list[CellSummaryAgentic] = []
+
+    with WorkspaceManager(workspace):
+        for spec in orch_specs:
+            if verbose:
+                print(
+                    f"\n🔧 Loading orch spec: {spec.spec_id} "
+                    f"({spec.models_config_path})"
+                )
+
+            try:
+                orchestrator = build_orchestrator(
+                    models_config_path=spec.models_config_path,
+                    workspace_root=workspace,
+                )
+            except Exception as exc:  # noqa: BLE001
+                print(f"  ❌ Failed to build orchestrator: {exc}")
+                continue
+
+            for task in tasks:
+                if verbose:
+                    print(f"  📋 {spec.spec_id} × {task['id']}")
+                cell = await _run_cell_orch(
+                    orchestrator,
+                    spec,
+                    task,
+                    runs=runs,
+                    warmup=warmup,
+                    sandbox_timeout_s=sandbox_timeout_s,
+                )
+                cells.append(cell)
+
+    return cells
 
 def run_benchmark_agentic_sync(
     **kwargs: Any,
@@ -364,11 +497,18 @@ def run_benchmark_agentic_sync(
     """Wrapper synchrone (usage depuis script)."""
     return asyncio.run(run_benchmark_agentic(**kwargs))
 
+def run_benchmark_orch_sync(
+    **kwargs: Any,
+) -> list[CellSummaryAgentic]:
+    """Wrapper synchrone (mode orch)."""
+    return asyncio.run(run_benchmark_orch(**kwargs))
 
 __all__ = [
     "CellSummaryAgentic",
     "run_benchmark_agentic",
     "run_benchmark_agentic_sync",
+    "run_benchmark_orch_sync",
+    "run_benchmark_orch",
     "DEFAULT_RUNS",
     "DEFAULT_WARMUP",
     "DEFAULT_MAX_DEBUG_ATTEMPTS",

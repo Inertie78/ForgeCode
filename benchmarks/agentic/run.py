@@ -40,7 +40,7 @@ import argparse
 import asyncio
 import sys
 from pathlib import Path
-from typing import Any, Optional, Sequence
+from typing import Optional, Sequence
 
 from benchmarks.agentic.harness import (
     DEFAULT_MAX_DEBUG_ATTEMPTS,
@@ -48,8 +48,20 @@ from benchmarks.agentic.harness import (
     DEFAULT_SANDBOX_TIMEOUT_S,
     DEFAULT_WARMUP,
     run_benchmark_agentic,
+    run_benchmark_orch,
 )
-from benchmarks.agentic.report import save_report
+from benchmarks.agentic.orch_spec import (
+    DEFAULT_MODELS_CONFIG,
+    find_orch_spec,
+    load_orch_specs,
+)
+
+from benchmarks.agentic.report import (
+    REPORT_PATH,
+    RUNS_DIR,
+    save_report,
+)
+
 from benchmarks.agentic.spec import (
     DEFAULT_SPECS_PATH,
     LLMSpec,
@@ -57,6 +69,7 @@ from benchmarks.agentic.spec import (
     load_specs,
 )
 from benchmarks.agentic.tasks import load_task, load_tasks
+
 
 
 # ---------------------------------------------------------------------------
@@ -253,6 +266,24 @@ def build_parser() -> argparse.ArgumentParser:
         help="Exécuter une seule spec (défaut : toutes)",
     )
     parser.add_argument(
+        "--mode",
+        choices=["llm", "orch"],
+        default="llm",
+        help="Mode : llm (défaut) ou orch (via AgentOrchestrator)",
+    )
+    parser.add_argument(
+        "--spec-orch",
+        metavar="SPEC_ID",
+        help="Exécuter une seule orch spec (mode orch)",
+    )
+    parser.add_argument(
+        "--models-config",
+        type=Path,
+        default=None,
+        metavar="PATH",
+        help=f"Fichier models.json (défaut : {DEFAULT_MODELS_CONFIG})",
+    )
+    parser.add_argument(
         "--task",
         metavar="TASK_ID",
         help="Exécuter une seule tâche (défaut : toutes)",
@@ -416,6 +447,72 @@ def _execute(args: argparse.Namespace) -> int:
     has_errors = any(c.n_errors > 0 for c in cells)
     return 0 if not has_errors else 1
 
+def _execute_orch(args: argparse.Namespace) -> int:
+    """Exécute le benchmark en mode orch."""
+    # Charger les specs
+    if args.models_config:
+        paths = [args.models_config]
+    else:
+        paths = [DEFAULT_MODELS_CONFIG]
+
+    try:
+        specs = load_orch_specs(paths)
+    except FileNotFoundError as exc:
+        raise CLIError(f"Fichier models.json introuvable : {exc}") from exc
+
+    if args.spec_orch:
+        try:
+            specs = [find_orch_spec(specs, args.spec_orch)]
+        except ValueError as exc:
+            raise CLIError(str(exc)) from exc
+
+    # Charger les tâches
+    tasks = _load_tasks_or_raise(args.task, args.quiet)
+
+    # Plan
+    if not args.quiet:
+        print("📋 Plan (mode orch) :")
+        print(f"  Configs : {len(specs)}")
+        print(f"  Tâches  : {len(tasks)}")
+        print(f"  Runs    : {args.runs} par cellule")
+        print()
+        for spec in specs:
+            print(f"  🔧 {spec.spec_id} → {spec.models_config_path}")
+        print()
+
+    # Exécution
+    cells = asyncio.run(
+        run_benchmark_orch(
+            orch_specs=specs,
+            task_ids=[t["id"] for t in tasks],
+            runs=args.runs,
+            warmup=args.warmup,
+            sandbox_timeout_s=args.timeout,
+            verbose=not args.quiet,
+        )
+    )
+
+    # Sauvegarde
+    report_path: Optional[Path] = None
+    json_path: Optional[Path] = None
+
+    if not args.no_save:
+        try:
+            report_path, json_path = save_report(
+                cells,
+                runs=args.runs,
+                warmup=args.warmup,
+            )
+        except OSError as exc:
+            print(f"❌ Écriture impossible : {exc}", file=sys.stderr)
+            return 1
+
+    # Résumé final
+    print_summary(cells, report_path, json_path)
+
+    has_errors = any(c.n_errors > 0 for c in cells)
+    return 0 if not has_errors else 1
+
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
     """
@@ -436,6 +533,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     # --- Exécution standard ---
     try:
         _validate_args(args)
+        if args.mode == "orch":
+            return _execute_orch(args)
         return _execute(args)
     except CLIError as exc:
         print(f"❌ {exc}", file=sys.stderr)
@@ -458,4 +557,5 @@ __all__ = [
     "print_plan",
     "print_summary",
     "DESC_TRUNCATE",
+    "_execute_orch",
 ]

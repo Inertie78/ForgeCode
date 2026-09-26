@@ -308,3 +308,84 @@ async def test_run_benchmark_warmup_not_measured():
     # 1 run mesuré, les 2 warmups ne sont pas dans runs
     assert len(cells) == 1
     assert cells[0].n_runs == 1
+
+
+# ---------------------------------------------------------------------------
+# MODE ORCH
+# ---------------------------------------------------------------------------
+
+
+from pathlib import Path
+from unittest.mock import patch
+
+from benchmarks.agentic.harness import run_benchmark_orch
+from benchmarks.agentic.orch_spec import OrchSpec
+
+
+@pytest.mark.asyncio
+async def test_run_benchmark_orch_one_spec(tmp_path: Path):
+    """Mode orch : 1 spec × 1 tâche × 1 run."""
+    from tests.benchmarks.agentic.conftest import FakeOrchestrator
+
+    workspace = tmp_path / "workspace"
+    fake = FakeOrchestrator(workspace_root=workspace)
+
+    with patch(
+        "benchmarks.agentic.harness.build_orchestrator",
+        return_value=fake,
+    ):
+        specs = [
+            OrchSpec(
+                spec_id="orch::test.json",
+                models_config_path=Path("config/models.json"),
+            )
+        ]
+        cells = await run_benchmark_orch(
+            orch_specs=specs,
+            task_ids=["fibonacci"],
+            runs=1,
+            warmup=0,
+            verbose=False,
+            workspace_root=workspace,
+        )
+
+    assert len(cells) == 1
+    cell = cells[0]
+    assert cell.spec_id == "orch::test.json"
+    assert cell.task_id == "fibonacci"
+    assert cell.backend == "orch"
+    assert cell.device == "multi"
+    assert cell.n_runs == 1
+
+
+@pytest.mark.asyncio
+async def test_run_benchmark_orch_handles_failure(tmp_path: Path):
+    """Mode orch : l'orchestrateur échoue → cellule avec erreur."""
+    from tests.benchmarks.agentic.conftest import FakeOrchestrator
+
+    workspace = tmp_path / "workspace"
+    fake = FakeOrchestrator(
+        workspace_root=workspace, should_fail=True
+    )
+
+    with patch(
+        "benchmarks.agentic.harness.build_orchestrator",
+        return_value=fake,
+    ):
+        specs = [
+            OrchSpec(
+                spec_id="orch::test.json",
+                models_config_path=Path("config/models.json"),
+            )
+        ]
+        cells = await run_benchmark_orch(
+            orch_specs=specs,
+            task_ids=["fibonacci"],
+            runs=1,
+            warmup=0,
+            verbose=False,
+            workspace_root=workspace,
+        )
+
+    assert len(cells) == 1
+    assert cells[0].n_errors == 1
