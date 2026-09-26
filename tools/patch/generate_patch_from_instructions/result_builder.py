@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import ast
 import logging
 from typing import Any
 
@@ -14,6 +15,17 @@ from .patch_validator import validate_generated_patch
 
 logger = logging.getLogger(__name__)
 
+
+def _validate_python_syntax(code: str, path: str) -> str | None:
+    """Vérifie que `code` est du Python valide."""
+    try:
+        ast.parse(code)
+    except SyntaxError as exc:
+        return (
+            f"Generated code is not valid Python: {exc}. "
+            f"Path: {path}"
+        )
+    return None
 
 def _normalize(code: str) -> str:
     """
@@ -195,6 +207,15 @@ def build_patch_result(
     if source_normalized == target_normalized:
         return _no_change_result(
             path, language, source_hash, target_hash, len(source_normalized)
+        )
+
+    error = _validate_python_syntax(target_normalized, path)
+    if error:
+        return _invalid_patch_result(
+            path, language,
+            source_hash, target_hash,
+            len(source_normalized), len(target_normalized),
+            error,
         )
 
     diff = generate_diff(
