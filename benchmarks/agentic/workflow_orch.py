@@ -27,7 +27,8 @@ Design :
     - WorkflowResult compatible avec workflow_llm
     - orchestrateur injecté (testable)
     - workspace temporaire par tâche (pas de pollution)
-    - extraction du code : chercher expected.function_name dans les .py
+    - extraction du code : cascade stricte (voir find_solution_in_workspace)
+    - nettoyage par snapshot : seuls les fichiers créés sont supprimés
 """
 
 from __future__ import annotations
@@ -52,6 +53,10 @@ from benchmarks.agentic.workflow_llm import (
     STEP_TESTER,
     WorkflowResult,
 )
+
+from core.logger import LoggerManager
+
+logger = LoggerManager.get_logger(__name__)
 
 
 # ---------------------------------------------------------------------------
@@ -116,49 +121,89 @@ def build_orchestrator(
 # ---------------------------------------------------------------------------
 
 
-def _find_solution_in_workspace(
+def find_solution_in_workspace(
     workspace: Path,
     function_name: str = "",
     class_name: str = "",
+    task_id: str = "",
 ) -> str:
     """
     Cherche le code produit par l'orchestrateur dans le workspace.
 
-    Heuristique :
-        1. Si function_name ou class_name fourni → chercher un .py
-           qui contient cette définition
-        2. Sinon → prendre le .py le plus récent (modifié après
-           l'orchestrateur)
+    Cascade stricte (pas de fallback sur le plus récent) :
+        1. workspace/solution.py                (canonique)
+        2. workspace/{function_name}.py         (nom de fonction)
+        3. workspace/{task_id}.py               (nom de tâche)
+        4. Scan non-récursif : .py à la racine qui contient
+           def {function_name} ou class {class_name}
+        5. Échec explicite : retourne "" + log un warning
+
+    Args:
+        workspace     : racine du workspace
+        function_name : nom de la fonction attendue (peut être vide)
+        class_name    : nom de la classe attendue (peut être vide)
+        task_id       : id de la tâche (peut être vide)
 
     Returns:
-        Le contenu du fichier trouvé, ou "" si rien trouvé.
+        Contenu du fichier trouvé, ou "" si rien trouvé.
     """
     if not workspace.exists():
+        logger.warning("Workspace does not exist: %s", workspace)
         return ""
 
-    py_files = list(workspace.rglob("*.py"))
-    if not py_files:
-        return ""
+    # 1. workspace/solution.py
+    solution = workspace / "solution.py"
+    if solution.is_file():
+        content = _safe_read(solution)
+        if content and _contains_definition(content, function_name, class_name):
+            return content
 
-    # 1. Chercher par nom de fonction/classe
+    # 2. workspace/{function_name}.py
+    if function_name:
+        fn_file = workspace / f"{function_name}.py"
+        if fn_file.is_file():
+            content = _safe_read(fn_file)
+            if content and _contains_definition(content, function_name, class_name):
+                return content
+
+    # 3. workspace/{task_id}.py
+    if task_id:
+        task_file = workspace / f"{task_id}.py"
+        if task_file.is_file():
+            content = _safe_read(task_file)
+            if content and _contains_definition(content, function_name, class_name):
+                return content
+
+    # 4. Scan non-récursif des .py à la racine
     if function_name or class_name:
-        for py_file in py_files:
-            try:
-                content = py_file.read_text(encoding="utf-8")
-            except (OSError, UnicodeDecodeError):
-                continue
-
-            if function_name and f"def {function_name}" in content:
-                return content
-            if class_name and f"class {class_name}" in content:
+        for py_file in sorted(workspace.glob("*.py")):
+            content = _safe_read(py_file)
+            if content and _contains_definition(content, function_name, class_name):
                 return content
 
-    # 2. Fallback : prendre le plus récent
-    py_files.sort(key=lambda p: p.stat().st_mtime, reverse=True)
+    logger.warning(
+        "No solution found in workspace=%s for function=%r class=%r task=%r",
+        workspace, function_name, class_name, task_id,
+    )
+    return ""
+
+
+def _safe_read(path: Path) -> str:
+    """Lit un fichier, retourne "" en cas d'erreur."""
     try:
-        return py_files[0].read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError):
+        return path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        logger.warning("Cannot read %s: %s", path, exc)
         return ""
+
+
+def _contains_definition(content: str, function_name: str, class_name: str) -> bool:
+    """Vérifie si le contenu contient la fonction/classe attendue."""
+    if function_name and f"def {function_name}" in content:
+        return True
+    if class_name and f"class {class_name}" in content:
+        return True
+    return not function_name and not class_name
 
 
 # ---------------------------------------------------------------------------
@@ -202,6 +247,9 @@ async def run_workflow_orch(
     (configuré à la création). On lit le fichier produit, puis on
     le supprime pour ne pas polluer le run suivant.
 
+    Snapshot AVANT : on capture les fichiers présents à la racine.
+    Cleanup APRÈS : on supprime uniquement les fichiers créés.
+
     Args:
         orchestrator      : AgentOrchestrator prêt
         task              : spécification (tasks/*.json)
@@ -222,6 +270,9 @@ async def run_workflow_orch(
     # Workspace de l'orchestrateur
     if workspace is None:
         workspace = Path(orchestrator.config.workspace_root)
+
+    # Snapshot des fichiers existants AVANT la tâche
+    files_before = _snapshot_files(workspace)
 
     # Nettoyer solution.py avant (au cas où)
     solution_path = workspace / "solution.py"
@@ -258,15 +309,16 @@ async def run_workflow_orch(
         orch_step = WorkflowStep(STEP_ORCH, code=str(result)[:500])
         steps.append(orch_step)
 
-        # --- 5. Extraire le code produit (depuis le workspace de l'orchestrateur) ---
+        # --- 5. Extraire le code produit ---
         expected = task.get("expected", {}) or {}
         function_name = expected.get("function_name", "")
         class_name = expected.get("class_name", "")
 
-        code = _find_solution_in_workspace(
+        code = find_solution_in_workspace(
             workspace,
             function_name=function_name,
             class_name=class_name,
+            task_id=task_id,
         )
 
         if not code:
@@ -301,12 +353,8 @@ async def run_workflow_orch(
         score = score_workflow(steps, task_for_score)
 
     finally:
-        # Nettoyer le workspace
-        if solution_path.exists():
-            try:
-                solution_path.unlink()
-            except OSError:
-                pass
+        # Nettoyer UNIQUEMENT les fichiers créés par cette tâche
+        _cleanup_new_files(workspace, files_before)
 
     return WorkflowResult(
         task_id=task_id,
@@ -314,6 +362,27 @@ async def run_workflow_orch(
         steps=steps,
         error=error,
     )
+
+
+def _snapshot_files(workspace: Path) -> set[Path]:
+    """Retourne l'ensemble des fichiers présents à la racine du workspace."""
+    if not workspace.exists():
+        return set()
+    return {p for p in workspace.iterdir() if p.is_file()}
+
+
+def _cleanup_new_files(workspace: Path, files_before: set[Path]) -> None:
+    """Supprime les fichiers créés après le snapshot."""
+    if not workspace.exists():
+        return
+    files_after = {p for p in workspace.iterdir() if p.is_file()}
+    new_files = files_after - files_before
+    for path in new_files:
+        try:
+            path.unlink()
+            logger.info("Cleaned up: %s", path)
+        except OSError as exc:
+            logger.warning("Cannot clean up %s: %s", path, exc)
 
 
 # ---------------------------------------------------------------------------
