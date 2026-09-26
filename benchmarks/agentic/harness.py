@@ -158,6 +158,9 @@ class CellSummaryAgentic:
                 if r.score.reviewer_agrees_with_sandbox
             )
             self.reviewer_agreement_rate = n_agree / len(reviewer_agrees)
+        else:
+            # Pas de reviewer (mode orch) → neutre
+            self.reviewer_agreement_rate = 1.0
 
         # Debugger utilisé
         debugger_runs = [

@@ -117,11 +117,27 @@ def compute_alerts(cells: list[CellSummaryAgentic]) -> list[Alert]:
         )
     ]
 
-    # 2. Désaccord reviewer/sandbox
-    agree_runs = sum(
-        int(c.reviewer_agreement_rate * c.n_runs) for c in cells
-    )
-    disagree_rate = 1.0 - _ratio(agree_runs, total_runs)
+    # 2. Désaccord reviewer/sandbox (vue d'ensemble)
+    # On ne compte que les cellules avec un reviewer (mode llm).
+    cells_with_reviewer = [
+        c for c in cells
+        if any(
+            r.score.reviewer_verdict is not None
+            for r in c.runs
+        )
+    ]
+    if cells_with_reviewer:
+        agree_runs = sum(
+            int(c.reviewer_agreement_rate * c.n_runs)
+            for c in cells_with_reviewer
+        )
+        total_with_reviewer = sum(
+            c.n_runs for c in cells_with_reviewer
+        )
+        disagree_rate = 1.0 - _ratio(agree_runs, total_with_reviewer)
+    else:
+        disagree_rate = 0.0
+
     alerts.append(
         Alert(
             "warn" if disagree_rate > THRESHOLD_REVIEWER_DISAGREEMENT else "ok",
@@ -137,10 +153,8 @@ def compute_alerts(cells: list[CellSummaryAgentic]) -> list[Alert]:
     # --- 2a. Faux positifs reviewer (reviewer=ok / sandbox=ko) ---
     reviewer_fp_runs = sum(
         int(
-            sum(
-                1 for r in c.runs
-                if r.score.reviewer_false_positive
-            ) / max(c.n_runs, 1) * c.n_runs
+            sum(1 for r in c.runs if r.score.reviewer_false_positive)
+            / max(c.n_runs, 1) * c.n_runs
         )
         for c in cells
     )
