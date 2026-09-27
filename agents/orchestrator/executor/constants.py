@@ -93,6 +93,22 @@ EDIT_STEP_TYPES: frozenset[str] = frozenset({
     "ast_edit",
 })
 
+# Steps dont le CONTRAT exige metadata["patch"] après dispatch.
+#
+# Seul "review" est concerné : c'est le step qui consomme le patch
+# (via _pre_generate_patch, le handler review, ou patch_recovery).
+#
+# "edit" et "ast_edit" NE SONT PAS inclus :
+#   - ast_edit ne touche jamais ctx.metadata (vérifié)
+#   - edit alimente metadata["patch"] en amont du review, mais
+#     l'absence de patch après edit est gérée par handle_edit_outcome
+#     (retry_loop.py) → warning redondant et trompeur ici.
+#
+# Objectif : éliminer le faux positif "patch LOST after dispatch"
+# sur list/read/write_file/finish/analysis/test/ast_edit.
+PATCH_PRODUCING_STEP_TYPES: frozenset[str] = frozenset({
+    "review",
+})
 
 # ---------------------------------------------------------------------------
 # STATUS

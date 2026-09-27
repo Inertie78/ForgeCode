@@ -54,3 +54,4 @@ workspace/**/*.log
 benchmarks/report.md
 
 workspace/
+logs/

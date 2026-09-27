@@ -24,6 +24,8 @@ from typing import Any
 
 from core.logger import LoggerManager
 
+from ..constants import PATCH_PRODUCING_STEP_TYPES
+
 # ---------------------------------------------------------------------------
 # LOGGER
 # ---------------------------------------------------------------------------
@@ -407,7 +409,13 @@ def _log_patch_after(
     step_type: str,
     ctx: Any,
 ) -> None:
-    """Log l'état du patch après dispatch."""
+    """Log l'état du patch après dispatch.
+
+    Ne vérifie metadata["patch"] que pour les steps dont le contrat
+    l'exige (cf. PATCH_PRODUCING_STEP_TYPES). Les autres steps
+    (list, read, write_file, finish, edit, ast_edit...) n'ont pas
+    cette obligation et ne doivent pas générer de faux positifs.
+    """
     logger.info(
         "🔍 [EXECUTOR] After dispatch for %s",
         step_type,
@@ -422,6 +430,9 @@ def _log_patch_after(
         "🔍 [EXECUTOR] ctx.metadata keys after dispatch: %s",
         list(metadata.keys()),
     )
+
+    if step_type not in PATCH_PRODUCING_STEP_TYPES:
+        return
 
     if PATCH_KEY not in metadata:
         logger.warning(
