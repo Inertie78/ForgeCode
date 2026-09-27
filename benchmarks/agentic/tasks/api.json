@@ -4,7 +4,7 @@
   "initial_code": "",
   "expected": {
     "function_name": "parse_json_safe",
-    "test_file": "tests/test_parse_json.py",
+    "external_tests": "external_tests/api.py",
     "min_tests": 3
   },
   "config": {

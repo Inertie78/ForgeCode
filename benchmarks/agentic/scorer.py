@@ -25,7 +25,8 @@ Design :
     - poids explicites en constantes (pas de tuning par run)
     - errors_found / errors_fixed par étape (diagnostic, pas global)
     - false_positives = debugger appelé alors que sandbox.passed déjà True
-    - aligné sur benchmarks/simple/scorer.py (critères, threshold)
+    - external_tests = vérité terrain fournie par le benchmark (40% du score)
+    - fallback : score plafonné à 0.3 si pas de external_tests
 """
 
 from __future__ import annotations
@@ -44,10 +45,14 @@ from benchmarks.agentic.sandbox import SandboxResult
 DEFAULT_THRESHOLD = 0.7
 
 # Poids du score_final (explicites, constants, documentés)
-WEIGHT_SANDBOX = 0.6      # critère principal : les tests passent
-WEIGHT_TESTS_COUNT = 0.2  # respect de la spec (min_tests)
-WEIGHT_NAMING = 0.1       # respect du nom de fonction attendu
-WEIGHT_TYPES = 0.1        # présence de type hints / docstring
+WEIGHT_SANDBOX        = 0.4   # critère principal : les tests du LLM passent
+WEIGHT_EXTERNAL_TESTS = 0.4   # vérité terrain : les tests externes passent
+WEIGHT_TESTS_COUNT    = 0.1   # respect de la spec (min_tests)
+WEIGHT_NAMING         = 0.05  # respect du nom de fonction/classe attendu
+WEIGHT_TYPES          = 0.05  # présence de type hints / docstring
+
+# Score plafond si aucun test externe n'est fourni (fallback pénalisant)
+FALLBACK_NO_EXTERNAL_TESTS_MAX = 0.3
 
 # Noms d'étapes canoniques
 STEP_CODER = "coder"
@@ -57,6 +62,7 @@ STEP_DEBUGGER = "debugger"
 _TYPE_HINT_RE = re.compile(r"def\s+\w+\s*\([^)]*:\s*\w+")
 _DOCSTRING_RE = re.compile(r'""".+?"""', re.DOTALL)
 _CLASS_NAME_RE_TEMPLATE = r"\bclass\s+{name}\b"
+
 
 # ---------------------------------------------------------------------------
 # ENTRÉE
@@ -98,7 +104,7 @@ class WorkflowScore:
     Séparé en 4 sections :
         - résultat final : success_final, score_final
         - diagnostic : errors_found_by_step, errors_fixed_by_step,
-          false_positives
+          false_positives, reviewer_*
         - coût : turns, total_time_s, total_tokens
         - détail : details (par étape)
     """
@@ -111,15 +117,12 @@ class WorkflowScore:
     errors_found_by_step: dict[str, int] = field(default_factory=dict)
     errors_fixed_by_step: dict[str, int] = field(default_factory=dict)
     false_positives: int = 0
-    reviewer_verdict: Optional[str] = None
-    reviewer_agrees_with_sandbox: Optional[bool] = None
-    reviewer_false_positive: bool = False
-    reviewer_false_negative: bool = False
 
     # --- Diagnostic reviewer ---
     reviewer_verdict: Optional[str] = None
     reviewer_agrees_with_sandbox: Optional[bool] = None
-    reviewer_false_positive: bool = False   # ← NOUVEAU
+    reviewer_false_positive: bool = False
+    reviewer_false_negative: bool = False
 
     # --- Coût ---
     turns: int = 0
@@ -215,6 +218,26 @@ def _score_types(code: str) -> float:
     return 0.0
 
 
+def _score_external_tests(
+    external_passed: Optional[bool],
+    expected: dict[str, Any],
+) -> float:
+    """
+    Score [0, 1] des tests externes (vérité terrain).
+
+    Contrat :
+        - expected.external_tests absent ou vide → 0.0 (pénalité)
+        - expected.external_tests présent + external_passed=True → 1.0
+        - expected.external_tests présent + external_passed=False → 0.0
+        - expected.external_tests présent + external_passed=None → 0.0
+          (config invalide : le fichier n'a pas été chargé)
+    """
+    ext = expected.get("external_tests")
+    if not ext:  # None OU "" → pas de tests externes
+        return 0.0
+    return 1.0 if external_passed else 0.0
+
+
 def _compute_score_final(
     final_step: Optional[WorkflowStep],
     task: dict[str, Any],
@@ -237,16 +260,23 @@ def _compute_score_final(
     tests = task.get("_generated_tests", "") or ""
 
     c_sandbox = 1.0 if sandbox.passed else 0.0
+    c_external = _score_external_tests(sandbox.external_passed, expected)
     c_tests = _score_tests_count(code, tests, expected)
     c_naming = _score_naming(code, expected)
     c_types = _score_types(code)
 
     score = (
-        WEIGHT_SANDBOX * c_sandbox
-        + WEIGHT_TESTS_COUNT * c_tests
-        + WEIGHT_NAMING * c_naming
-        + WEIGHT_TYPES * c_types
+        WEIGHT_SANDBOX          * c_sandbox
+        + WEIGHT_EXTERNAL_TESTS * c_external
+        + WEIGHT_TESTS_COUNT    * c_tests
+        + WEIGHT_NAMING         * c_naming
+        + WEIGHT_TYPES          * c_types
     )
+
+    # Fallback pénalisant : pas de tests externes → score plafonné
+    if not expected.get("external_tests"):
+        score = min(score, FALLBACK_NO_EXTERNAL_TESTS_MAX)
+
     return sandbox.passed, round(score, 3)
 
 
@@ -350,6 +380,7 @@ def score_workflow(
             entry["sandbox_duration_s"] = round(step.sandbox.duration_s, 3)
             entry["sandbox_timed_out"] = step.sandbox.timed_out
             entry["markdown_stripped"] = step.sandbox.markdown_stripped
+            entry["external_passed"] = step.sandbox.external_passed
         details.append(entry)
 
     # Reviewer : verdict optionnel fourni par le workflow
@@ -391,7 +422,9 @@ __all__ = [
     "WorkflowScore",
     "score_workflow",
     "DEFAULT_THRESHOLD",
+    "FALLBACK_NO_EXTERNAL_TESTS_MAX",
     "WEIGHT_SANDBOX",
+    "WEIGHT_EXTERNAL_TESTS",
     "WEIGHT_TESTS_COUNT",
     "WEIGHT_NAMING",
     "WEIGHT_TYPES",

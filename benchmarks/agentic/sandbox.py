@@ -25,6 +25,7 @@ Design :
     - timed_out séparé de error (propriété du run ≠ bug du code)
     - TemporaryDirectory pour cleanup garanti
     - pytest -q -p no:cacheprovider pour ne pas polluer le tmpdir
+    - 2 runs pytest : test_solution.py (LLM) + test_external.py (vérité terrain)
 """
 
 from __future__ import annotations
@@ -55,6 +56,7 @@ RLIMIT_FSIZE_BYTES = 64 * 1024 * 1024     # 64 MB par fichier écrit
 
 SOLUTION_FILENAME = "solution.py"
 TEST_FILENAME = "test_solution.py"
+EXTERNAL_TEST_FILENAME = "test_external.py"
 
 # Regex : bloc ```python ... ``` ou ``` ... ```
 _MARKDOWN_BLOCK_RE = re.compile(
@@ -62,7 +64,7 @@ _MARKDOWN_BLOCK_RE = re.compile(
     re.DOTALL | re.IGNORECASE,
 )
 
-# NOUVEAU : ligne "python" ou "py" seule au début (LLM qui garde le langage
+# Ligne "python" ou "py" seule au début (LLM qui garde le langage
 # après strip markdown)
 _LEADING_LANG_RE = re.compile(
     r"^\s*(?:python|py)\s*\n",
@@ -87,6 +89,9 @@ class SandboxResult:
     timed_out: bool = False
     error: Optional[str] = None
     markdown_stripped: bool = False
+    external_passed: Optional[bool] = None
+    external_output: str = ""
+    external_error: Optional[str] = None
 
     def to_dict(self) -> dict[str, object]:
         return {
@@ -98,6 +103,9 @@ class SandboxResult:
             "timed_out": self.timed_out,
             "error": self.error,
             "markdown_stripped": self.markdown_stripped,
+            "external_passed": self.external_passed,
+            "external_output": self.external_output,
+            "external_error": self.external_error,
         }
 
 
@@ -136,6 +144,7 @@ def strip_markdown(text: str) -> tuple[str, bool]:
     if modified:
         return stripped, True
     return text, False
+
 
 def _make_preexec_fn() -> Callable[[], None]:
     """
@@ -191,6 +200,71 @@ def _python_executable() -> str:
     return sys.executable
 
 
+def _run_pytest(
+    tmpdir: Path,
+    test_filename: str,
+    timeout_s: float,
+) -> tuple[bool, int, str, str, bool, Optional[str], float]:
+    """
+    Lance pytest sur un fichier de test dans le sandbox.
+
+    Returns:
+        (passed, exit_code, stdout, stderr, timed_out, error, duration_s)
+    """
+    cmd = [
+        _python_executable(),
+        "-I",
+        "-m",
+        "pytest",
+        test_filename,
+        "-q",
+        "--no-header",
+        "-p",
+        "no:cacheprovider",
+    ]
+
+    start = time.perf_counter()
+    timed_out = False
+    exit_code = -1
+    stdout = ""
+    stderr = ""
+    error: Optional[str] = None
+
+    try:
+        proc = subprocess.run(  # noqa: S603
+            cmd,
+            cwd=tmpdir,
+            env=_clean_env(),
+            capture_output=True,
+            text=True,
+            timeout=timeout_s,
+            check=False,
+            preexec_fn=_make_preexec_fn(),
+        )
+        exit_code = proc.returncode
+        stdout = proc.stdout
+        stderr = proc.stderr
+    except subprocess.TimeoutExpired as exc:
+        timed_out = True
+        error = f"Timeout after {timeout_s}s"
+        stdout = (
+            (exc.stdout or b"").decode("utf-8", "replace")
+            if isinstance(exc.stdout, bytes)
+            else (exc.stdout or "")
+        )
+        stderr = (
+            (exc.stderr or b"").decode("utf-8", "replace")
+            if isinstance(exc.stderr, bytes)
+            else (exc.stderr or "")
+        )
+    except Exception as exc:  # noqa: BLE001
+        error = f"{type(exc).__name__}: {exc}"
+
+    duration_s = time.perf_counter() - start
+    passed = (not timed_out) and exit_code == 0 and error is None
+    return passed, exit_code, stdout, stderr, timed_out, error, duration_s
+
+
 # ---------------------------------------------------------------------------
 # EXÉCUTION
 # ---------------------------------------------------------------------------
@@ -199,6 +273,7 @@ def _python_executable() -> str:
 def run_code_sync(
     code: str,
     tests: str,
+    external_tests: str = "",
     timeout_s: float = DEFAULT_TIMEOUT_S,
     *,
     strip_markdown_flag: bool = True,
@@ -207,13 +282,15 @@ def run_code_sync(
     Exécute code + tests dans un sous-processus isolé.
 
     Args:
-        code               : code Python généré par le LLM
-        tests              : tests pytest générés par le LLM
-        timeout_s          : timeout par exécution (SIGKILL)
-        strip_markdown_flag: stripper un éventuel bloc markdown
+        code                : code Python généré par le LLM
+        tests               : tests pytest générés par le LLM
+        external_tests      : tests externes (vérité terrain), optionnel
+        timeout_s           : timeout par exécution (SIGKILL)
+        strip_markdown_flag : stripper un éventuel bloc markdown
 
     Returns:
-        SandboxResult
+        SandboxResult avec `passed` (tests LLM) et `external_passed`
+        (tests externes, si fournis).
     """
     md_code = False
     md_tests = False
@@ -230,49 +307,35 @@ def run_code_sync(
         (tmpdir / SOLUTION_FILENAME).write_text(code, encoding="utf-8")
         (tmpdir / TEST_FILENAME).write_text(tests, encoding="utf-8")
 
-        cmd = [
-            _python_executable(),
-            "-I",                       # isolated mode
-            "-m",
-            "pytest",
-            TEST_FILENAME,
-            "-q",
-            "--no-header",
-            "-p",
-            "no:cacheprovider",
-        ]
+        # --- Run 1 : tests générés (LLM) ---
+        (
+            passed,
+            exit_code,
+            stdout,
+            stderr,
+            timed_out,
+            error,
+            duration_s,
+        ) = _run_pytest(tmpdir, TEST_FILENAME, timeout_s)
 
-        start = time.perf_counter()
-        timed_out = False
-        exit_code = -1
-        stdout = ""
-        stderr = ""
-        error: Optional[str] = None
+        # --- Run 2 : tests externes (si présents) ---
+        external_passed: Optional[bool] = None
+        external_output: str = ""
+        external_error: Optional[str] = None
 
-        try:
-            proc = subprocess.run(  # noqa: S603
-                cmd,
-                cwd=tmpdir,
-                env=_clean_env(),
-                capture_output=True,
-                text=True,
-                timeout=timeout_s,
-                check=False,
-                preexec_fn=_make_preexec_fn(),
+        if external_tests:
+            (tmpdir / EXTERNAL_TEST_FILENAME).write_text(
+                external_tests, encoding="utf-8"
             )
-            exit_code = proc.returncode
-            stdout = proc.stdout
-            stderr = proc.stderr
-        except subprocess.TimeoutExpired as exc:
-            timed_out = True
-            error = f"Timeout after {timeout_s}s"
-            stdout = (exc.stdout or b"").decode("utf-8", "replace") if isinstance(exc.stdout, bytes) else (exc.stdout or "")
-            stderr = (exc.stderr or b"").decode("utf-8", "replace") if isinstance(exc.stderr, bytes) else (exc.stderr or "")
-        except Exception as exc:  # noqa: BLE001
-            error = f"{type(exc).__name__}: {exc}"
-
-        duration_s = time.perf_counter() - start
-        passed = (not timed_out) and exit_code == 0 and error is None
+            (
+                external_passed,
+                _ext_exit,
+                external_output,
+                _ext_stderr,
+                _ext_timeout,
+                external_error,
+                _ext_duration,
+            ) = _run_pytest(tmpdir, EXTERNAL_TEST_FILENAME, timeout_s)
 
         return SandboxResult(
             passed=passed,
@@ -283,6 +346,9 @@ def run_code_sync(
             timed_out=timed_out,
             error=error,
             markdown_stripped=markdown_stripped,
+            external_passed=external_passed,
+            external_output=external_output,
+            external_error=external_error,
         )
     finally:
         shutil.rmtree(tmpdir_path, ignore_errors=True)
@@ -291,6 +357,7 @@ def run_code_sync(
 async def run_code(
     code: str,
     tests: str,
+    external_tests: str = "",
     timeout_s: float = DEFAULT_TIMEOUT_S,
     *,
     strip_markdown_flag: bool = True,
@@ -298,12 +365,13 @@ async def run_code(
     """
     Wrapper async de run_code_sync (via asyncio.to_thread).
 
-    Utilisé par workflow_llm.py.
+    Utilisé par workflow_llm.py et workflow_orch.py.
     """
     return await asyncio.to_thread(
         run_code_sync,
         code,
         tests,
+        external_tests,
         timeout_s,
         strip_markdown_flag=strip_markdown_flag,
     )

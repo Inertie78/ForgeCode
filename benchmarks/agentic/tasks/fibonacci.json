@@ -5,6 +5,7 @@
   "expected": {
     "function_name": "fibonacci",
     "test_file": "tests/test_fibonacci.py",
+    "external_tests": "external_tests/fibonacci.py",
     "min_tests": 3
   },
   "config": {

@@ -5,8 +5,14 @@
 from __future__ import annotations
 
 from benchmarks.agentic.scorer import (
+    FALLBACK_NO_EXTERNAL_TESTS_MAX,
     STEP_CODER,
     STEP_DEBUGGER,
+    WEIGHT_EXTERNAL_TESTS,
+    WEIGHT_NAMING,
+    WEIGHT_SANDBOX,
+    WEIGHT_TESTS_COUNT,
+    WEIGHT_TYPES,
     WorkflowScore,
     WorkflowStep,
     score_workflow,
@@ -19,7 +25,13 @@ from benchmarks.agentic.sandbox import SandboxResult
 # ---------------------------------------------------------------------------
 
 
-def _sandbox(passed: bool, duration_s: float = 0.1, **kwargs) -> SandboxResult:
+def _sandbox(
+    passed: bool,
+    duration_s: float = 0.1,
+    external_passed: bool | None = None,
+    **kwargs,
+) -> SandboxResult:
+    """Construit un SandboxResult factice pour les tests."""
     return SandboxResult(
         passed=passed,
         exit_code=0 if passed else 1,
@@ -29,6 +41,7 @@ def _sandbox(passed: bool, duration_s: float = 0.1, **kwargs) -> SandboxResult:
         timed_out=kwargs.get("timed_out", False),
         error=kwargs.get("error"),
         markdown_stripped=kwargs.get("markdown_stripped", False),
+        external_passed=external_passed,
     )
 
 
@@ -47,11 +60,22 @@ FIB_TESTS = (
     "def test_10(): assert fibonacci(10) == 55\n"
 )
 
+# Tâche AVEC external_tests → pas de fallback, score plein possible
 FIB_TASK = {
     "id": "fibonacci",
     "expected": {
         "function_name": "fibonacci",
-        "test_file": "tests/test_fibonacci.py",
+        "external_tests": "external_tests/fibonacci.py",
+        "min_tests": 3,
+    },
+    "_generated_tests": FIB_TESTS,
+}
+
+# Tâche SANS external_tests → fallback pénalisant (plafond 0.3)
+FIB_TASK_NO_EXTERNAL = {
+    "id": "fibonacci",
+    "expected": {
+        "function_name": "fibonacci",
         "min_tests": 3,
     },
     "_generated_tests": FIB_TESTS,
@@ -78,19 +102,53 @@ class TestWorkflowStep:
 
 
 # ---------------------------------------------------------------------------
+# Poids — invariants
+# ---------------------------------------------------------------------------
+
+
+class TestWeights:
+    def test_weights_sum_to_one(self):
+        total = (
+            WEIGHT_SANDBOX
+            + WEIGHT_EXTERNAL_TESTS
+            + WEIGHT_TESTS_COUNT
+            + WEIGHT_NAMING
+            + WEIGHT_TYPES
+        )
+        assert abs(total - 1.0) < 1e-9
+
+
+# ---------------------------------------------------------------------------
 # score_workflow — cas nominaux
 # ---------------------------------------------------------------------------
 
 
 class TestScoreWorkflowNominal:
-    def test_perfect_run(self):
-        steps = [WorkflowStep(STEP_CODER, code=FIB_CODE, sandbox=_sandbox(True))]
+    def test_perfect_run_with_external(self):
+        sandbox = _sandbox(True, external_passed=True)
+        steps = [WorkflowStep(STEP_CODER, code=FIB_CODE, sandbox=sandbox)]
         score = score_workflow(steps, FIB_TASK)
         assert score.success_final is True
+        # 0.4 + 0.4 + 0.1 + 0.05 + 0.05 = 1.0
         assert score.score_final == 1.0
         assert score.turns == 1
         assert score.errors_found_total == 0
         assert score.false_positives == 0
+
+    def test_perfect_run_without_external_capped(self):
+        """Sans external_tests, le fallback plafonne le score à 0.3."""
+        steps = [WorkflowStep(STEP_CODER, code=FIB_CODE, sandbox=_sandbox(True))]
+        score = score_workflow(steps, FIB_TASK_NO_EXTERNAL)
+        assert score.success_final is True
+        assert score.score_final == FALLBACK_NO_EXTERNAL_TESTS_MAX
+
+    def test_external_failed_penalizes(self):
+        """Avec external_tests configuré mais échoué, on perd 0.4."""
+        sandbox = _sandbox(True, external_passed=False)
+        steps = [WorkflowStep(STEP_CODER, code=FIB_CODE, sandbox=sandbox)]
+        score = score_workflow(steps, FIB_TASK)
+        # 0.4 + 0.0 + 0.1 + 0.05 + 0.05 = 0.6
+        assert score.score_final == 0.6
 
     def test_no_steps(self):
         score = score_workflow([], FIB_TASK)
@@ -107,68 +165,90 @@ class TestScoreWorkflowNominal:
 
 
 # ---------------------------------------------------------------------------
-# score_final — multi-critères
+# score_final — multi-critères (avec external_tests)
 # ---------------------------------------------------------------------------
 
 
 class TestScoreFinalCriteria:
+    """Toutes ces tâches ont external_tests → pas de fallback."""
+
     def test_sandbox_fail_zeroes_main_weight(self):
-        steps = [WorkflowStep(STEP_CODER, code=FIB_CODE, sandbox=_sandbox(False))]
+        sandbox = _sandbox(False, external_passed=True)
+        steps = [WorkflowStep(STEP_CODER, code=FIB_CODE, sandbox=sandbox)]
         score = score_workflow(steps, FIB_TASK)
-        # sandbox=0 → perte de 0.6, mais naming/types/tests restent
-        assert score.score_final < 0.5
+        # 0.0 + 0.4 + 0.1 + 0.05 + 0.05 = 0.6
+        assert score.score_final == 0.6
 
     def test_missing_function_name(self):
         code = 'def fib(n: int) -> int:\n    """Doc."""\n    return n'
-        steps = [WorkflowStep(STEP_CODER, code=code, sandbox=_sandbox(True))]
+        sandbox = _sandbox(True, external_passed=True)
+        steps = [WorkflowStep(STEP_CODER, code=code, sandbox=sandbox)]
         score = score_workflow(steps, FIB_TASK)
-        assert score.score_final == 0.9
+        # 0.4 + 0.4 + 0.1 + 0.0 + 0.05 = 0.95
+        assert score.score_final == 0.95
 
     def test_insufficient_tests(self):
         # FIB_TASK attend min_tests=3, on en fournit 1
         task = {**FIB_TASK, "_generated_tests": "def test_0(): pass"}
-        steps = [WorkflowStep(STEP_CODER, code=FIB_CODE, sandbox=_sandbox(True))]
+        sandbox = _sandbox(True, external_passed=True)
+        steps = [WorkflowStep(STEP_CODER, code=FIB_CODE, sandbox=sandbox)]
         score = score_workflow(steps, task)
-        # tests=1/3 ≈ 0.333 → 0.6 + 0.2*0.333 + 0.1 + 0.1 = 0.867
-        assert 0.8 <= score.score_final < 0.9
+        # 0.4 + 0.4 + 0.1*(1/3) + 0.05 + 0.05 = 0.933
+        assert 0.9 <= score.score_final < 0.95
 
     def test_no_types_no_docstring(self):
         code = "def fibonacci(n): return n"
-        steps = [WorkflowStep(STEP_CODER, code=code, sandbox=_sandbox(True))]
+        sandbox = _sandbox(True, external_passed=True)
+        steps = [WorkflowStep(STEP_CODER, code=code, sandbox=sandbox)]
         score = score_workflow(steps, FIB_TASK)
-        # types=0 → -0.1
-        assert score.score_final == 0.9
+        # 0.4 + 0.4 + 0.1 + 0.05 + 0.0 = 0.95
+        assert score.score_final == 0.95
 
-    def test_no_expected_spec(self):
-        task = {"id": "x"}
-        steps = [WorkflowStep(STEP_CODER, code="def f(): pass", sandbox=_sandbox(True))]
+    def test_no_expected_spec_with_external(self):
+        task = {
+            "id": "x",
+            "expected": {"external_tests": "external_tests/x.py"},
+        }
+        sandbox = _sandbox(True, external_passed=True)
+        steps = [WorkflowStep(STEP_CODER, code="def f(): pass", sandbox=sandbox)]
         score = score_workflow(steps, task)
         # pas de spec → naming=tests=1.0, types=0
-        assert score.score_final == 0.9
+        # 0.4 + 0.4 + 0.1 + 0.05 + 0.0 = 0.95
+        assert score.score_final == 0.95
 
     def test_class_name_matches(self):
         task = {
             "id": "refactor",
-            "expected": {"class_name": "Circle", "min_tests": 1},
+            "expected": {
+                "class_name": "Circle",
+                "external_tests": "external_tests/refactor.py",
+                "min_tests": 1,
+            },
             "_generated_tests": "def test_1(): pass",
         }
-        code = 'class Circle:\n    def area(self): return 0'
-        steps = [WorkflowStep(STEP_CODER, code=code, sandbox=_sandbox(True))]
+        code = "class Circle:\n    def area(self): return 0"
+        sandbox = _sandbox(True, external_passed=True)
+        steps = [WorkflowStep(STEP_CODER, code=code, sandbox=sandbox)]
         score = score_workflow(steps, task)
-        # naming OK → 0.6 + 0.2 + 0.1 + types(0) = 0.9
-        assert score.score_final == 0.9
+        # 0.4 + 0.4 + 0.1 + 0.05 + types(0) = 0.95
+        assert score.score_final == 0.95
 
     def test_class_name_missing(self):
         task = {
             "id": "refactor",
-            "expected": {"class_name": "Circle", "min_tests": 1},
+            "expected": {
+                "class_name": "Circle",
+                "external_tests": "external_tests/refactor.py",
+                "min_tests": 1,
+            },
             "_generated_tests": "def test_1(): pass",
         }
         code = "def area(r): return 0"
-        steps = [WorkflowStep(STEP_CODER, code=code, sandbox=_sandbox(True))]
+        sandbox = _sandbox(True, external_passed=True)
+        steps = [WorkflowStep(STEP_CODER, code=code, sandbox=sandbox)]
         score = score_workflow(steps, task)
-        # naming KO → 0.6 + 0.2 + 0.0 + 0.0 = 0.8
-        assert score.score_final == 0.8
+        # 0.4 + 0.4 + 0.1 + 0.0 + 0.0 = 0.9
+        assert score.score_final == 0.9
 
     def test_both_function_and_class_accepts_either(self):
         task = {
@@ -176,15 +256,44 @@ class TestScoreFinalCriteria:
             "expected": {
                 "function_name": "foo",
                 "class_name": "Bar",
+                "external_tests": "external_tests/x.py",
                 "min_tests": 1,
             },
             "_generated_tests": "def test_1(): pass",
         }
         # Seule la classe matche → naming = 1.0
         code = "class Bar: pass"
-        steps = [WorkflowStep(STEP_CODER, code=code, sandbox=_sandbox(True))]
+        sandbox = _sandbox(True, external_passed=True)
+        steps = [WorkflowStep(STEP_CODER, code=code, sandbox=sandbox)]
         score = score_workflow(steps, task)
-        assert score.score_final >= 0.9
+        # 0.4 + 0.4 + 0.1 + 0.05 + 0.0 = 0.95
+        assert score.score_final == 0.95
+
+
+# ---------------------------------------------------------------------------
+# Fallback pénalisant (sans external_tests)
+# ---------------------------------------------------------------------------
+
+
+class TestFallbackNoExternalTests:
+    """Vérifie que le plafond 0.3 s'applique quand external_tests manque."""
+
+    def test_capped_even_when_everything_passes(self):
+        steps = [WorkflowStep(STEP_CODER, code=FIB_CODE, sandbox=_sandbox(True))]
+        score = score_workflow(steps, FIB_TASK_NO_EXTERNAL)
+        assert score.score_final == FALLBACK_NO_EXTERNAL_TESTS_MAX
+
+    def test_not_capped_when_external_present(self):
+        sandbox = _sandbox(True, external_passed=True)
+        steps = [WorkflowStep(STEP_CODER, code=FIB_CODE, sandbox=sandbox)]
+        score = score_workflow(steps, FIB_TASK)
+        assert score.score_final > FALLBACK_NO_EXTERNAL_TESTS_MAX
+
+    def test_capped_when_task_has_no_expected(self):
+        task = {"id": "x", "_generated_tests": FIB_TESTS}
+        steps = [WorkflowStep(STEP_CODER, code=FIB_CODE, sandbox=_sandbox(True))]
+        score = score_workflow(steps, task)
+        assert score.score_final == FALLBACK_NO_EXTERNAL_TESTS_MAX
 
 
 # ---------------------------------------------------------------------------
@@ -212,7 +321,6 @@ class TestErrorsDiagnostic:
         ]
         score = score_workflow(steps, FIB_TASK)
         assert score.errors_found_by_step == {STEP_CODER: 1, STEP_DEBUGGER: 1}
-        # Seul le dernier échec (debugger) est corrigé
         assert score.errors_fixed_by_step == {STEP_DEBUGGER: 1}
         assert score.errors_found_total == 2
         assert score.errors_fixed_total == 1
@@ -250,9 +358,7 @@ class TestFalsePositives:
         assert score.false_positives == 0
 
     def test_debugger_without_prior_sandbox(self):
-        steps = [
-            WorkflowStep(STEP_DEBUGGER, code="y", sandbox=_sandbox(True)),
-        ]
+        steps = [WorkflowStep(STEP_DEBUGGER, code="y", sandbox=_sandbox(True))]
         score = score_workflow(steps, FIB_TASK)
         assert score.false_positives == 0
 
@@ -314,12 +420,19 @@ class TestToDict:
             "details",
         }
 
-    def test_score_rounded(self):
-        steps = [WorkflowStep(STEP_CODER, code=FIB_CODE, sandbox=_sandbox(True))]
+    def test_score_rounded_with_external(self):
+        sandbox = _sandbox(True, external_passed=True)
+        steps = [WorkflowStep(STEP_CODER, code=FIB_CODE, sandbox=sandbox)]
         score = score_workflow(steps, FIB_TASK)
         d = score.to_dict()
         assert isinstance(d["score_final"], float)
         assert d["score_final"] == 1.0
+
+
+# ---------------------------------------------------------------------------
+# Reviewer
+# ---------------------------------------------------------------------------
+
 
 class TestReviewerFields:
     def test_reviewer_absent_by_default(self):
@@ -343,7 +456,6 @@ class TestReviewerFields:
         assert score.reviewer_agrees_with_sandbox is False
 
     def test_reviewer_false_positive_detected(self):
-        """Reviewer dit 'ok' alors que la sandbox échoue."""
         task = {**FIB_TASK, "_reviewer_verdict": "ok"}
         steps = [WorkflowStep(STEP_CODER, sandbox=_sandbox(False))]
         score = score_workflow(steps, task)
@@ -351,21 +463,18 @@ class TestReviewerFields:
         assert score.reviewer_false_positive is True
 
     def test_reviewer_no_false_positive_on_success(self):
-        """Reviewer dit 'ok' et sandbox passe → pas de faux positif."""
         task = {**FIB_TASK, "_reviewer_verdict": "ok"}
         steps = [WorkflowStep(STEP_CODER, sandbox=_sandbox(True))]
         score = score_workflow(steps, task)
         assert score.reviewer_false_positive is False
 
     def test_reviewer_ko_on_failure_not_false_positive(self):
-        """Reviewer dit 'ko' sur un échec → pas de faux positif."""
         task = {**FIB_TASK, "_reviewer_verdict": "ko"}
         steps = [WorkflowStep(STEP_CODER, sandbox=_sandbox(False))]
         score = score_workflow(steps, task)
         assert score.reviewer_false_positive is False
 
     def test_reviewer_false_negative_detected(self):
-        """Reviewer dit 'ko' alors que la sandbox passe."""
         task = {**FIB_TASK, "_reviewer_verdict": "ko"}
         steps = [WorkflowStep(STEP_CODER, sandbox=_sandbox(True))]
         score = score_workflow(steps, task)
@@ -373,7 +482,6 @@ class TestReviewerFields:
         assert score.reviewer_false_negative is True
 
     def test_reviewer_no_false_negative_on_failure(self):
-        """Reviewer dit 'ko' sur un échec → pas de faux négatif."""
         task = {**FIB_TASK, "_reviewer_verdict": "ko"}
         steps = [WorkflowStep(STEP_CODER, sandbox=_sandbox(False))]
         score = score_workflow(steps, task)

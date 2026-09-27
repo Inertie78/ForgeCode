@@ -4,7 +4,7 @@
   "initial_code": "import math\n\ndef area(radius: float) -> float:\n    return math.pi * radius ** 2\n",
   "expected": {
     "class_name": "Circle",
-    "test_file": "tests/test_circle.py",
+    "external_tests": "external_tests/refactor.py",
     "min_tests": 2
   },
   "config": {

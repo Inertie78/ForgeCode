@@ -29,6 +29,7 @@ Design :
     - workspace temporaire par tâche (pas de pollution)
     - extraction du code : cascade stricte (voir find_solution_in_workspace)
     - nettoyage par snapshot : seuls les fichiers créés sont supprimés
+    - tests externes (vérité terrain) : chargés depuis tasks/external_tests/
 """
 
 from __future__ import annotations
@@ -67,6 +68,9 @@ DEFAULT_MODELS_CONFIG = Path("config/models.json")
 DEFAULT_SANDBOX_TIMEOUT_S = 30.0   # plus long : l'orchestrateur est plus lent
 
 STEP_ORCH = "orchestrator"
+
+# Répertoire des tâches (pour localiser external_tests/)
+TASKS_DIR = Path(__file__).parent / "tasks"
 
 
 # ---------------------------------------------------------------------------
@@ -233,6 +237,34 @@ class OrchRunContext:
         }
 
 
+def _load_external_tests(task: dict[str, Any]) -> str:
+    """
+    Charge les tests externes depuis expected.external_tests.
+
+    Les tests externes (vérité terrain) sont stockés dans
+    benchmarks/agentic/tasks/external_tests/<task_id>.py et ne sont
+    PAS collectés par pytest (pas de préfixe test_).
+
+    Returns:
+        Contenu du fichier, ou "" si absent ou introuvable.
+    """
+    expected = task.get("expected", {}) or {}
+    rel_path = expected.get("external_tests")
+    if not rel_path:
+        return ""
+
+    full_path = TASKS_DIR / rel_path
+    if not full_path.exists():
+        logger.warning("External tests not found: %s", full_path)
+        return ""
+
+    try:
+        return full_path.read_text(encoding="utf-8")
+    except OSError as exc:
+        logger.warning("Cannot read external tests %s: %s", full_path, exc)
+        return ""
+
+
 async def run_workflow_orch(
     orchestrator: Any,
     task: dict[str, Any],
@@ -335,14 +367,19 @@ async def run_workflow_orch(
         code_step = WorkflowStep("coder", code=code)
         steps.append(code_step)
 
-        # --- 6. Tests par défaut ---
+        # --- 6. Tests par défaut + tests externes ---
         tests = _build_default_tests(task, code)
         tests_step = WorkflowStep(STEP_TESTER, code=tests)
         steps.append(tests_step)
 
-        # --- 7. Sandbox ---
+        external_tests = _load_external_tests(task)
+
+        # --- 7. Sandbox (2 runs pytest : LLM + externes) ---
         sandbox: SandboxResult = await run_code(
-            code, tests, timeout_s=sandbox_timeout_s
+            code,
+            tests,
+            external_tests,
+            timeout_s=sandbox_timeout_s,
         )
         code_step.sandbox = sandbox
 
@@ -389,6 +426,7 @@ def _cleanup_new_files(workspace: Path, files_before: set[Path]) -> None:
 # TESTS PAR DÉFAUT
 # ---------------------------------------------------------------------------
 
+
 def _build_default_tests(task: dict[str, Any], code: str) -> str:
     """
     Génère des tests pytest basiques à partir de expected.
@@ -428,6 +466,7 @@ def _build_default_tests(task: dict[str, Any], code: str) -> str:
     lines.append("def test_imports():")
     lines.append("    pass")
     return "\n".join(lines)
+
 
 def run_workflow_orch_sync(
     orchestrator: Any,

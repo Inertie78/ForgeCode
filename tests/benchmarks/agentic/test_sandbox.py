@@ -259,8 +259,12 @@ class TestSandboxResultShape:
             "timed_out",
             "error",
             "markdown_stripped",
+            "external_passed",
+            "external_output",
+            "external_error",
         }
         assert d["passed"] is True
+        assert d["external_passed"] is None
 
     def test_no_pytest_cache_written(self):
         import tempfile
@@ -274,7 +278,41 @@ class TestSandboxResultShape:
             assert result.passed is True
             after = set(Path(tmp).iterdir())
             assert before == after
+    # Dans TestRunCodeSuccess, ajouter :
 
+    def test_external_tests_pass(self):
+        external = textwrap.dedent(
+            """
+            from solution import fibonacci
+
+            def test_fib_10():
+                assert fibonacci(10) == 55
+            """
+        ).strip()
+        result = run_code_sync(FIB_CODE, FIB_TESTS_PASS, external)
+        assert result.passed is True
+        assert result.external_passed is True
+
+    def test_external_tests_fail(self):
+        bad_code = "def fibonacci(n: int) -> int:\n    return 0\n"
+        # Tests LLM minimaux : seulement vérifier que la fonction existe
+        generated_tests = (
+            "from solution import fibonacci\n"
+            "def test_fib_exists():\n"
+            "    assert callable(fibonacci)\n"
+        )
+        external = textwrap.dedent(
+            """
+            from solution import fibonacci
+
+            def test_fib_10():
+                assert fibonacci(10) == 55
+            """
+        ).strip()
+        result = run_code_sync(bad_code, generated_tests, external)
+        # Les tests LLM passent (le nom existe), les externes échouent (valeur fausse)
+        assert result.passed is True
+        assert result.external_passed is False
 
 # ---------------------------------------------------------------------------
 # run_code (async)

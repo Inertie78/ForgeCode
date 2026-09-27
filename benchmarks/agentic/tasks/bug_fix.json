@@ -4,7 +4,7 @@
   "initial_code": "def add(a: int, b: int) -> int:\n    return a - b\n",
   "expected": {
     "function_name": "add",
-    "test_file": "tests/test_add.py",
+    "external_tests": "external_tests/bug_fix.py",
     "min_tests": 2
   },
   "config": {

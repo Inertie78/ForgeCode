@@ -5,7 +5,7 @@
   "expected": {
     "class_name": "Calculator",
     "method_name": "subtract",
-    "test_file": "tests/test_calculator.py",
+    "external_tests": "external_tests/feature.py",
     "min_tests": 2
   },
   "config": {
