@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import hashlib
-import logging
+from core.logger import LoggerManager
 from pathlib import Path
 from typing import Any
 
@@ -23,7 +23,7 @@ from .model_selector import (
 from .prompt_builder import build_system_prompt, build_user_prompt
 from .result_builder import build_patch_result
 
-logger = logging.getLogger(__name__)
+logger = LoggerManager.get_logger(__name__)
 
 
 class GeneratePatchFromInstructionsTool(Tool):

@@ -2,10 +2,9 @@
 
 from __future__ import annotations
 
-import logging
+from core.logger import LoggerManager
 
-logger = logging.getLogger(__name__)
-
+logger = LoggerManager.get_logger(__name__)
 
 # Indicateurs simples de gestion d'edge cases
 _NEGATIVE_GUARDS = ("if n < 0", "if value < 0")

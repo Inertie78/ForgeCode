@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-import logging
+from core.logger import LoggerManager
 
-logger = logging.getLogger(__name__)
+logger = LoggerManager.get_logger(__name__)
 
 
 # Indicateurs de robustesse (nombre minimum requis)

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import ast
-import logging
+from core.logger import LoggerManager
 from typing import Any
 
 from tools.base_tool import ToolResult
@@ -13,8 +13,7 @@ from .diff_generator import generate_diff
 from .errors import error_result
 from .patch_validator import validate_generated_patch
 
-logger = logging.getLogger(__name__)
-
+logger = LoggerManager.get_logger(__name__)
 
 def _validate_python_syntax(code: str, path: str) -> str | None:
     """Vérifie que `code` est du Python valide."""

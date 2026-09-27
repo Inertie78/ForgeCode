@@ -51,7 +51,7 @@ Ou plus simplement :
 
 from __future__ import annotations
 
-import logging
+from core.logger import LoggerManager
 import shutil
 import subprocess
 import threading
@@ -64,7 +64,7 @@ except ImportError:  # pragma: no cover
     psutil = None  # type: ignore[assignment]
 
 
-logger = logging.getLogger(__name__)
+logger = LoggerManager.get_logger(__name__)
 
 
 # ---------------------------------------------------------------------------

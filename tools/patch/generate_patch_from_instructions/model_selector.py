@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-import logging
+from core.logger import LoggerManager
 from typing import Any
 
 from models.core.base import BaseLLM
 
 from .constants import FALLBACK_MODEL_ROLES, PREFERRED_ROLE
 
-logger = logging.getLogger(__name__)
+logger = LoggerManager.get_logger(__name__)
 
 
 def _get_model_by_role(model_manager: Any, role: str) -> BaseLLM | None:
