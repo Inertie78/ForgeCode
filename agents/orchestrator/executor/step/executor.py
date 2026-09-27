@@ -120,7 +120,14 @@ def _log_context_before(
     step_type: str,
     ctx: Any,
 ) -> None:
-    """Log l'état du contexte avant exécution."""
+    """Log l'état du contexte avant exécution.
+
+    Ne vérifie metadata["patch"] que pour les steps dont le contrat
+    l'exige (cf. PATCH_PRODUCING_STEP_TYPES). Les autres steps
+    (list, read, write_file, finish, edit, ast_edit...) n'ont pas
+    cette obligation et ne doivent pas générer de faux positifs.
+    """
+
     logger.info(f"🔍 [EXECUTOR] STEP START: {step_type}")
     logger.info(
         "🔍 [EXECUTOR] ctx.last_step: %s",
@@ -132,17 +139,17 @@ def _log_context_before(
     )
 
     metadata = getattr(ctx, "metadata", None)
-
     if not isinstance(metadata, dict):
-        logger.warning(
-            "⚠️ [EXECUTOR] ctx.metadata is missing or not a dict"
-        )
+        logger.warning("⚠️ ctx.metadata is missing or not a dict")
         return
 
     logger.info(
         "🔍 [EXECUTOR] ctx.metadata keys: %s",
         list(metadata.keys()),
     )
+
+    if step_type not in PATCH_PRODUCING_STEP_TYPES:
+        return
 
     if PATCH_KEY not in metadata:
         logger.warning(

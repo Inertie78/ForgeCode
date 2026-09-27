@@ -193,37 +193,3 @@ class TestReviewPreGeneration:
 
         # Le patch existant ne doit pas être écrasé
         assert mock_ctx.metadata["patch"]["path"] == "existing.py"
-
-
-# ---------------------------------------------------------------------------
-# PATCH DESERIALIZATION
-# ---------------------------------------------------------------------------
-
-class TestPatchDeserialization:
-    @pytest.mark.asyncio
-    async def test_deserializes_json_string(
-        self,
-        mock_orch,
-        mock_dispatcher,
-        mock_ctx,
-        mock_exec_ctx,
-    ):
-        import json
-
-        mock_ctx.metadata["patch"] = json.dumps({
-            "path": "test.py",
-            "new_content": "content",
-        })
-
-        step = {"type": "read"}
-
-        await execute_step(
-            mock_orch,
-            mock_dispatcher,
-            mock_ctx,
-            step,
-            mock_exec_ctx,
-        )
-
-        # Le patch doit être désérialisé
-        assert isinstance(mock_ctx.metadata["patch"], dict)

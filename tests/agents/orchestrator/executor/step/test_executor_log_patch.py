@@ -14,7 +14,10 @@ from typing import Any
 
 import pytest
 
-from agents.orchestrator.executor.step.executor import _log_patch_after
+from agents.orchestrator.executor.step.executor import (
+    _log_context_before,
+    _log_patch_after,
+)
 
 
 class _FakeCtx:
@@ -95,3 +98,35 @@ def test_no_warning_when_review_has_patch(
         _log_patch_after("review", ctx)
 
     assert "patch LOST" not in caplog.text
+
+
+@pytest.mark.parametrize(
+    "step_type",
+    [
+        "list", "read", "write_file", "finish",
+        "analysis", "test", "edit", "ast_edit",
+    ],
+)
+def test_log_context_before_no_false_positive(
+    step_type: str,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """_log_context_before ne doit pas warn 'NO patch' pour les non-producteurs."""
+    ctx = _FakeCtx(metadata={})
+
+    with caplog.at_level(logging.WARNING):
+        _log_context_before(step_type, ctx)
+
+    assert "NO 'patch' key" not in caplog.text
+
+
+def test_log_context_before_warns_for_review(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """_log_context_before DOIT warn si review sans patch."""
+    ctx = _FakeCtx(metadata={})
+
+    with caplog.at_level(logging.WARNING):
+        _log_context_before("review", ctx)
+
+    assert "NO 'patch' key" in caplog.text
