@@ -154,3 +154,19 @@ faite par le reviewer dans son handler).
 **Recommandation** : attaquer #5 (prompts v4) en premier car c'est le
 plus impactant sur la qualité mesurée. Puis #9 (LLM fake) pour la
 robustesse.
+
+### #10 — Pre-commit end-of-file-fixer boucle sur CHANGELOG.md
+
+**Description** : le hook `end-of-file-fixer` modifie `doc/CHANGELOG.md`
+à chaque passage, alors que le fichier est déjà correct (trailing newline
+présent, pas de CRLF).
+
+**Impact** : bloque les commits. Contourné avec `--no-verify`.
+
+**Effort** : Faible (investiguer la config du hook).
+
+**Priorité** : 🟢 (contourné, non bloquant).
+
+**Comment** : vérifier `.pre-commit-config.yaml` et l'ordre des hooks.
+Le problème est probablement lié au stash + restore des modifications
+non stagées.
