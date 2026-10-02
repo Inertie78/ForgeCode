@@ -166,8 +166,8 @@ def _from_ctx_data(
         )
         return ""
 
-    logger.warning(
-        "⚠️ ctx.data keys: %s",
+    logger.debug(
+        "🔧 ctx.data keys: %s",
         ctx.data.keys() if ctx.data else "EMPTY",
     )
 
