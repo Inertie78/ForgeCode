@@ -36,8 +36,8 @@ from __future__ import annotations
 
 
 from models.core.bootstrap import load_models_from_config
-from agents.orchestrator.base import AgentOrchestrator
-from agents.orchestrator.config import OrchestratorConfig
+from forgecode.agents.orchestrator.base import AgentOrchestrator
+from forgecode.agents.orchestrator.config import OrchestratorConfig
 
 from dataclasses import dataclass, field
 from pathlib import Path

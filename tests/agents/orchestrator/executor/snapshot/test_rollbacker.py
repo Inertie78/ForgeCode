@@ -9,10 +9,10 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from agents.orchestrator.executor.snapshot.rollbacker import (
+from forgecode.agents.orchestrator.executor.snapshot.rollbacker import (
     rollback_workspace,
 )
-from agents.orchestrator.executor.snapshot.snapshotter import (
+from forgecode.agents.orchestrator.executor.snapshot.snapshotter import (
     snapshot_workspace,
 )
 

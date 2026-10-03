@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from agents.orchestrator.patch_store import (
+from forgecode.agents.orchestrator.patch_store import (
     PATCH_FILE_NAME,
     PatchStore,
 )

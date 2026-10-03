@@ -5,7 +5,7 @@ from typing import Any
 
 import pytest
 
-from agents.specialized.reviewer.agent import ReviewerAgent
+from forgecode.agents.specialized.reviewer.agent import ReviewerAgent
 
 
 # ---------------------------------------------------------
@@ -60,7 +60,7 @@ class FakeMemory:
 @pytest.fixture
 def agent(monkeypatch) -> Any:
     monkeypatch.setattr(
-        "agents.specialized.reviewer.agent.PromptLoader",
+        "forgecode.agents.specialized.reviewer.agent.PromptLoader",
         FakePromptLoader,
     )
     return ReviewerAgent(
@@ -143,12 +143,12 @@ class TestValidateReviewFromPackage:
     """validate_review est accessible depuis le package, pas agent."""
 
     def test_validate_review_from_package(self):
-        from agents.specialized.reviewer import validate_review
+        from forgecode.agents.specialized.reviewer import validate_review
         r = validate_review({"approve": True})
         assert r["approve"] is True
 
     def test_validate_review_from_models(self):
-        from agents.specialized.reviewer.models import validate_review
+        from forgecode.agents.specialized.reviewer.models import validate_review
         r = validate_review({"approve": False, "issues": ["x"]})
         assert r["approve"] is False
         assert r["issues"] == ["x"]
@@ -156,13 +156,13 @@ class TestValidateReviewFromPackage:
 
 class TestPackageExports:
     def test_import_from_package(self):
-        from agents.specialized.reviewer import ReviewerAgent, validate_review
+        from forgecode.agents.specialized.reviewer import ReviewerAgent, validate_review
 
         assert ReviewerAgent is not None
         assert validate_review is not None
 
     def test_all(self):
-        import agents.specialized.reviewer as reviewer
+        import forgecode.agents.specialized.reviewer as reviewer
 
         assert "ReviewerAgent" in reviewer.__all__
         assert "validate_review" in reviewer.__all__

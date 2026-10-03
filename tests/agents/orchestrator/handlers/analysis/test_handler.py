@@ -10,7 +10,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from agents.orchestrator.handlers.analysis import handle_analysis
+from forgecode.agents.orchestrator.handlers.analysis import handle_analysis
 
 
 # ---------------------------------------------------------------------------

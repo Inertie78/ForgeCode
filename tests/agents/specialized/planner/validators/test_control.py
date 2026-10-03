@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import pytest
 
-from agents.specialized.planner.validators.control import (
+from forgecode.agents.specialized.planner.validators.control import (
     validate_control_step,
 )
 

@@ -1,6 +1,6 @@
 # test_startup_validator.py
 
-from agents.orchestrator.startup_validator import StartupValidator
+from forgecode.agents.orchestrator.startup_validator import StartupValidator
 
 
 def test_startup_validator(monkeypatch):

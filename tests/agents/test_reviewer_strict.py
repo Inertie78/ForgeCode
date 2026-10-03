@@ -1,8 +1,8 @@
 # tests/test_reviewer_strict.py
 
 import pytest
-from agents.specialized.reviewer_strict import ReviewerStrictAgent
-from agents.core.base_agent import AgentContext
+from forgecode.agents.specialized.reviewer_strict import ReviewerStrictAgent
+from forgecode.agents.core.base_agent import AgentContext
 from models.core.base import BaseLLM
 from models.core.base import LLMConfig  # <- importe la vraie config LLM
 

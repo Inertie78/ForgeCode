@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import json
 
-from agents.orchestrator.handlers.patch.result_formatter import (
+from forgecode.agents.orchestrator.handlers.patch.result_formatter import (
     format_patch_result,
 )
 

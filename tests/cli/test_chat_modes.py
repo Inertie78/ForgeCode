@@ -2,7 +2,7 @@
 
 import pytest
 from cli.core.chat_modes import handle_auto_mode, handle_normal_mode
-from agents.core.base_agent import AgentContext
+from forgecode.agents.core.base_agent import AgentContext
 
 
 class DummyModel:

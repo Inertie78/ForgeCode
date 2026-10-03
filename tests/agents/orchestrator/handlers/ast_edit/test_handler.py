@@ -12,7 +12,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from agents.orchestrator.handlers.ast_edit import handle_ast_edit
+from forgecode.agents.orchestrator.handlers.ast_edit import handle_ast_edit
 
 
 # ---------------------------------------------------------------------------

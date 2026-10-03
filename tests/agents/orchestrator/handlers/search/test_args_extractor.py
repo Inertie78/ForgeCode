@@ -11,7 +11,7 @@ from typing import Any, cast
 
 import pytest
 
-from agents.orchestrator.handlers.search.args_extractor import (
+from forgecode.agents.orchestrator.handlers.search.args_extractor import (
     SearchArgs,
     extract_search_args,
 )

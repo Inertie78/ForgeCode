@@ -11,8 +11,8 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from agents.core.base_agent import AgentContext
-from agents.orchestrator.handlers.analysis.context_builder import (
+from forgecode.agents.core.base_agent import AgentContext
+from forgecode.agents.orchestrator.handlers.analysis.context_builder import (
     build_analysis_context,
 )
 

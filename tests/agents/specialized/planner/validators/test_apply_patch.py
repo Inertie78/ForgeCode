@@ -11,7 +11,7 @@ Vérifie que :
 
 from __future__ import annotations
 
-from agents.specialized.planner.validators.edit.write_tools import (
+from forgecode.agents.specialized.planner.validators.edit.write_tools import (
     validate_apply_patch,
 )
 
@@ -100,7 +100,7 @@ def test_validate_apply_patch_without_diff_falls_back():
 
 def test_validate_apply_patch_without_diff_and_instructions_uses_default():
     """Sans diff ni instructions, on utilise la valeur par défaut."""
-    from agents.specialized.planner.constants import DEFAULT_INSTRUCTIONS
+    from forgecode.agents.specialized.planner.constants import DEFAULT_INSTRUCTIONS
 
     step = {
         "type": "edit",

@@ -1,6 +1,6 @@
 # tests/test_react_templates.py
 
-from agents.react.templates import ReactTemplateEngine
+from forgecode.agents.react.templates import ReactTemplateEngine
 
 def test_react_template_engine_block():
     engine = ReactTemplateEngine()

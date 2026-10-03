@@ -215,11 +215,11 @@ class SystemCommands:
         # --------------------------------------------------------------
 
         try:
-            from agents.autonomous.autonomous_agent import (
+            from forgecode.agents.autonomous.autonomous_agent import (
                 AutonomousAgent,
             )
 
-            from agents.orchestrator.base import (
+            from forgecode.agents.orchestrator.base import (
                 AgentOrchestrator,
             )
 

@@ -1,6 +1,6 @@
 # tests/agents/specialized/reviewer/test_signals.py
 
-from agents.specialized.reviewer.signals import (
+from forgecode.agents.specialized.reviewer.signals import (
     detect_auto_approve_signal,
     parse_last_result,
 )

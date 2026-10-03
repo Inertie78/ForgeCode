@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from agents.autonomous.autonomous_agent import AutonomousAgent
-from agents.orchestrator.base import AgentOrchestrator
+from forgecode.agents.autonomous.autonomous_agent import AutonomousAgent
+from forgecode.agents.orchestrator.base import AgentOrchestrator
 from cli.runtime.streaming import StreamRenderer
 
 

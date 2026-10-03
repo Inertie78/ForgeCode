@@ -6,13 +6,13 @@ from __future__ import annotations
 
 import pytest
 
-from agents.specialized.planner.validators.edit.write_tools import (
+from forgecode.agents.specialized.planner.validators.edit.write_tools import (
     validate_append_file,
     validate_edit_file,
     validate_patch_instructions,
     validate_write_file,
 )
-from agents.specialized.planner.constants import (
+from forgecode.agents.specialized.planner.constants import (
     DEFAULT_APPEND_CONTENT,
     DEFAULT_INSTRUCTIONS,
 )

@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from agents.orchestrator.executor.verification.fix_verifier import (
+from forgecode.agents.orchestrator.executor.verification.fix_verifier import (
     verify_fix_by_test,
 )
 
@@ -106,7 +106,7 @@ class TestTestsPass:
     ):
         # ✅ NOUVEAU NOM : fix_verifier
         with patch(
-            "agents.orchestrator.executor.verification"
+            "forgecode.agents.orchestrator.executor.verification"
             ".fix_verifier.execute_step"
         ) as mock_exec:
             mock_exec.return_value = {
@@ -142,7 +142,7 @@ class TestTestsFail:
     ):
         # ✅ NOUVEAU NOM : fix_verifier
         with patch(
-            "agents.orchestrator.executor.verification"
+            "forgecode.agents.orchestrator.executor.verification"
             ".fix_verifier.execute_step"
         ) as mock_exec:
             mock_exec.return_value = {
@@ -178,7 +178,7 @@ class TestException:
     ):
         # ✅ NOUVEAU NOM : fix_verifier
         with patch(
-            "agents.orchestrator.executor.verification"
+            "forgecode.agents.orchestrator.executor.verification"
             ".fix_verifier.execute_step"
         ) as mock_exec:
             mock_exec.side_effect = RuntimeError("boom")

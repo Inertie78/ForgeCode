@@ -6,7 +6,7 @@ Tests unitaires pour registry.
 
 from __future__ import annotations
 
-from agents.orchestrator.handlers.edit.registry import (
+from forgecode.agents.orchestrator.handlers.edit.registry import (
     get_edit_handler,
     list_edit_tools,
 )

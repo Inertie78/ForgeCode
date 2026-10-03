@@ -6,8 +6,8 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from agents.orchestrator.components import OrchestratorComponents
-from agents.orchestrator.config import OrchestratorConfig
+from forgecode.agents.orchestrator.components import OrchestratorComponents
+from forgecode.agents.orchestrator.config import OrchestratorConfig
 
 
 # ---------------------------------------------------------------------------
@@ -69,7 +69,7 @@ def test_components_use_injected_context_manager(
 
 def test_components_create_all_agents(minimal_config, runtime_settings):
     # Mock AgentFactory pour éviter les vraies dépendances
-    import agents.orchestrator.components as comp_mod
+    import forgecode.agents.orchestrator.components as comp_mod
 
     factory_mock = MagicMock()
     factory_mock.create_planner.return_value = "planner"
@@ -101,7 +101,7 @@ def test_components_create_all_agents(minimal_config, runtime_settings):
 
 def test_components_respect_injected_agents(runtime_settings):
     """Si l'utilisateur injecte un planner, on ne le recrée pas."""
-    import agents.orchestrator.components as comp_mod
+    import forgecode.agents.orchestrator.components as comp_mod
 
     custom_planner = MagicMock()
     config = OrchestratorConfig(

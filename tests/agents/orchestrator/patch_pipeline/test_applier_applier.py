@@ -4,9 +4,9 @@ from pathlib import Path
 
 import pytest
 
-from agents.orchestrator.patch_pipeline import meta as meta_utils
-from agents.orchestrator.patch_pipeline.applier.applier import apply_patch
-from agents.orchestrator.patch_pipeline.hasher import hash_file
+from forgecode.agents.orchestrator.patch_pipeline import meta as meta_utils
+from forgecode.agents.orchestrator.patch_pipeline.applier.applier import apply_patch
+from forgecode.agents.orchestrator.patch_pipeline.hasher import hash_file
 
 from .conftest import FakeApplyTool, FakeContext, FakeToolResult
 

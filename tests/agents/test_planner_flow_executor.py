@@ -1,8 +1,8 @@
 # tests/test_planner_flow_executor.py
 
 import pytest
-from agents.orchestrator.base import AgentOrchestrator
-from agents.core.base_agent import AgentContext
+from forgecode.agents.orchestrator.base import AgentOrchestrator
+from forgecode.agents.core.base_agent import AgentContext
 
 
 class FakeModelManager:
@@ -44,7 +44,7 @@ async def test_planner_flow_and_executor(monkeypatch):
     async def fake_flow(self, ctx):
         return "done", {"timeline": []}
 
-    monkeypatch.setattr("agents.orchestrator.base.handle_planner_flow", fake_flow)
+    monkeypatch.setattr("forgecode.agents.orchestrator.base.handle_planner_flow", fake_flow)
 
     orch = AgentOrchestrator(
         planner=PlannerReturnsPlan(),
@@ -68,7 +68,7 @@ async def test_planner_flow_with_architect_plan(monkeypatch):
     async def fake_flow(self, ctx):
         return "main", {"timeline": ["Architect: used"]}
 
-    monkeypatch.setattr("agents.orchestrator.base.handle_planner_flow", fake_flow)
+    monkeypatch.setattr("forgecode.agents.orchestrator.base.handle_planner_flow", fake_flow)
 
     orch = AgentOrchestrator(
         planner=PlannerReturnsFinish(),

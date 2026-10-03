@@ -10,10 +10,10 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from agents.orchestrator.handlers.ast_edit.args_extractor import (
+from forgecode.agents.orchestrator.handlers.ast_edit.args_extractor import (
     extract_ast_edit_args,
 )
-from agents.orchestrator.handlers.ast_edit.executor import (
+from forgecode.agents.orchestrator.handlers.ast_edit.executor import (
     execute_ast_tool,
 )
 

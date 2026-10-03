@@ -3,7 +3,7 @@
 import json
 from pathlib import Path
 
-from agents.specialized.reviewer.content_fetcher.metadata_fetcher import (
+from forgecode.agents.specialized.reviewer.content_fetcher.metadata_fetcher import (
     fetch_from_metadata,
 )
 

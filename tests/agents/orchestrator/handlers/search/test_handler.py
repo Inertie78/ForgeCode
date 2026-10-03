@@ -13,7 +13,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from agents.orchestrator.handlers.search import handle_search
+from forgecode.agents.orchestrator.handlers.search import handle_search
 
 
 # ---------------------------------------------------------------------------

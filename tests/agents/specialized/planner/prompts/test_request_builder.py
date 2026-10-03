@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import pytest
 
-from agents.specialized.planner.prompts.request_builder import (
+from forgecode.agents.specialized.planner.prompts.request_builder import (
     build_request,
 )
 from models.core.base import LLMConfig

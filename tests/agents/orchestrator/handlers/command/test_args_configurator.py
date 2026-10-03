@@ -6,7 +6,7 @@ Tests unitaires pour args_configurator.
 
 from __future__ import annotations
 
-from agents.orchestrator.handlers.command.args_configurator import (
+from forgecode.agents.orchestrator.handlers.command.args_configurator import (
     configure_args,
 )
 

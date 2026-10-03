@@ -1,6 +1,6 @@
 # tests/agents/specialized/reviewer/test_prompt_builder.py
 
-from agents.specialized.reviewer.prompt_builder import (
+from forgecode.agents.specialized.reviewer.prompt_builder import (
     build_user_prompt,
     truncate_content,
 )

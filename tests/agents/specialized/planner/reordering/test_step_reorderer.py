@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import pytest
 
-from agents.specialized.planner.reordering import (
+from forgecode.agents.specialized.planner.reordering import (
     reorder_steps,
 )
 

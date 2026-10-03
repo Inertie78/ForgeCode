@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from agents.orchestrator.state import (
+from forgecode.agents.orchestrator.state import (
     MAX_FAILURE_HISTORY,
     AutonomousState,
 )

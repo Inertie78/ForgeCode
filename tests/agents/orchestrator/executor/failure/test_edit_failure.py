@@ -9,10 +9,10 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from agents.orchestrator.executor.failure.edit_failure import (
+from forgecode.agents.orchestrator.executor.failure.edit_failure import (
     handle_edit_failure,
 )
-from agents.orchestrator.executor.snapshot.snapshotter import (
+from forgecode.agents.orchestrator.executor.snapshot.snapshotter import (
     snapshot_workspace,
 )
 

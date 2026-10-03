@@ -760,7 +760,7 @@ class ForgeCodeTester:
         """
 
         try:
-            from agents.orchestrator.base import AgentOrchestrator
+            from forgecode.agents.orchestrator.base import AgentOrchestrator
             from models.core.bootstrap import (
                 load_models_from_config,
             )

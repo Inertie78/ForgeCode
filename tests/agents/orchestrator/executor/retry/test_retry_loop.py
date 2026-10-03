@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from agents.orchestrator.executor.retry.retry_loop import (
+from forgecode.agents.orchestrator.executor.retry.retry_loop import (
     run_plan_with_retry,
     _resolve_max_retries,
     _handle_max_retries,
@@ -61,7 +61,7 @@ class TestHandleMaxRetries:
         }
 
         with patch(
-            "agents.orchestrator.executor.retry.helpers.log_complete"
+            "forgecode.agents.orchestrator.executor.retry.helpers.log_complete"
         ):
             result, meta = _handle_max_retries(
                 {"last": "result"},
@@ -107,7 +107,7 @@ class TestRunPlanEmpty:
         }
 
         with patch(
-            "agents.orchestrator.executor.retry.retry_loop"
+            "forgecode.agents.orchestrator.executor.retry.retry_loop"
             "._execute_single_step"
         ) as mock_step:
             mock_step.return_value = MagicMock(
@@ -149,7 +149,7 @@ class TestRunPlanTerminal:
         terminal_result = {"success": False, "execution_stopped": True}
 
         with patch(
-            "agents.orchestrator.executor.retry.retry_loop"
+            "forgecode.agents.orchestrator.executor.retry.retry_loop"
             "._execute_single_step"
         ) as mock_step:
             mock_step.return_value = MagicMock(

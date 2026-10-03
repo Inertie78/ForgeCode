@@ -5,7 +5,7 @@ from typing import Any
 
 import pytest
 
-from agents.specialized.reviewer.runner import run_reviewer
+from forgecode.agents.specialized.reviewer.runner import run_reviewer
 
 from .conftest import FakeCtx
 

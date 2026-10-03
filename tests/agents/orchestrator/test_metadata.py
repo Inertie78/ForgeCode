@@ -1,6 +1,6 @@
 # tests/agents/orchestrator/test_metadata.py (nouveau)
 
-from agents.orchestrator.metadata import merge_meta, new_meta
+from forgecode.agents.orchestrator.metadata import merge_meta, new_meta
 
 
 class TestNewMeta:

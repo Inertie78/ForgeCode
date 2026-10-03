@@ -3,7 +3,7 @@
 from dataclasses import dataclass, field
 from typing import Any
 
-from agents.specialized.debugger.detection.detector import (
+from forgecode.agents.specialized.debugger.detection.detector import (
     is_patch_related_operation,
 )
 

@@ -13,7 +13,7 @@ Vérifie que :
 
 from __future__ import annotations
 
-from agents.specialized.planner.validators.execute import validate_execute
+from forgecode.agents.specialized.planner.validators.execute import validate_execute
 
 
 class TestRunTestsPreserved:

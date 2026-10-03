@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from agents.orchestrator.patch_pipeline.path_resolver import (
+from forgecode.agents.orchestrator.patch_pipeline.path_resolver import (
     resolve_workspace_path,
 )
 

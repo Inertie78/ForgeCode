@@ -1,7 +1,7 @@
 # tests/test_react_parser.py
 
 import pytest
-from agents.react.parser import ReactParser
+from forgecode.agents.react.parser import ReactParser
 
 
 def test_parse_basic():

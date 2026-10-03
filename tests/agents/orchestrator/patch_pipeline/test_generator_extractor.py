@@ -3,7 +3,7 @@
 from dataclasses import dataclass, field
 from typing import Any
 
-from agents.orchestrator.patch_pipeline.generator.extractor import (
+from forgecode.agents.orchestrator.patch_pipeline.generator.extractor import (
     extract_patch_and_hashes,
     validate_generation_result,
 )

@@ -5,12 +5,12 @@ from typing import Any, cast
 
 import pytest
 
-from agents.orchestrator.patch_pipeline import PatchPipeline
-from agents.orchestrator.patch_pipeline.constants import (
+from forgecode.agents.orchestrator.patch_pipeline import PatchPipeline
+from forgecode.agents.orchestrator.patch_pipeline.constants import (
     APPLY_TOOL_NAME,
     GENERATE_TOOL_NAME,
 )
-from agents.orchestrator.patch_pipeline.hasher import hash_file
+from forgecode.agents.orchestrator.patch_pipeline.hasher import hash_file
 
 from .conftest import (
     FakeApplyTool,

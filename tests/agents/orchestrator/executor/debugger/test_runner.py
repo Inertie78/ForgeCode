@@ -9,7 +9,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from agents.orchestrator.executor.debugger.runner import (
+from forgecode.agents.orchestrator.executor.debugger.runner import (
     run_debugger,
 )
 

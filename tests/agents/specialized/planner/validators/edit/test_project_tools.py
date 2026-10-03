@@ -6,11 +6,11 @@ from __future__ import annotations
 
 import pytest
 
-from agents.specialized.planner.validators.edit.project_tools import (
+from forgecode.agents.specialized.planner.validators.edit.project_tools import (
     validate_find_symbol,
     validate_summarize_project,
 )
-from agents.specialized.planner.constants import DEFAULT_PATH
+from forgecode.agents.specialized.planner.constants import DEFAULT_PATH
 
 
 class TestSummarizeProject:

@@ -6,7 +6,7 @@ Tests unitaires pour args_extractor.
 
 from __future__ import annotations
 
-from agents.orchestrator.handlers.command.args_extractor import (
+from forgecode.agents.orchestrator.handlers.command.args_extractor import (
     extract_command_args,
 )
 

@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import pytest
 
-from agents.core.base_agent import AgentContext
-from agents.orchestrator.tool_registry import ToolRegistry
-from agents.orchestrator.base import AgentOrchestrator
+from forgecode.agents.core.base_agent import AgentContext
+from forgecode.agents.orchestrator.tool_registry import ToolRegistry
+from forgecode.agents.orchestrator.base import AgentOrchestrator
 
 from models.core.base import (
     BaseLLM,

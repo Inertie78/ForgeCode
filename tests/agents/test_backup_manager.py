@@ -1,4 +1,4 @@
-from agents.orchestrator.backup_manager import FileBackupManager
+from forgecode.agents.orchestrator.backup_manager import FileBackupManager
 
 
 def test_backup_and_restore(tmp_path):

@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from agents.orchestrator.patch_pipeline.hasher import hash_file
+from forgecode.agents.orchestrator.patch_pipeline.hasher import hash_file
 
 
 class TestHashFile:

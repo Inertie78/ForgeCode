@@ -9,7 +9,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from agents.orchestrator.executor.review.patch_recovery import (
+from forgecode.agents.orchestrator.executor.review.patch_recovery import (
     ensure_patch_from_workspace,
     find_last_write_file,
     find_most_recent_python_file,

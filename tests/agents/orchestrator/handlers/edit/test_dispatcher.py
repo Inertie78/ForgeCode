@@ -11,7 +11,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from agents.orchestrator.handlers.edit.dispatcher import (
+from forgecode.agents.orchestrator.handlers.edit.dispatcher import (
     dispatch_edit,
 )
 

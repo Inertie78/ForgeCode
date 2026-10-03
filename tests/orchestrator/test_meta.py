@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from agents.orchestrator.meta import (
+from forgecode.agents.orchestrator.meta import (
     default_meta,
     normalize_meta,
 )

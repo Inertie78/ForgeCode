@@ -1,7 +1,7 @@
 # tests/test_react_step_executor.py
 
 import pytest
-from agents.react.step_executor import ReactStepExecutor
+from forgecode.agents.react.step_executor import ReactStepExecutor
 
 
 class DummyTool:

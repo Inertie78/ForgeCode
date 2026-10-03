@@ -3,9 +3,9 @@
 import pytest
 import hashlib
 
-from agents.orchestrator.patch_pipeline import PatchPipeline
-from agents.orchestrator.backup_manager import FileBackupManager
-from agents.core.base_agent import AgentContext
+from forgecode.agents.orchestrator.patch_pipeline import PatchPipeline
+from forgecode.agents.orchestrator.backup_manager import FileBackupManager
+from forgecode.agents.core.base_agent import AgentContext
 from tools.base_tool import ToolResult
 from pathlib import Path
 
