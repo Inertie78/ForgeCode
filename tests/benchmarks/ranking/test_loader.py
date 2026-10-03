@@ -7,13 +7,13 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from benchmarks.ranking.loader import (
+from forgecode.benchmarks.ranking.loader import (
     load_agentic_cells,
     load_all_cells,
     load_simple_cells,
     merge_cells,
 )
-from benchmarks.ranking.ranker import RankedCell
+from forgecode.benchmarks.ranking.ranker import RankedCell
 
 
 # ---------------------------------------------------------------------------

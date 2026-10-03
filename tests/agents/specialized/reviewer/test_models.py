@@ -1,6 +1,6 @@
 # tests/agents/specialized/reviewer/test_models.py
 
-from agents.specialized.reviewer.models import validate_review
+from forgecode.agents.specialized.reviewer.models import validate_review
 
 
 class TestNonDict:

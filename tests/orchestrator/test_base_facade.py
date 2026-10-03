@@ -6,15 +6,15 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from agents.orchestrator.base import AgentOrchestrator
-from agents.orchestrator.config import OrchestratorConfig
+from forgecode.agents.orchestrator.base import AgentOrchestrator
+from forgecode.agents.orchestrator.config import OrchestratorConfig
 
 
 @pytest.fixture(autouse=True)
 def disable_startup_validator(monkeypatch):
     """Ne pas valider le startup dans les tests."""
     monkeypatch.setattr(
-        "agents.orchestrator.base.StartupValidator.validate",
+        "forgecode.agents.orchestrator.base.StartupValidator.validate",
         lambda self: None,
     )
 
@@ -53,7 +53,7 @@ def test_init_with_config_object():
 def test_init_without_any_arg():
     """AgentOrchestrator() doit fonctionner (config vide + défauts)."""
     with patch(
-        "agents.orchestrator.components.ToolRegistry"
+        "forgecode.agents.orchestrator.components.ToolRegistry"
     ):
         orch = AgentOrchestrator()
     assert orch is not None

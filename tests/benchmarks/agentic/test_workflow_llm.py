@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import pytest
 
-from benchmarks.agentic.workflow_llm import (
+from forgecode.benchmarks.agentic.workflow_llm import (
     WorkflowResult,
     run_workflow,
 )

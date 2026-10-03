@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from tools.project.find_symbol import FindSymbolTool
+from forgecode.tools.project.find_symbol import FindSymbolTool
 
 
 # ---------------------------------------------------------------------------

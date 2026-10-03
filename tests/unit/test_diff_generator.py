@@ -1,6 +1,6 @@
 # tests/unit/test_diff_generator.py
 
-from tools.ast.diff import DiffGenerator
+from forgecode.tools.ast.diff import DiffGenerator
 
 def test_diff_generator_simple():
     old = "a = 1\nb = 2\n"

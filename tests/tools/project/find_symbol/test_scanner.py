@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from tools.project.find_symbol.scanner import scan_project
+from forgecode.tools.project.find_symbol.scanner import scan_project
 
 
 def test_scan_finds_symbol_in_root(project_root: Path):

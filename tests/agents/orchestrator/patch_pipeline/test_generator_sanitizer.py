@@ -1,6 +1,6 @@
 # tests/agents/orchestrator/patch_pipeline/test_generator_sanitizer.py
 
-from agents.orchestrator.patch_pipeline.generator.sanitizer import (
+from forgecode.agents.orchestrator.patch_pipeline.generator.sanitizer import (
     sanitize_patch,
 )
 

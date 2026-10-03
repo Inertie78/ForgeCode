@@ -7,8 +7,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from benchmarks.ranking.ranker import RankedCell
-from benchmarks.ranking.run import (
+from forgecode.benchmarks.ranking.ranker import RankedCell
+from forgecode.benchmarks.ranking.run import (
     build_parser,
     main,
 )

@@ -4,7 +4,7 @@
 
 from __future__ import annotations
 
-from benchmarks.ranking.normalizer import (
+from forgecode.benchmarks.ranking.normalizer import (
     invert,
     min_max_normalize,
     normalize_metric,

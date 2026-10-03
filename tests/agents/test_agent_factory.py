@@ -1,6 +1,6 @@
 # tests/test_agent_factory.py
 
-from agents.orchestrator.agent_factory import AgentFactory
+from forgecode.agents.orchestrator.agent_factory import AgentFactory
 
 
 class FakeModelManager:

@@ -1,7 +1,7 @@
 # tests/test_llama_call_adapter.py
 
 import pytest
-from models.backends.llama_cpp.call_adapter import LlamaCppCaller
+from forgecode.models.backends.llama_cpp.call_adapter import LlamaCppCaller
 
 
 @pytest.mark.asyncio

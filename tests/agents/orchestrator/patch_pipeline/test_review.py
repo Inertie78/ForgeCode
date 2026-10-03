@@ -4,8 +4,8 @@ from dataclasses import dataclass, field
 
 import pytest
 
-from agents.orchestrator.patch_pipeline import meta as meta_utils
-from agents.orchestrator.patch_pipeline.review import (
+from forgecode.agents.orchestrator.patch_pipeline import meta as meta_utils
+from forgecode.agents.orchestrator.patch_pipeline.review import (
     is_patch_accepted,
     run_review,
 )

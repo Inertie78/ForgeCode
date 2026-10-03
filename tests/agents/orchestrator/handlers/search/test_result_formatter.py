@@ -12,7 +12,7 @@ from typing import Any
 
 import pytest
 
-from agents.orchestrator.handlers.search.result_formatter import (
+from forgecode.agents.orchestrator.handlers.search.result_formatter import (
     format_search_result,
 )
 

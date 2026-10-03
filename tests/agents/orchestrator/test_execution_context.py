@@ -1,7 +1,7 @@
 # tests/test_execution_context.py
 
-from agents.orchestrator.execution_context import ExecutionContext
-from agents.orchestrator.backup_manager import FileBackupManager
+from forgecode.agents.orchestrator.execution_context import ExecutionContext
+from forgecode.agents.orchestrator.backup_manager import FileBackupManager
 
 
 class DummyOrch:

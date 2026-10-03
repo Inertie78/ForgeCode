@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import pytest
 
-from benchmarks.simple.scorer import (
+from forgecode.benchmarks.simple.scorer import (
     ScoreResult,
     _contains_any,
     _mean,

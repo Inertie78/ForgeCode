@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 from unittest.mock import MagicMock
 
-from agents.orchestrator.handlers.search.tool_provider import (
+from forgecode.agents.orchestrator.handlers.search.tool_provider import (
     get_search_tool,
 )
 

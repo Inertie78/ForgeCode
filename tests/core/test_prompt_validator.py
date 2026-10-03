@@ -1,6 +1,6 @@
 # tests/test_prompt_validator.py
 
-from core.prompt_validator import PromptValidator
+from forgecode.core.prompt_validator import PromptValidator
 from pathlib import Path
 
 def test_validate_file_ok(tmp_path):

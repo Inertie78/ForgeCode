@@ -2,7 +2,7 @@ import asyncio
 import pytest
 from typing import AsyncIterator
 
-from models.core.base import BaseLLM, LLMConfig, CompletionRequest, CompletionResponse, EmbeddingsRequest, EmbeddingsResponse
+from forgecode.models.core.base import BaseLLM, LLMConfig, CompletionRequest, CompletionResponse, EmbeddingsRequest, EmbeddingsResponse
 
 
 class DummyLLM(BaseLLM):

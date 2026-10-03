@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from tools.patch.apply_patch.command_runner import run_patch_command
+from forgecode.tools.patch.apply_patch.command_runner import run_patch_command
 
 
 # ---------------------------------------------------------------------------
@@ -19,7 +19,7 @@ from tools.patch.apply_patch.command_runner import run_patch_command
 async def test_run_success():
     """Dry-run OK + apply OK."""
     with patch(
-        "tools.patch.apply_patch.command_runner._run_single",
+        "forgecode.tools.patch.apply_patch.command_runner._run_single",
         new=AsyncMock(side_effect=[
             (0, "checking patch", ""),
             (0, "applied", ""),
@@ -44,7 +44,7 @@ async def test_run_success():
 async def test_run_dry_run_failure():
     """Dry-run échoue → apply non tenté."""
     with patch(
-        "tools.patch.apply_patch.command_runner._run_single",
+        "forgecode.tools.patch.apply_patch.command_runner._run_single",
         new=AsyncMock(return_value=(1, "", "patch failed")),
     ):
         phase, returncode, stdout, stderr = await run_patch_command(
@@ -66,7 +66,7 @@ async def test_run_dry_run_failure():
 async def test_run_apply_failure():
     """Dry-run OK puis apply échoue."""
     with patch(
-        "tools.patch.apply_patch.command_runner._run_single",
+        "forgecode.tools.patch.apply_patch.command_runner._run_single",
         new=AsyncMock(side_effect=[
             (0, "", ""),
             (1, "", "apply error"),
@@ -90,7 +90,7 @@ async def test_run_apply_failure():
 @pytest.mark.asyncio
 async def test_run_timeout_propagates():
     with patch(
-        "tools.patch.apply_patch.command_runner._run_single",
+        "forgecode.tools.patch.apply_patch.command_runner._run_single",
         new=AsyncMock(side_effect=asyncio.TimeoutError()),
     ):
         with pytest.raises(asyncio.TimeoutError):

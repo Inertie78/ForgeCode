@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import pytest
 
-from agents.specialized.planner.validators.edit.search_tools import (
+from forgecode.agents.specialized.planner.validators.edit.search_tools import (
     validate_search_in_files,
 )
 

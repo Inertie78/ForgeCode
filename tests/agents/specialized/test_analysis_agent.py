@@ -5,7 +5,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from agents.specialized.analysis_agent import AnalysisAgent
+from forgecode.agents.specialized.analysis_agent import AnalysisAgent
 
 
 @pytest.fixture
@@ -34,7 +34,7 @@ class TestExtractAnalysisInvalidJson:
             raise ValueError("simulated parse failure")
 
         monkeypatch.setattr(
-            "agents.specialized.analysis_agent.extract_json",
+            "forgecode.agents.specialized.analysis_agent.extract_json",
             boom,
         )
         text = 'blah "analysis": "recovered value" blah'

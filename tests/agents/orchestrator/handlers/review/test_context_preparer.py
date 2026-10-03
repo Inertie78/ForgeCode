@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock
 
-from agents.orchestrator.handlers.review.context_preparer import (
+from forgecode.agents.orchestrator.handlers.review.context_preparer import (
     prepare_review_context,
 )
 

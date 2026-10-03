@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import pytest
 
-from agents.specialized.planner.validators.path_resolver import (
+from forgecode.agents.specialized.planner.validators.path_resolver import (
     resolve_path,
 )
 

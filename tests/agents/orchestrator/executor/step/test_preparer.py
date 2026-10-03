@@ -8,7 +8,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from agents.orchestrator.executor.step.preparer import (
+from forgecode.agents.orchestrator.executor.step.preparer import (
     prepare_step,
 )
 

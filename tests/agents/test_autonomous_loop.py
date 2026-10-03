@@ -1,8 +1,8 @@
 # tests/agents/test_autonomous_loop.py
 
 import pytest
-from agents.autonomous.iteration_loop import AutonomousLoop
-from agents.core.base_agent import AgentContext
+from forgecode.agents.autonomous.iteration_loop import AutonomousLoop
+from forgecode.agents.core.base_agent import AgentContext
 
 
 class DummyOrch:

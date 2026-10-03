@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import pytest
 
-from benchmarks.ranking.weights import (
+from forgecode.benchmarks.ranking.weights import (
     DEFAULT_PROFILE,
     INVERTED_METRICS,
     PROFILES,

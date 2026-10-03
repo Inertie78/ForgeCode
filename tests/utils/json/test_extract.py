@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from utils.json.extract import extract_json
+from forgecode.utils.json.extract import extract_json
 
 
 # ---------------------------------------------------------------------------

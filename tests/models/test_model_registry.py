@@ -1,7 +1,7 @@
 # tests/test_model_registry.py
 
-from models.core.model_registry import ModelRegistry
-from models.core.base import LLMConfig
+from forgecode.models.core.model_registry import ModelRegistry
+from forgecode.models.core.base import LLMConfig
 
 
 def test_registry_register_and_get():

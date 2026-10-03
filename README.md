@@ -1,40 +1,100 @@
-# ForgeCode — Agent Engine
+# ForgeCode
 
-ForgeCode est un moteur agentique autonome basé sur une architecture multi‑agent
-et une boucle ReAct avancée.
+> Système d'outils agentiques pour assistants IA locaux — 100 % open source en Python.
 
----
+ForgeCode est un moteur agentique autonome basé sur une architecture multi-agents
+et une boucle ReAct avancée. Il permet de :
 
-# 🚀 Architecture
-
-```
-agents/
-├── base_agent.py
-├── coding_agent.py
-├── planner_agent.py
-├── debugger_agent.py
-├── reviewer_agent.py
-├── orchestrator/
-│   ├── base.py
-│   ├── executor.py
-│   ├── planner_flow.py
-│   ├── step_dispatcher.py
-│   ├── handlers/
-│   │   ├── review.py
-│   │   └── test.py
-│   └── patch_pipeline.py
-└── react/
-    ├── react_loop.py
-    ├── parser.py
-    ├── step_executor.py
-    └── templates/
-```
+- **discuter** avec un assistant IA local (Ollama, llama.cpp)
+- **orchestrer** plusieurs agents spécialisés (planner, coding, reviewer, debugger)
+- **exécuter** des tâches de développement logiciel (patch, test, review, rollback)
+- **benchmarker** les modèles locaux (agentic, ranking pondéré)
+- **classer** les modèles par profil (vitesse, qualité, VRAM)
 
 ---
 
-# 🧠 Boucle ReAct
+## 🚀 Installation
 
-ForgeCode implémente une boucle ReAct complète :
+### Prérequis
+
+- Python ≥ 3.11
+- Debian/Ubuntu (testé sur Debian 12)
+- GPU CUDA optionnel (recommandé pour llama.cpp)
+
+### Installation rapide
+
+```bash
+git clone https://github.com/inertie/forgecode.git
+cd ForgeCode
+python -m venv .venv
+source .venv/bin/activate
+pip install -e ".[dev]"
+```
+
+### Vérification
+
+```bash
+forge --help         # CLI unifié
+forge version        # version
+forge config         # configuration active
+```
+
+---
+
+## 🎯 Utilisation
+
+### Chat interactif
+
+```bash
+forge chat           # chat normal
+forge chat --auto    # mode autonome
+```
+
+### Benchmark agentique
+
+```bash
+forge benchmark --list-tasks
+forge benchmark --list-specs
+forge benchmark --mode orch --runs 3
+```
+
+### Classement pondéré
+
+```bash
+forge rank --list-profiles
+forge rank
+forge rank --profile speed
+```
+
+### Configuration
+
+```bash
+forge config          # affichage lisible
+forge config --json   # JSON brut
+```
+
+---
+
+## 🏗️ Architecture
+
+```
+src/forgecode/
+├── cli/            # CLI unifié (typer) — forge chat/benchmark/rank/config
+├── chat/           # chat interactif (runtime, ui, handlers)
+├── agents/         # agents spécialisés + orchestrator
+├── tools/          # outils (ast, patch, git, web, system)
+├── benchmarks/     # benchmarks (agentic, ranking, simple)
+├── core/           # config, logger, événements, exceptions
+├── models/         # backends LLM (ollama, llama.cpp), sélection
+├── memory/         # mémoire court terme
+├── languages/      # registres par langage
+├── sandbox/        # exécution isolée
+├── utils/          # helpers (ast, files, json, prompts, templates)
+├── plugins/        # plugins
+└── prompts/        # prompts (autonomous, react, global)
+```
+
+### Boucle ReAct
 
 ```
 while not done:
@@ -45,117 +105,63 @@ while not done:
     Reflection
 ```
 
-Cette boucle est utilisée par le **CodingAgent**, qui :
-
-- réfléchit
-- choisit un outil
-- exécute
-- observe
-- corrige
-- continue jusqu’à résolution
-
----
-
-# 🤖 Agents spécialisés
-
-## PlannerAgent
-Génère un plan structuré (JSON) pour résoudre la tâche.
-
-## CodingAgent
-Implémente la boucle ReAct pour écrire ou modifier du code.
-
-## ReviewerAgent
-Analyse un patch et renvoie :
-
-```json
-{
-  "approve": true | false,
-  "issues": [...]
-}
-```
-
-## DebuggerAgent
-Analyse les erreurs d’exécution ou de tests :
-
-```json
-{
-  "fix_required": true | false,
-  "suggested_fix": "..."
-}
-```
-
----
-
-# 🧩 Orchestrateur
-
-L’orchestrateur coordonne tous les agents :
+### Orchestrateur
 
 ```
 Planner → Coding → Reviewer → (Approve / Reject)
 Reject → Debugger → Nouveau plan → ...
 ```
 
-Il gère :
-
-- le routing des tâches
-- l’exécution des plans
-- les outils
-- les métadonnées
-- les backups et rollbacks
-- la boucle de correction automatique
-
 ---
 
-# 🔁 Boucle autonome
+## 🧪 Développement
 
-ForgeCode inclut une boucle autonome :
-
-```
-AutonomousLoop
-    → handle_with_meta()
-    → analyse review_result
-    → analyse debug_result
-    → relance un plan si nécessaire
+```bash
+make lint          # pylint 10.00/10
+make test          # 2288 tests
+make complexity    # radon + xenon
 ```
 
-Elle permet au système de converger automatiquement vers une solution.
+### Structure des tests
 
----
-
-# 🧪 Exemple d’usage
-
-```python
-orch = AgentOrchestrator()
-ctx = ContextFactory("workspace").create("Corrige la fonction foo()")
-
-result, meta = await orch.handle_with_meta(ctx)
-print(result)
+```
+tests/
+├── unit/           # tests unitaires
+├── integration/    # tests d'intégration
+├── cli/            # tests CLI
+├── agents/         # tests agents
+├── benchmarks/     # tests benchmarks
+└── e2e/            # tests bout-en-bout
 ```
 
 ---
 
-# 📦 Fonctionnalités clés
+## 📚 Documentation
 
-- Multi‑agent
-- ReAct Loop
-- Debugging automatique
-- Review automatique
-- Patch pipeline avec diff + rollback
-- Logs agentiques détaillés
-- Boucle autonome multi‑itérations
+- [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md) — installation détaillée
+- [docs/CLI.md](docs/CLI.md) — référence des commandes `forge`
+- [docs/CONFIG.md](docs/CONFIG.md) — configuration
+- [docs/BENCHMARK_AGENTIC.md](docs/BENCHMARK_AGENTIC.md) — benchmark agentique
+- [docs/BENCHMARK.md](docs/BENCHMARK.md) — benchmark simple
+- [docs/DIAGNOSTIC_ORCH.md](docs/DIAGNOSTIC_ORCH.md) — diagnostic orchestrateur
+- [docs/BUGS.md](docs/BUGS.md) — dette technique
+- [docs/CHANGELOG.md](docs/CHANGELOG.md) — historique
 
 ---
 
-# 🏁 Objectif
-
-Fournir un moteur agentique complet, robuste et extensible,
-capable de résoudre des tâches complexes de développement logiciel.
-
-### CUDA runtime pour llama-cpp-python
+## 📦 CUDA runtime (llama-cpp-python)
 
 Le venv est configuré pour utiliser CUDA 13.4 via `LD_LIBRARY_PATH`
 (dans `.venv/bin/activate`).
 
 Si tu recrées le venv, ajoute :
 
-    export LD_LIBRARY_PATH=/usr/local/cuda-13.4/lib64:$LD_LIBRARY_PATH
+```bash
+export LD_LIBRARY_PATH=/usr/local/cuda-13.4/lib64:$LD_LIBRARY_PATH
+```
+
+---
+
+## 📄 Licence
+
+MIT — voir [LICENSE](LICENSE).

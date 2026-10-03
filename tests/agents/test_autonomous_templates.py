@@ -1,6 +1,6 @@
 # tests/test_autonomous_templates.py
 
-from utils.templates.engine import TemplateEngine
+from forgecode.utils.templates.engine import TemplateEngine
 
 def test_template_engine_basic(tmp_path):
     # On crée un fichier template dans un dossier temporaire

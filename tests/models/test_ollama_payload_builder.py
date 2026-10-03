@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from models.backends.ollama.payload_builder import (
+from forgecode.models.backends.ollama.payload_builder import (
     OllamaPayloadBuilder,
 )
-from models.core.base import CompletionRequest, LLMConfig
+from forgecode.models.core.base import CompletionRequest, LLMConfig
 
 
 # ---------------------------------------------------------------------------

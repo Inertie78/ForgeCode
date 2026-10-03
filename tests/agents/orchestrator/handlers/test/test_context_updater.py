@@ -10,10 +10,10 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from agents.orchestrator.handlers.test.context_updater import (
+from forgecode.agents.orchestrator.handlers.test.context_updater import (
     update_after_execution,
 )
-from tools.base_tool import ToolResult
+from forgecode.tools.base_tool import ToolResult
 
 
 # ---------------------------------------------------------------------------

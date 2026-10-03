@@ -6,12 +6,12 @@ from __future__ import annotations
 
 import pytest
 
-from agents.specialized.planner.validators.edit.filesystem_tools import (
+from forgecode.agents.specialized.planner.validators.edit.filesystem_tools import (
     validate_create_directory,
     validate_delete_file,
     validate_list_files,
 )
-from agents.specialized.planner.constants import DEFAULT_PATH
+from forgecode.agents.specialized.planner.constants import DEFAULT_PATH
 
 
 class TestDeleteFile:

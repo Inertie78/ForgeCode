@@ -171,7 +171,7 @@ def fake_sandbox(workspace: Path) -> FakeSandbox:
 @pytest.fixture
 def tool_with_sandbox(fake_sandbox: FakeSandbox):
     """Instancie ApplyPatchTool avec une sandbox factice."""
-    from tools.patch.apply_patch import ApplyPatchTool
+    from forgecode.tools.patch.apply_patch import ApplyPatchTool
 
     return ApplyPatchTool(context=FakeContext(fake_sandbox))
 

@@ -1,7 +1,7 @@
 # tests/test_fallback_rules.py
-from models.core.model_manager import ModelManager
-from models.fallback.fallback_rules import apply_fallbacks
-from models.core.base import LLMConfig
+from forgecode.models.core.model_manager import ModelManager
+from forgecode.models.fallback.fallback_rules import apply_fallbacks
+from forgecode.models.core.base import LLMConfig
 
 
 def _mk_cfg():

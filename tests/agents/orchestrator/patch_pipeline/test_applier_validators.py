@@ -2,14 +2,14 @@
 
 from pathlib import Path
 
-from agents.orchestrator.patch_pipeline import meta as meta_utils
-from agents.orchestrator.patch_pipeline.applier.validators import (
+from forgecode.agents.orchestrator.patch_pipeline import meta as meta_utils
+from forgecode.agents.orchestrator.patch_pipeline.applier.validators import (
     normalize_or_fail,
     validate_preconditions,
     verify_source_hash,
     verify_target_hash,
 )
-from agents.orchestrator.patch_pipeline.hasher import hash_file
+from forgecode.agents.orchestrator.patch_pipeline.hasher import hash_file
 
 from .conftest import FakeContext
 

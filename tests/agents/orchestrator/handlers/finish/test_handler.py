@@ -10,7 +10,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from agents.orchestrator.handlers.finish import handle_finish
+from forgecode.agents.orchestrator.handlers.finish import handle_finish
 
 
 # ---------------------------------------------------------------------------

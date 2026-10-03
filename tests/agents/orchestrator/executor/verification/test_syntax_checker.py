@@ -9,7 +9,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from agents.orchestrator.executor.verification.syntax_checker import (
+from forgecode.agents.orchestrator.executor.verification.syntax_checker import (
     verify_fix_syntax,
 )
 

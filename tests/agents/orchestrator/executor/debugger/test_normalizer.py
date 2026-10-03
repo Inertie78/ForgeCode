@@ -8,7 +8,7 @@ import json
 
 import pytest
 
-from agents.orchestrator.executor.debugger.normalizer import (
+from forgecode.agents.orchestrator.executor.debugger.normalizer import (
     normalize_debug_result,
 )
 

@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from benchmarks.agentic.spec import (
+from forgecode.benchmarks.agentic.spec import (
     DEFAULT_SPECS_PATH,
     LLMSpec,
     VALID_BACKENDS,
@@ -185,12 +185,12 @@ class TestBuildLLMResolution:
         )
         # On ne peut pas instancier sans GGUF réel, donc on teste
         # la fonction interne de résolution
-        from benchmarks.agentic.spec import _resolve_gpu_layers
+        from forgecode.benchmarks.agentic.spec import _resolve_gpu_layers
 
         assert _resolve_gpu_layers(spec) == 0
 
     def test_device_gpu_resolves_to_minus_1(self):
-        from benchmarks.agentic.spec import _resolve_gpu_layers
+        from forgecode.benchmarks.agentic.spec import _resolve_gpu_layers
 
         spec = LLMSpec(
             spec_id="s",
@@ -202,7 +202,7 @@ class TestBuildLLMResolution:
         assert _resolve_gpu_layers(spec) == -1
 
     def test_device_auto_resolves_to_minus_1(self):
-        from benchmarks.agentic.spec import _resolve_gpu_layers
+        from forgecode.benchmarks.agentic.spec import _resolve_gpu_layers
 
         spec = LLMSpec(
             spec_id="s",
@@ -214,7 +214,7 @@ class TestBuildLLMResolution:
         assert _resolve_gpu_layers(spec) == -1
 
     def test_explicit_n_gpu_layers_wins(self):
-        from benchmarks.agentic.spec import _resolve_gpu_layers
+        from forgecode.benchmarks.agentic.spec import _resolve_gpu_layers
 
         spec = LLMSpec(
             spec_id="s",

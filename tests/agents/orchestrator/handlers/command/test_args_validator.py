@@ -6,7 +6,7 @@ Tests unitaires pour args_validator.
 
 from __future__ import annotations
 
-from agents.orchestrator.handlers.command.args_validator import (
+from forgecode.agents.orchestrator.handlers.command.args_validator import (
     validate_required_args,
 )
 

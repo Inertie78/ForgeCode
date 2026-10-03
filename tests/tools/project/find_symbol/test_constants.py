@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from tools.project.find_symbol.constants import (
+from forgecode.tools.project.find_symbol.constants import (
     ALL_LANGUAGES,
     ALL_SYMBOL_TYPES,
     IGNORE_DIRS,

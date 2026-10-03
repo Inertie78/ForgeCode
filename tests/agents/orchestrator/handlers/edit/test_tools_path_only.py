@@ -16,7 +16,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from agents.orchestrator.handlers.edit.tools.delete_file import (
+from forgecode.agents.orchestrator.handlers.edit.tools.delete_file import (
     DeleteFileHandler,
 )
 

@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from agents.specialized.planner.agent import PlannerAgent
+from forgecode.agents.specialized.planner.agent import PlannerAgent
 
 
 # ---------------------------------------------------------------------------
@@ -19,9 +19,9 @@ from agents.specialized.planner.agent import PlannerAgent
 def mock_agent(mock_llm, mock_context_manager):
     """PlannerAgent avec mocks."""
     with patch(
-        "agents.specialized.planner.agent.get_settings"
+        "forgecode.agents.specialized.planner.agent.get_settings"
     ), patch(
-        "agents.specialized.planner.agent.PromptLoader"
+        "forgecode.agents.specialized.planner.agent.PromptLoader"
     ) as mock_loader:
         mock_loader.return_value.load.return_value = "system prompt"
 

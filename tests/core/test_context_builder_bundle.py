@@ -5,12 +5,12 @@ import logging
 
 import pytest
 
-from core.context.context_builder import (
+from forgecode.core.context.context_builder import (
     ContextBuilder,
     ContextBundle,
     ContextFile,
 )
-from core.context.tokenizer import HeuristicEstimator
+from forgecode.core.context.tokenizer import HeuristicEstimator
 
 
 class FakeReader:

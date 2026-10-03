@@ -1,0 +1,490 @@
+# benchmarks/agentic/workflow_orch.py
+
+"""
+Workflow agentique via AgentOrchestrator (mode prod).
+
+Contrairement à workflow_llm.py qui appelle les LLMs directement avec
+des prompts simplifiés, ce module teste le **système ForgeCode complet** :
+    - AgentOrchestrator + ses agents de prod
+    - prompts de prod (prompts/autonomous/*.md)
+    - config models.json (1 LLM par rôle)
+    - écriture dans workspace/
+
+Responsabilités :
+    - instancier un AgentOrchestrator prêt à l'emploi
+    - préparer un workspace temporaire par tâche
+    - lancer handle_with_meta(ctx) avec le prompt /auto
+    - récupérer le code produit depuis le workspace
+    - exécuter ce code via sandbox.py
+    - scorer avec scorer.py
+
+Ne fait pas :
+    - appeler les LLMs directement (c'est workflow_llm.py)
+    - scorer (voir scorer.py)
+    - lancer la sandbox (voir sandbox.py)
+
+Design :
+    - WorkflowResult compatible avec workflow_llm
+    - orchestrateur injecté (testable)
+    - workspace temporaire par tâche (pas de pollution)
+    - extraction du code : cascade stricte (voir find_solution_in_workspace)
+    - nettoyage par snapshot : seuls les fichiers créés sont supprimés
+    - tests externes (vérité terrain) : chargés depuis tasks/external_tests/
+"""
+
+from __future__ import annotations
+
+
+from forgecode.models.core.bootstrap import load_models_from_config
+from forgecode.agents.orchestrator.base import AgentOrchestrator
+from forgecode.agents.orchestrator.config import OrchestratorConfig
+
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Optional
+
+from forgecode.benchmarks.agentic.scorer import (
+    WorkflowScore,
+    WorkflowStep,
+    score_workflow,
+)
+
+from forgecode.benchmarks.agentic.sandbox import SandboxResult, run_code
+from forgecode.benchmarks.agentic.workflow_llm import (
+    STEP_TESTER,
+    WorkflowResult,
+)
+
+from forgecode.core.logger import LoggerManager
+
+logger = LoggerManager.get_logger(__name__)
+
+
+# ---------------------------------------------------------------------------
+# CONSTANTES
+# ---------------------------------------------------------------------------
+
+DEFAULT_MODELS_CONFIG = Path("config/models.json")
+DEFAULT_SANDBOX_TIMEOUT_S = 30.0   # plus long : l'orchestrateur est plus lent
+
+STEP_ORCH = "orchestrator"
+
+# Répertoire des tâches (pour localiser external_tests/)
+TASKS_DIR = Path(__file__).parent / "tasks"
+
+
+# ---------------------------------------------------------------------------
+# BOOTSTRAP
+# ---------------------------------------------------------------------------
+
+
+def build_orchestrator(
+    models_config_path: Path = DEFAULT_MODELS_CONFIG,
+    workspace_root: Optional[Path] = None,
+) -> Any:
+    """
+    Construit un AgentOrchestrator prêt à l'emploi.
+
+    Args:
+        models_config_path : chemin de config/models.json
+        workspace_root     : racine du workspace (None → "workspace")
+
+    Returns:
+        AgentOrchestrator configuré.
+
+    Raises:
+        RuntimeError : si aucun modèle courant n'est configuré.
+    """
+
+    manager = load_models_from_config(str(models_config_path))
+
+    current_name = manager.get_current()
+    if not current_name:
+        raise RuntimeError(
+            f"No current model configured in {models_config_path}. "
+            "Check the config file."
+        )
+
+    current_llm = manager.get(current_name)
+    if current_llm is None:
+        raise RuntimeError(
+            f"Current model '{current_name}' could not be loaded "
+            f"from {models_config_path}."
+        )
+
+    config = OrchestratorConfig(
+        llm=current_llm,
+        model_manager=manager,
+        workspace_root=str(workspace_root) if workspace_root else "workspace",
+    )
+    return AgentOrchestrator(config=config)
+
+
+# ---------------------------------------------------------------------------
+# EXTRACTION DU CODE
+# ---------------------------------------------------------------------------
+
+
+def find_solution_in_workspace(
+    workspace: Path,
+    function_name: str = "",
+    class_name: str = "",
+    task_id: str = "",
+) -> str:
+    """
+    Cherche le code produit par l'orchestrateur dans le workspace.
+
+    Cascade stricte (pas de fallback sur le plus récent) :
+        1. workspace/solution.py                (canonique)
+        2. workspace/{function_name}.py         (nom de fonction)
+        3. workspace/{task_id}.py               (nom de tâche)
+        4. Scan non-récursif : .py à la racine qui contient
+           def {function_name} ou class {class_name}
+        5. Échec explicite : retourne "" + log un warning
+
+    Args:
+        workspace     : racine du workspace
+        function_name : nom de la fonction attendue (peut être vide)
+        class_name    : nom de la classe attendue (peut être vide)
+        task_id       : id de la tâche (peut être vide)
+
+    Returns:
+        Contenu du fichier trouvé, ou "" si rien trouvé.
+    """
+    if not workspace.exists():
+        logger.warning("Workspace does not exist: %s", workspace)
+        return ""
+
+    # 1. workspace/solution.py
+    solution = workspace / "solution.py"
+    if solution.is_file():
+        content = _safe_read(solution)
+        if content and _contains_definition(content, function_name, class_name):
+            return content
+
+    # 2. workspace/{function_name}.py
+    if function_name:
+        fn_file = workspace / f"{function_name}.py"
+        if fn_file.is_file():
+            content = _safe_read(fn_file)
+            if content and _contains_definition(content, function_name, class_name):
+                return content
+
+    # 3. workspace/{task_id}.py
+    if task_id:
+        task_file = workspace / f"{task_id}.py"
+        if task_file.is_file():
+            content = _safe_read(task_file)
+            if content and _contains_definition(content, function_name, class_name):
+                return content
+
+    # 4. Scan non-récursif des .py à la racine
+    if function_name or class_name:
+        for py_file in sorted(workspace.glob("*.py")):
+            content = _safe_read(py_file)
+            if content and _contains_definition(content, function_name, class_name):
+                return content
+
+    logger.warning(
+        "No solution found in workspace=%s for function=%r class=%r task=%r",
+        workspace, function_name, class_name, task_id,
+    )
+    return ""
+
+
+def _safe_read(path: Path) -> str:
+    """Lit un fichier, retourne "" en cas d'erreur."""
+    try:
+        return path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        logger.warning("Cannot read %s: %s", path, exc)
+        return ""
+
+
+def _contains_definition(content: str, function_name: str, class_name: str) -> bool:
+    """Vérifie si le contenu contient la fonction/classe attendue."""
+    if function_name and f"def {function_name}" in content:
+        return True
+    if class_name and f"class {class_name}" in content:
+        return True
+    return not function_name and not class_name
+
+
+# ---------------------------------------------------------------------------
+# WORKFLOW
+# ---------------------------------------------------------------------------
+
+
+@dataclass
+class OrchRunContext:
+    """Contexte d'un run orchestrateur (utilisé pour audit)."""
+
+    workspace: Path
+    prompt: str
+    result: Any = None
+    meta: dict[str, Any] = field(default_factory=dict)
+    elapsed_s: float = 0.0
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "workspace": str(self.workspace),
+            "prompt": self.prompt,
+            "elapsed_s": round(self.elapsed_s, 3),
+            "meta": {
+                k: v for k, v in self.meta.items()
+                if k in ("timeline", "errors_detected", "retry_count")
+            },
+        }
+
+
+def _load_external_tests(task: dict[str, Any]) -> str:
+    """
+    Charge les tests externes depuis expected.external_tests.
+
+    Les tests externes (vérité terrain) sont stockés dans
+    benchmarks/agentic/tasks/external_tests/<task_id>.py et ne sont
+    PAS collectés par pytest (pas de préfixe test_).
+
+    Returns:
+        Contenu du fichier, ou "" si absent ou introuvable.
+    """
+    expected = task.get("expected", {}) or {}
+    rel_path = expected.get("external_tests")
+    if not rel_path:
+        return ""
+
+    full_path = TASKS_DIR / rel_path
+    if not full_path.exists():
+        logger.warning("External tests not found: %s", full_path)
+        return ""
+
+    try:
+        return full_path.read_text(encoding="utf-8")
+    except OSError as exc:
+        logger.warning("Cannot read external tests %s: %s", full_path, exc)
+        return ""
+
+
+async def run_workflow_orch(  # pylint: disable=too-many-locals
+    orchestrator: Any,
+    task: dict[str, Any],
+    *,
+    sandbox_timeout_s: float = DEFAULT_SANDBOX_TIMEOUT_S,
+    workspace: Optional[Path] = None,
+) -> WorkflowResult:
+    """
+    Exécute un workflow agentique via AgentOrchestrator.
+
+    L'orchestrateur écrit dans `orchestrator.config.workspace_root`
+    (configuré à la création). On lit le fichier produit, puis on
+    le supprime pour ne pas polluer le run suivant.
+
+    Snapshot AVANT : on capture les fichiers présents à la racine.
+    Cleanup APRÈS : on supprime uniquement les fichiers créés.
+
+    Args:
+        orchestrator      : AgentOrchestrator prêt
+        task              : spécification (tasks/*.json)
+        sandbox_timeout_s : timeout sandbox
+        workspace         : racine du workspace (défaut : celui de
+                            l'orchestrateur)
+
+    Returns:
+        WorkflowResult
+    """
+    import time
+
+    task_id = task.get("id", "unknown")
+    steps: list[WorkflowStep] = []
+    error: Optional[str] = None
+    score = WorkflowScore()
+
+    # Workspace de l'orchestrateur
+    if workspace is None:
+        workspace = Path(orchestrator.config.workspace_root)
+
+    # Snapshot des fichiers existants AVANT la tâche
+    files_before = _snapshot_files(workspace)
+
+    # Nettoyer solution.py avant (au cas où)
+    solution_path = workspace / "solution.py"
+    if solution_path.exists():
+        solution_path.unlink()
+
+    try:
+        # --- 1. Écrire initial_code si présent ---
+        initial_code = task.get("initial_code", "") or ""
+        if initial_code:
+            solution_path.write_text(initial_code, encoding="utf-8")
+
+        # --- 2. Prompt ---
+        description = task.get("description", "") or task.get("user_prompt", "")
+        prompt = description
+
+        # --- 3. Lancer l'orchestrateur ---
+        try:
+            ctx = orchestrator.context_factory.create(prompt)
+
+            start = time.perf_counter()
+            result, _meta = await orchestrator.handle_with_meta(ctx)
+            _elapsed = time.perf_counter() - start
+        except Exception as exc:  # noqa: BLE001
+            error = f"{type(exc).__name__}: {exc}"
+            return WorkflowResult(
+                task_id=task_id,
+                score=score,
+                steps=steps,
+                error=error,
+            )
+
+        # --- 4. Enregistrer l'étape orchestrateur ---
+        orch_step = WorkflowStep(STEP_ORCH, code=str(result)[:500])
+        steps.append(orch_step)
+
+        # --- 5. Extraire le code produit ---
+        expected = task.get("expected", {}) or {}
+        function_name = expected.get("function_name", "")
+        class_name = expected.get("class_name", "")
+
+        code = find_solution_in_workspace(
+            workspace,
+            function_name=function_name,
+            class_name=class_name,
+            task_id=task_id,
+        )
+
+        if not code:
+            error = "Aucun code produit par l'orchestrateur"
+            steps.append(WorkflowStep("no_code", code=""))
+            score = score_workflow(steps, task)
+            return WorkflowResult(
+                task_id=task_id,
+                score=score,
+                steps=steps,
+                error=error,
+            )
+
+        code_step = WorkflowStep("coder", code=code)
+        steps.append(code_step)
+
+        # --- 6. Tests par défaut + tests externes ---
+        tests = _build_default_tests(task, code)
+        tests_step = WorkflowStep(STEP_TESTER, code=tests)
+        steps.append(tests_step)
+
+        external_tests = _load_external_tests(task)
+
+        # --- 7. Sandbox (2 runs pytest : LLM + externes) ---
+        sandbox: SandboxResult = await run_code(
+            code,
+            tests,
+            external_tests,
+            timeout_s=sandbox_timeout_s,
+        )
+        code_step.sandbox = sandbox
+
+        # --- 8. Scorer ---
+        task_for_score = dict(task)
+        task_for_score["_generated_tests"] = tests
+        task_for_score["_reviewer_verdict"] = None
+        score = score_workflow(steps, task_for_score)
+
+    finally:
+        # Nettoyer UNIQUEMENT les fichiers créés par cette tâche
+        _cleanup_new_files(workspace, files_before)
+
+    return WorkflowResult(
+        task_id=task_id,
+        score=score,
+        steps=steps,
+        error=error,
+    )
+
+
+def _snapshot_files(workspace: Path) -> set[Path]:
+    """Retourne l'ensemble des fichiers présents à la racine du workspace."""
+    if not workspace.exists():
+        return set()
+    return {p for p in workspace.iterdir() if p.is_file()}
+
+
+def _cleanup_new_files(workspace: Path, files_before: set[Path]) -> None:
+    """Supprime les fichiers créés après le snapshot."""
+    if not workspace.exists():
+        return
+    files_after = {p for p in workspace.iterdir() if p.is_file()}
+    new_files = files_after - files_before
+    for path in new_files:
+        try:
+            path.unlink()
+            logger.info("Cleaned up: %s", path)
+        except OSError as exc:
+            logger.warning("Cannot clean up %s: %s", path, exc)
+
+
+# ---------------------------------------------------------------------------
+# TESTS PAR DÉFAUT
+# ---------------------------------------------------------------------------
+
+
+def _build_default_tests(task: dict[str, Any], code: str) -> str:
+    """
+    Génère des tests pytest basiques à partir de expected.
+
+    Supporte :
+        - function_name  : fonction top-level
+        - class_name     : classe top-level
+        - method_name    : méthode dans une classe (nécessite class_name)
+    """
+    expected = task.get("expected", {}) or {}
+    function_name = expected.get("function_name", "")
+    class_name = expected.get("class_name", "")
+    method_name = expected.get("method_name", "")
+
+    lines = ["from solution import *"]
+
+    # Cas 1 : méthode dans une classe
+    if class_name and method_name:
+        lines.append(f"def test_{class_name}_{method_name}_exists():")
+        lines.append(f"    instance = {class_name}()")
+        lines.append(f"    assert callable(getattr(instance, '{method_name}', None))")
+        return "\n".join(lines)
+
+    # Cas 2 : classe seule
+    if class_name:
+        lines.append(f"def test_{class_name}_exists():")
+        lines.append(f"    assert {class_name} is not None")
+        return "\n".join(lines)
+
+    # Cas 3 : fonction top-level
+    if function_name:
+        lines.append(f"def test_{function_name}_exists():")
+        lines.append(f"    assert callable({function_name})")
+        return "\n".join(lines)
+
+    # Cas 4 : rien de spécifié
+    lines.append("def test_imports():")
+    lines.append("    pass")
+    return "\n".join(lines)
+
+
+def run_workflow_orch_sync(
+    orchestrator: Any,
+    task: dict[str, Any],
+    **kwargs: Any,
+) -> WorkflowResult:
+    """Wrapper synchrone."""
+    import asyncio
+
+    return asyncio.run(run_workflow_orch(orchestrator, task, **kwargs))
+
+
+__all__ = [
+    "OrchRunContext",
+    "build_orchestrator",
+    "run_workflow_orch",
+    "run_workflow_orch_sync",
+    "DEFAULT_MODELS_CONFIG",
+    "DEFAULT_SANDBOX_TIMEOUT_S",
+    "STEP_ORCH",
+]

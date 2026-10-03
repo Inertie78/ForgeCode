@@ -1,11 +1,11 @@
 # tests/agents/orchestrator/patch_pipeline/test_tools_provider.py
 
-from agents.orchestrator.patch_pipeline import meta as meta_utils
-from agents.orchestrator.patch_pipeline.constants import (
+from forgecode.agents.orchestrator.patch_pipeline import meta as meta_utils
+from forgecode.agents.orchestrator.patch_pipeline.constants import (
     APPLY_TOOL_NAME,
     GENERATE_TOOL_NAME,
 )
-from agents.orchestrator.patch_pipeline.tools_provider import get_tools
+from forgecode.agents.orchestrator.patch_pipeline.tools_provider import get_tools
 
 
 class TestGetTools:

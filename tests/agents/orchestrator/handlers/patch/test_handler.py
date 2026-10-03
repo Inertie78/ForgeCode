@@ -11,7 +11,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from agents.orchestrator.handlers.patch import handle_patch
+from forgecode.agents.orchestrator.handlers.patch import handle_patch
 
 
 # ---------------------------------------------------------------------------
@@ -73,7 +73,7 @@ def _mock_pipeline_run():
     toujours attendue (évite le warning).
     """
     with patch(
-        "agents.orchestrator.patch_pipeline.PatchPipeline.run",
+        "forgecode.agents.orchestrator.patch_pipeline.PatchPipeline.run",
         new_callable=AsyncMock,
         return_value=(
             {"success": True},

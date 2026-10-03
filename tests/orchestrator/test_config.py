@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from agents.orchestrator.config import OrchestratorConfig
+from forgecode.agents.orchestrator.config import OrchestratorConfig
 
 
 def test_default_values():

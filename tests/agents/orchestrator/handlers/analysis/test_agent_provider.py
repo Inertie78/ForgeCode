@@ -10,7 +10,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from agents.orchestrator.handlers.analysis.agent_provider import (
+from forgecode.agents.orchestrator.handlers.analysis.agent_provider import (
     get_analysis_agent,
 )
 

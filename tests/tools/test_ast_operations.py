@@ -1,6 +1,6 @@
 # tests/tools/test_ast_operations.py
 
-from tools.ast.operations import ASTOperations
+from forgecode.tools.ast.operations import ASTOperations
 
 
 def test_rename_symbol(monkeypatch):
@@ -12,7 +12,7 @@ def test_rename_symbol(monkeypatch):
 
     # Patch EXACTEMENT là où ASTOperationsBase a importé ASTEditor
     monkeypatch.setattr(
-        "tools.ast.operations.base.ASTEditor",
+        "forgecode.tools.ast.operations.base.ASTEditor",
         DummyEditor
     )
 

@@ -3,7 +3,7 @@
 import json
 from pathlib import Path
 
-from agents.specialized.reviewer.content_fetcher import get_review_content
+from forgecode.agents.specialized.reviewer.content_fetcher import get_review_content
 
 from .conftest import FakeCtx
 

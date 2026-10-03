@@ -1,8 +1,8 @@
 # tests/agents/test_react_loop_finish.py
 
 import pytest
-from agents.react.react_loop import ReActLoop
-from agents.core.base_agent import AgentContext
+from forgecode.agents.react.react_loop import ReActLoop
+from forgecode.agents.core.base_agent import AgentContext
 
 
 class DummyAgent:
@@ -46,7 +46,7 @@ async def test_react_loop_finish(monkeypatch):
         )
 
     monkeypatch.setattr(
-        "utils.templates.engine.TemplateEngine._load_file",
+        "forgecode.utils.templates.engine.TemplateEngine._load_file",
         lambda self, filename: fake_load_file(filename)
     )
 

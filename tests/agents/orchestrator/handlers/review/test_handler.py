@@ -11,7 +11,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from agents.orchestrator.handlers.review import handle_review
+from forgecode.agents.orchestrator.handlers.review import handle_review
 
 
 # ---------------------------------------------------------------------------

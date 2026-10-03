@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from agents.orchestrator.patch_pipeline.patch_normalizer import (
+from forgecode.agents.orchestrator.patch_pipeline.patch_normalizer import (
     normalize_patch_paths,
 )
 

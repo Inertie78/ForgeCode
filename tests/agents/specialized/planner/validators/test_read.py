@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import pytest
 
-from agents.specialized.planner.validators.read import (
+from forgecode.agents.specialized.planner.validators.read import (
     validate_read,
 )
 

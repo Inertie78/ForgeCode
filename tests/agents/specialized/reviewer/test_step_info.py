@@ -2,7 +2,7 @@
 
 from types import SimpleNamespace
 
-from agents.specialized.reviewer.step_info import get_step_info
+from forgecode.agents.specialized.reviewer.step_info import get_step_info
 
 from .conftest import FakeCtx
 

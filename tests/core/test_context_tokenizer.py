@@ -2,7 +2,7 @@
 
 import pytest
 
-from core.context.tokenizer import (
+from forgecode.core.context.tokenizer import (
     HeuristicEstimator,
     TokenBudget,
     get_default_estimator,
@@ -179,5 +179,5 @@ class TestGetDefaultEstimator:
             assert isinstance(est, HeuristicEstimator)
         else:
             # tiktoken présent → cascade retourne TiktokenEstimator
-            from core.context.tokenizer import TiktokenEstimator
+            from forgecode.core.context.tokenizer import TiktokenEstimator
             assert isinstance(est, TiktokenEstimator)

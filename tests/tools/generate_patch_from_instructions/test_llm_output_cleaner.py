@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import ast
 
-from tools.patch.generate_patch_from_instructions.llm_output_cleaner import (
+from forgecode.tools.patch.generate_patch_from_instructions.llm_output_cleaner import (
     clean_llm_output,
 )
 

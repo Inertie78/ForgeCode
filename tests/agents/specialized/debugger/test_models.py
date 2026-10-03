@@ -1,6 +1,6 @@
 # tests/agents/specialized/debugger/test_models.py
 
-from agents.specialized.debugger.models import (
+from forgecode.agents.specialized.debugger.models import (
     invalid_result,
     valid_no_fix_result,
     validate_debugger_output,

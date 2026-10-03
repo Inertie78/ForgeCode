@@ -1,6 +1,6 @@
 # tests/tools/ast/tool/extractors/test_symbol_finder.py
 
-from tools.ast.tool.extractors.symbol_finder import find_symbol
+from forgecode.tools.ast.tool.extractors.symbol_finder import find_symbol
 
 
 class TestMissingSymbol:

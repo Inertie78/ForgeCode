@@ -9,17 +9,17 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from tools.base_tool import ToolResult
-from tools.system.run_tests.args import RunTestsArgs
-from tools.system.run_tests.execution import build_command
-from tools.system.run_tests.output import prepare_output
-from tools.system.run_tests.report import (
+from forgecode.tools.base_tool import ToolResult
+from forgecode.tools.system.run_tests.args import RunTestsArgs
+from forgecode.tools.system.run_tests.execution import build_command
+from forgecode.tools.system.run_tests.output import prepare_output
+from forgecode.tools.system.run_tests.report import (
     is_empty_report,
     parse_raw_output,
     read_report,
 )
-from tools.system.run_tests.result import build_result, error_result
-from tools.system.run_tests.sandbox import resolve_test_directory
+from forgecode.tools.system.run_tests.result import build_result, error_result
+from forgecode.tools.system.run_tests.sandbox import resolve_test_directory
 
 
 # ===========================================================================

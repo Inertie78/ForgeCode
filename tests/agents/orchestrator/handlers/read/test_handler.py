@@ -12,7 +12,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from agents.orchestrator.handlers.read import handle_read
+from forgecode.agents.orchestrator.handlers.read import handle_read
 
 
 # ---------------------------------------------------------------------------

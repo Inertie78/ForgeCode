@@ -8,11 +8,11 @@ import json
 from datetime import datetime
 from pathlib import Path
 
-from benchmarks.ranking.ranker import (
+from forgecode.benchmarks.ranking.ranker import (
     PROFILE_LABELS,
     RankedCell,
 )
-from benchmarks.ranking.report import (
+from forgecode.benchmarks.ranking.report import (
     render_markdown,
     save_report,
 )

@@ -1,7 +1,7 @@
 # tests/test_task_router.py
 
-from models.selection.task_router import TaskRouter
-from models.selection.task_detector import TaskDetector
+from forgecode.models.selection.task_router import TaskRouter
+from forgecode.models.selection.task_detector import TaskDetector
 
 
 class DummySelector:

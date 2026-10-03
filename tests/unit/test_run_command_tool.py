@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from tools.system.run_command import RunCommandTool
+from forgecode.tools.system.run_command import RunCommandTool
 
 
 class _TestSandbox:

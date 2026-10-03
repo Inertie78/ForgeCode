@@ -56,3 +56,15 @@ benchmarks/report.md
 workspace/
 logs/
 suivi.md
+
+# Packaging Python
+*.egg-info/
+build/
+dist/
+*.whl
+
+# Runtime dans src/ (généré)
+src/forgecode/logs/
+src/forgecode/workspace/
+**/logs/*.log
+**/workspace/

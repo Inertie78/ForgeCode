@@ -12,11 +12,11 @@ from typing import Any
 
 import pytest
 
-from agents.orchestrator.handlers.ast_edit.args_extractor import (
+from forgecode.agents.orchestrator.handlers.ast_edit.args_extractor import (
     AstEditArgs,
     extract_ast_edit_args,
 )
-from agents.orchestrator.handlers.ast_edit.result_formatter import (
+from forgecode.agents.orchestrator.handlers.ast_edit.result_formatter import (
     format_ast_result,
 )
 

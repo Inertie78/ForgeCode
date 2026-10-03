@@ -14,7 +14,7 @@ async def test_rename_quick():
         file_path = f.name
 
     try:
-        from tools.ast.tool import ASTEditTool
+        from forgecode.tools.ast.tool import ASTEditTool
 
         # Contexte avec workspace_root mais sans sandbox
         class TestContext:

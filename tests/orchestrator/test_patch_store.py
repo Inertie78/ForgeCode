@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from agents.orchestrator.patch_store import (
+from forgecode.agents.orchestrator.patch_store import (
     PATCH_FILE_NAME,
     PatchStore,
 )
@@ -66,13 +66,13 @@ def test_get_loads_from_disk(tmp_path: Path):
 
 def test_get_prefers_memory(tmp_path: Path):
     store = PatchStore(tmp_path)
-    store.set({"path": "memory.py"})
+    store.set({"path": "forgecode.memory.py"})
 
     # Modifier le fichier sur disque
     (tmp_path / PATCH_FILE_NAME).write_text('{"path": "disk.py"}')
 
     # Doit retourner la version en mémoire
-    assert store.get() == {"path": "memory.py"}
+    assert store.get() == {"path": "forgecode.memory.py"}
 
 
 def test_get_handles_corrupted_file(tmp_path: Path):

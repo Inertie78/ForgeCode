@@ -4,7 +4,7 @@
 
 import pytest
 
-from tools.ast.operations.replace import ReplaceMixin
+from forgecode.tools.ast.operations.replace import ReplaceMixin
 
 
 class FakeEditor:

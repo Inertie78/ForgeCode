@@ -1,6 +1,6 @@
 # tests/test_file_scanner.py
 
-from core.context.file_scanner import FileScanner
+from forgecode.core.context.file_scanner import FileScanner
 import os
 
 

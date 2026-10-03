@@ -1,6 +1,6 @@
 # tests/tools/patch/generate_patch_from_instructions/test_result_builder.py
 
-from tools.patch.generate_patch_from_instructions.result_builder import (
+from forgecode.tools.patch.generate_patch_from_instructions.result_builder import (
     build_patch_result,
 )
 

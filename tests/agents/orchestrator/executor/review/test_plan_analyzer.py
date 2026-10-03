@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import pytest
 
-from agents.orchestrator.executor.review.plan_analyzer import (
+from forgecode.agents.orchestrator.executor.review.plan_analyzer import (
     plan_has_edits,
 )
 

@@ -10,7 +10,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from agents.orchestrator.handlers.search.executor import (
+from forgecode.agents.orchestrator.handlers.search.executor import (
     execute_search,
 )
 
@@ -28,7 +28,7 @@ def _mock_patch_pipeline():
     Ce test ne teste PAS PatchPipeline directement.
     """
     with patch(
-        "agents.orchestrator.patch_pipeline.PatchPipeline.run",
+        "forgecode.agents.orchestrator.patch_pipeline.PatchPipeline.run",
         new_callable=AsyncMock,
     ):
         yield

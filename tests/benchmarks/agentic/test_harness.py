@@ -8,13 +8,13 @@ from unittest.mock import patch
 
 import pytest
 
-from benchmarks.agentic.harness import (
+from forgecode.benchmarks.agentic.harness import (
     CellSummaryAgentic,
     run_benchmark_agentic,
 )
-from benchmarks.agentic.spec import LLMSpec
-from benchmarks.agentic.workflow_llm import WorkflowResult
-from benchmarks.agentic.scorer import WorkflowScore
+from forgecode.benchmarks.agentic.spec import LLMSpec
+from forgecode.benchmarks.agentic.workflow_llm import WorkflowResult
+from forgecode.benchmarks.agentic.scorer import WorkflowScore
 
 
 # ---------------------------------------------------------------------------
@@ -50,7 +50,7 @@ class FakeLLMFactory:
         self.call_count = 0
 
     def __call__(self):
-        from models.core import CompletionRequest, CompletionResponse, LLMConfig
+        from forgecode.models.core import CompletionRequest, CompletionResponse, LLMConfig
 
         factory = self
 
@@ -190,9 +190,9 @@ async def test_run_benchmark_one_spec_one_task():
     fake = FakeLLMFactory()
 
     with patch(
-        "benchmarks.agentic.harness.build_llm", side_effect=lambda spec: fake()
+        "forgecode.benchmarks.agentic.harness.build_llm", side_effect=lambda spec: fake()
     ), patch(
-        "benchmarks.agentic.harness.unload_llm"
+        "forgecode.benchmarks.agentic.harness.unload_llm"
     ):
         specs = [
             LLMSpec(
@@ -223,9 +223,9 @@ async def test_run_benchmark_two_specs():
     fake = FakeLLMFactory()
 
     with patch(
-        "benchmarks.agentic.harness.build_llm", side_effect=lambda spec: fake()
+        "forgecode.benchmarks.agentic.harness.build_llm", side_effect=lambda spec: fake()
     ), patch(
-        "benchmarks.agentic.harness.unload_llm"
+        "forgecode.benchmarks.agentic.harness.unload_llm"
     ) as mock_unload:
         specs = [
             LLMSpec(spec_id="s1", backend="ollama", model_id="m"),
@@ -253,7 +253,7 @@ async def test_run_benchmark_build_failure_continues():
     def _build(spec):
         if spec.spec_id == "broken":
             raise RuntimeError("boom")
-        from models.core import CompletionRequest, CompletionResponse, LLMConfig
+        from forgecode.models.core import CompletionRequest, CompletionResponse, LLMConfig
 
         class _Ok:
             def __init__(self):
@@ -268,8 +268,8 @@ async def test_run_benchmark_build_failure_continues():
 
         return _Ok()
 
-    with patch("benchmarks.agentic.harness.build_llm", side_effect=_build), \
-         patch("benchmarks.agentic.harness.unload_llm"):
+    with patch("forgecode.benchmarks.agentic.harness.build_llm", side_effect=_build), \
+         patch("forgecode.benchmarks.agentic.harness.unload_llm"):
         specs = [
             LLMSpec(spec_id="broken", backend="ollama", model_id="m"),
             LLMSpec(spec_id="ok", backend="ollama", model_id="m"),
@@ -292,9 +292,9 @@ async def test_run_benchmark_warmup_not_measured():
     fake = FakeLLMFactory()
 
     with patch(
-        "benchmarks.agentic.harness.build_llm", side_effect=lambda spec: fake()
+        "forgecode.benchmarks.agentic.harness.build_llm", side_effect=lambda spec: fake()
     ), patch(
-        "benchmarks.agentic.harness.unload_llm"
+        "forgecode.benchmarks.agentic.harness.unload_llm"
     ):
         specs = [LLMSpec(spec_id="s", backend="ollama", model_id="m")]
         cells = await run_benchmark_agentic(
@@ -318,8 +318,8 @@ async def test_run_benchmark_warmup_not_measured():
 from pathlib import Path
 from unittest.mock import patch
 
-from benchmarks.agentic.harness import run_benchmark_orch
-from benchmarks.agentic.orch_spec import OrchSpec
+from forgecode.benchmarks.agentic.harness import run_benchmark_orch
+from forgecode.benchmarks.agentic.orch_spec import OrchSpec
 
 
 @pytest.mark.asyncio
@@ -331,7 +331,7 @@ async def test_run_benchmark_orch_one_spec(tmp_path: Path):
     fake = FakeOrchestrator(workspace_root=workspace)
 
     with patch(
-        "benchmarks.agentic.harness.build_orchestrator",
+        "forgecode.benchmarks.agentic.harness.build_orchestrator",
         return_value=fake,
     ):
         specs = [
@@ -369,7 +369,7 @@ async def test_run_benchmark_orch_handles_failure(tmp_path: Path):
     )
 
     with patch(
-        "benchmarks.agentic.harness.build_orchestrator",
+        "forgecode.benchmarks.agentic.harness.build_orchestrator",
         return_value=fake,
     ):
         specs = [

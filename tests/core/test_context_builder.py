@@ -1,6 +1,6 @@
 # tests/test_context_builder.py
 
-from core.context.context_builder import ContextBuilder, ContextFile
+from forgecode.core.context.context_builder import ContextBuilder, ContextFile
 
 
 class DummyReader:

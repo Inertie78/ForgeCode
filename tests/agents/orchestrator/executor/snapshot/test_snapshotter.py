@@ -9,7 +9,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from agents.orchestrator.executor.snapshot.snapshotter import (
+from forgecode.agents.orchestrator.executor.snapshot.snapshotter import (
     snapshot_workspace,
 )
 

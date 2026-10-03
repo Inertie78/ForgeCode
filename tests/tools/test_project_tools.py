@@ -3,10 +3,10 @@
 import pytest
 from pathlib import Path
 
-from tools.project.summarize_project import SummarizeProjectTool
-from tools.project.analyze_dependencies import AnalyzeDependenciesTool
-from tools.project.generate_architecture import GenerateArchitectureTool
-from tools.project.find_symbol import FindSymbolTool
+from forgecode.tools.project.summarize_project import SummarizeProjectTool
+from forgecode.tools.project.analyze_dependencies import AnalyzeDependenciesTool
+from forgecode.tools.project.generate_architecture import GenerateArchitectureTool
+from forgecode.tools.project.find_symbol import FindSymbolTool
 
 
 @pytest.mark.asyncio
@@ -75,7 +75,7 @@ async def test_generate_architecture(tmp_path):
     # Créer une structure de projet de test
     (tmp_path / "src").mkdir()
     (tmp_path / "src" / "main.py").write_text("def main(): pass")
-    (tmp_path / "src" / "utils.py").write_text("def util(): pass")
+    (tmp_path / "src" / "forgecode.utils.py").write_text("def util(): pass")
 
     tool = GenerateArchitectureTool()
     result = await tool.run(root=str(tmp_path), max_depth=3)

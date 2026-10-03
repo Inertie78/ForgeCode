@@ -1,8 +1,8 @@
 # tests/test_agents.py
 
 import pytest
-from agents.specialized.coding_agent import CodingAgent
-from agents.core.base_agent import AgentContext
+from forgecode.agents.specialized.coding_agent import CodingAgent
+from forgecode.agents.core.base_agent import AgentContext
 
 class DummyLLM:
     def build_request(self, **k):

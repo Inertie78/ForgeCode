@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import pytest
 
-from agents.orchestrator.executor.errors.execution_error_detector import (
+from forgecode.agents.orchestrator.executor.errors.execution_error_detector import (
     result_has_execution_error,
 )
 

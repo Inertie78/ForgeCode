@@ -15,7 +15,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from agents.orchestrator.executor.plan_runner import execute_plan
+from forgecode.agents.orchestrator.executor.plan_runner import execute_plan
 
 
 # ---------------------------------------------------------------------------

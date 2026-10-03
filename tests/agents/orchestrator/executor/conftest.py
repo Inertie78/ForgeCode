@@ -11,7 +11,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from tools.base_tool import ToolResult   # 👈 IMPORT DU VRAI ToolResult
+from forgecode.tools.base_tool import ToolResult   # 👈 IMPORT DU VRAI ToolResult
 
 
 # ---------------------------------------------------------------------------
@@ -96,7 +96,7 @@ def mock_dispatcher() -> MagicMock:
 def workspace_with_files(tmp_path: Path) -> Path:
     """Crée un workspace avec 2 fichiers Python."""
     (tmp_path / "main.py").write_text("print('hello')")
-    (tmp_path / "utils.py").write_text("def foo(): pass")
+    (tmp_path / "forgecode.utils.py").write_text("def foo(): pass")
     return tmp_path
 
 

@@ -6,10 +6,10 @@ from __future__ import annotations
 
 import pytest
 
-from agents.specialized.planner.validators.analysis import (
+from forgecode.agents.specialized.planner.validators.analysis import (
     validate_analysis,
 )
-from agents.specialized.planner.constants import (
+from forgecode.agents.specialized.planner.constants import (
     DEFAULT_ANALYSIS_CONTENT,
 )
 

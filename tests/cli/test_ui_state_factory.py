@@ -1,6 +1,6 @@
 # tests/test_ui_state_factory.py
 
-from cli.ui.state_factory import build_ui_state, refresh_model_panel
+from forgecode.chat.ui.state_factory import build_ui_state, refresh_model_panel
 
 
 class DummyCfg:

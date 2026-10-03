@@ -3,7 +3,7 @@
 from dataclasses import dataclass, field
 from typing import Any
 
-from agents.specialized.debugger.detection.guards import (
+from forgecode.agents.specialized.debugger.detection.guards import (
     check_blocking_signals,
 )
 

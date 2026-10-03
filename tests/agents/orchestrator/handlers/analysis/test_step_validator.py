@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import pytest
 
-from agents.orchestrator.handlers.analysis.step_validator import (
+from forgecode.agents.orchestrator.handlers.analysis.step_validator import (
     extract_content,
     validate_analysis_step,
 )

@@ -2,7 +2,7 @@
 
 from typing import Any
 
-from tools.patch.generate_patch_from_instructions.model_selector import (
+from forgecode.tools.patch.generate_patch_from_instructions.model_selector import (
     get_best_model_from_context,
     get_model_name,
 )

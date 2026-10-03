@@ -1,6 +1,6 @@
 # tests/tools/patch/generate_patch_from_instructions/test_correctness.py
 
-from tools.patch.generate_patch_from_instructions.correctness import (
+from forgecode.tools.patch.generate_patch_from_instructions.correctness import (
     is_code_already_correct,
 )
 

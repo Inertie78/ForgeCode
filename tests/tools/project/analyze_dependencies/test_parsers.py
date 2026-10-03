@@ -9,12 +9,12 @@ from pathlib import Path
 
 import pytest
 
-from tools.project.analyze_dependencies.parsers.cargo_toml import CargoTomlParser
-from tools.project.analyze_dependencies.parsers.package_json import PackageJsonParser
-from tools.project.analyze_dependencies.parsers.poetry_lock import PoetryLockParser
-from tools.project.analyze_dependencies.parsers.pyproject_toml import PyprojectTomlParser
-from tools.project.analyze_dependencies.parsers.requirements import RequirementsParser
-from tools.project.analyze_dependencies.parsers.yarn_lock import YarnLockParser
+from forgecode.tools.project.analyze_dependencies.parsers.cargo_toml import CargoTomlParser
+from forgecode.tools.project.analyze_dependencies.parsers.package_json import PackageJsonParser
+from forgecode.tools.project.analyze_dependencies.parsers.poetry_lock import PoetryLockParser
+from forgecode.tools.project.analyze_dependencies.parsers.pyproject_toml import PyprojectTomlParser
+from forgecode.tools.project.analyze_dependencies.parsers.requirements import RequirementsParser
+from forgecode.tools.project.analyze_dependencies.parsers.yarn_lock import YarnLockParser
 
 
 # ============================================================================

@@ -5,7 +5,7 @@ from typing import Any
 
 import pytest
 
-from agents.specialized.reviewer.runner import run_reviewer
+from forgecode.agents.specialized.reviewer.runner import run_reviewer
 
 from .conftest import FakeCtx
 
@@ -161,7 +161,7 @@ class TestExtractJsonBehaviour:
     """
 
     def test_extract_json_invalid_text_returns_or_raises(self):
-        from utils.json.extract import extract_json
+        from forgecode.utils.json.extract import extract_json
 
         try:
             result = extract_json("not json")

@@ -1,6 +1,6 @@
 # tests/agents/specialized/debugger/test_verdict_extractor.py
 
-from agents.specialized.debugger.verdict_extractor import (
+from forgecode.agents.specialized.debugger.verdict_extractor import (
     extract_verdict_from_last_result,
 )
 

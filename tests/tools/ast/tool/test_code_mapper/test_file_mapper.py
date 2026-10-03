@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from tools.ast.tool.code_mapper.file_mapper import map_single_file
+from forgecode.tools.ast.tool.code_mapper.file_mapper import map_single_file
 
 
 class TestBasicMapping:

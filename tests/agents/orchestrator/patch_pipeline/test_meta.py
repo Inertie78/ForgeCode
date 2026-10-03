@@ -1,6 +1,6 @@
 # tests/agents/orchestrator/patch_pipeline/test_meta.py
 
-from agents.orchestrator.patch_pipeline import meta as meta_utils
+from forgecode.agents.orchestrator.patch_pipeline import meta as meta_utils
 
 
 class TestNewMeta:

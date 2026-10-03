@@ -2,8 +2,8 @@
 
 from pathlib import Path
 
-from agents.orchestrator.patch_pipeline import meta as meta_utils
-from agents.orchestrator.patch_pipeline.diff_generator import generate_diff
+from forgecode.agents.orchestrator.patch_pipeline import meta as meta_utils
+from forgecode.agents.orchestrator.patch_pipeline.diff_generator import generate_diff
 
 from .conftest import FakeBackupManager
 

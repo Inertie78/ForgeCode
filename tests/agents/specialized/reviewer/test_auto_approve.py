@@ -1,6 +1,6 @@
 # tests/agents/specialized/reviewer/test_auto_approve.py
 
-from agents.specialized.reviewer.auto_approve import should_auto_approve
+from forgecode.agents.specialized.reviewer.auto_approve import should_auto_approve
 
 from .conftest import FakeCtx
 

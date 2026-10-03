@@ -1,8 +1,8 @@
 # tests/test_orchestrator.py
 
 import pytest
-from agents.orchestrator.base import AgentOrchestrator
-from agents.core.base_agent import AgentContext
+from forgecode.agents.orchestrator.base import AgentOrchestrator
+from forgecode.agents.core.base_agent import AgentContext
 
 class DummyAgent:
     async def run(self, ctx):
@@ -15,7 +15,7 @@ async def test_orchestrator_routing(monkeypatch):
     async def fake_flow(self, ctx):
         return "ok", {"timeline": []}
 
-    monkeypatch.setattr("agents.orchestrator.base.handle_planner_flow", fake_flow)
+    monkeypatch.setattr("forgecode.agents.orchestrator.base.handle_planner_flow", fake_flow)
 
     orch = AgentOrchestrator(
         planner=DummyAgent(),

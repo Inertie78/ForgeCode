@@ -1,6 +1,6 @@
 # tests/agents/specialized/debugger/test_prompt_builder.py
 
-from agents.specialized.debugger.prompt_builder import build_user_prompt
+from forgecode.agents.specialized.debugger.prompt_builder import build_user_prompt
 
 
 class TestBuildUserPrompt:

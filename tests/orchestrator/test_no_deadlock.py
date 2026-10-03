@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 
-from agents.orchestrator.executor import execute_plan
+from forgecode.agents.orchestrator.executor import execute_plan
 
 
 class FakeArchitect:

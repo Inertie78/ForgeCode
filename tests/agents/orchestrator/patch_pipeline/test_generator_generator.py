@@ -4,8 +4,8 @@ from pathlib import Path
 
 import pytest
 
-from agents.orchestrator.patch_pipeline import meta as meta_utils
-from agents.orchestrator.patch_pipeline.generator.generator import (
+from forgecode.agents.orchestrator.patch_pipeline import meta as meta_utils
+from forgecode.agents.orchestrator.patch_pipeline.generator.generator import (
     generate_patch,
 )
 

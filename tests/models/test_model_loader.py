@@ -1,7 +1,7 @@
 # tests/test_model_loader.py
 
-from models.core.model_loader import ModelLoader
-from models.core.base import LLMConfig
+from forgecode.models.core.model_loader import ModelLoader
+from forgecode.models.core.base import LLMConfig
 
 
 class DummyModel:
@@ -11,7 +11,7 @@ class DummyModel:
 
 def test_model_loader(monkeypatch):
     monkeypatch.setattr(
-        "models.core.model_loader.BACKENDS",
+        "forgecode.models.core.model_loader.BACKENDS",
         {"dummy": DummyModel}
     )
 

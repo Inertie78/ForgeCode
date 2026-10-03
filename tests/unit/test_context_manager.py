@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import pytest
 
-from core.context.context_manager import ContextManager
+from forgecode.core.context.context_manager import ContextManager
 
 
 # ---------------------------------------------------------------------------

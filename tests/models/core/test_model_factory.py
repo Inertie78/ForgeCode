@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import pytest
 
-from models.core.model_factory import build_models
+from forgecode.models.core.model_factory import build_models
 
 
 # ---------------------------------------------------------------------------

@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from tools.patch.apply_patch.temp_writer import (
+from forgecode.tools.patch.apply_patch.temp_writer import (
     cleanup_temp,
     write_temp_patch,
 )

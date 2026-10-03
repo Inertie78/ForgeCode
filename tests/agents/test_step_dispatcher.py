@@ -1,7 +1,7 @@
 # tests/orchestrator/test_step_dispatcher.py
 
 import pytest
-from agents.orchestrator.step_dispatcher.dispatcher import StepDispatcher
+from forgecode.agents.orchestrator.step_dispatcher.dispatcher import StepDispatcher
 
 
 class DummyExecCtx:
@@ -18,7 +18,7 @@ async def test_dispatch_analysis(monkeypatch):
 
     # Patch le vrai handler utilisé par StepDispatcher
     monkeypatch.setattr(
-        "agents.orchestrator.step_dispatcher.handle_analysis",
+        "forgecode.agents.orchestrator.step_dispatcher.handle_analysis",
         fake_handler
     )
 
@@ -36,7 +36,7 @@ async def test_dispatch_patch(monkeypatch):
 
     # Patch le vrai handler utilisé par StepDispatcher
     monkeypatch.setattr(
-        "agents.orchestrator.step_dispatcher.edit.handle_patch",
+        "forgecode.agents.orchestrator.step_dispatcher.edit.handle_patch",
         fake_patch
     )
 

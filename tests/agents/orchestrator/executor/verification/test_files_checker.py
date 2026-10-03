@@ -9,7 +9,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from agents.orchestrator.executor.verification.files_checker import (
+from forgecode.agents.orchestrator.executor.verification.files_checker import (
     verify_fix_files,
 )
 

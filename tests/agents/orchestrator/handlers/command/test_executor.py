@@ -10,7 +10,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from agents.orchestrator.handlers.command.executor import (
+from forgecode.agents.orchestrator.handlers.command.executor import (
     execute_command_tool,
 )
 

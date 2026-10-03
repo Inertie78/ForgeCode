@@ -1,6 +1,6 @@
 # tests/agents/orchestrator/planner_flow/test_steps_cleanup.py
 
-from agents.orchestrator.planner_flow.steps_cleanup import (
+from forgecode.agents.orchestrator.planner_flow.steps_cleanup import (
     deduplicate_file_actions,
 )
 

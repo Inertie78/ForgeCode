@@ -2,11 +2,11 @@
 
 import pytest
 from pathlib import Path
-from models.core.config_loader import load_config
+from forgecode.models.core.config_loader import load_config
 
 
 def test_load_config_ok(tmp_path):
-    p = tmp_path / "models.json"
+    p = tmp_path / "forgecode.models.json"
     p.write_text('{"models": [{"name": "x", "model_name": "m", "backend": "b"}]}')
 
     data = load_config(p)

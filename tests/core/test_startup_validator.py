@@ -1,6 +1,6 @@
 # test_startup_validator.py
 
-from agents.orchestrator.startup_validator import StartupValidator
+from forgecode.agents.orchestrator.startup_validator import StartupValidator
 
 
 def test_startup_validator(monkeypatch):
@@ -9,7 +9,7 @@ def test_startup_validator(monkeypatch):
     def fake_validate():
         called["ok"] = True
 
-    monkeypatch.setattr("core.startup.validate_prompts_or_exit", fake_validate)
+    monkeypatch.setattr("forgecode.core.startup.validate_prompts_or_exit", fake_validate)
 
     StartupValidator().validate()
     assert called["ok"] is True

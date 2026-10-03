@@ -1,6 +1,6 @@
 # tests/test_autonomous_output_builder.py
 
-from agents.autonomous.output_builder import OutputBuilder
+from forgecode.agents.autonomous.output_builder import OutputBuilder
 
 
 def test_output_builder():

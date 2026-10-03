@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from tools.project.find_symbol.file_filter import (
+from forgecode.tools.project.find_symbol.file_filter import (
     has_valid_extension,
     is_ignored,
     should_process_file,

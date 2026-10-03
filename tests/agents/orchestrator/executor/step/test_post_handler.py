@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from agents.orchestrator.executor.step.post_handler import (
+from forgecode.agents.orchestrator.executor.step.post_handler import (
     handle_post_step,
 )
 
@@ -84,7 +84,7 @@ class TestFinishStep:
         mock_run_controlled,
     ):
         with patch(
-            "agents.orchestrator.executor.step.post_handler.log_finish"
+            "forgecode.agents.orchestrator.executor.step.post_handler.log_finish"
         ):
             result = await handle_post_step(
                 "finish",
@@ -158,7 +158,7 @@ class TestReviewStep:
         mock_run_controlled,
     ):
         with patch(
-            "agents.orchestrator.executor.step.post_handler"
+            "forgecode.agents.orchestrator.executor.step.post_handler"
             ".handle_review_step"
         ) as mock_handler:
             mock_handler.return_value = None
@@ -190,7 +190,7 @@ class TestTestStep:
         mock_run_controlled,
     ):
         with patch(
-            "agents.orchestrator.executor.step.post_handler"
+            "forgecode.agents.orchestrator.executor.step.post_handler"
             ".handle_test_step"
         ) as mock_handler:
             mock_handler.return_value = None

@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from agents.specialized.planner.context.builder import (
+from forgecode.agents.specialized.planner.context.builder import (
     build_context,
     build_context_snippet,
 )

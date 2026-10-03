@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from agents.orchestrator.patch_pipeline.hasher import hash_file
-from tools.patch.generate_patch_from_instructions.result_builder import (
+from forgecode.agents.orchestrator.patch_pipeline.hasher import hash_file
+from forgecode.tools.patch.generate_patch_from_instructions.result_builder import (
     _hash,
     _normalize,
 )

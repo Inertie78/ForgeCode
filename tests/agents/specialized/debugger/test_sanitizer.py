@@ -1,6 +1,6 @@
 # tests/agents/specialized/debugger/test_sanitizer.py
 
-from agents.specialized.debugger.sanitizer import sanitize_llm_output
+from forgecode.agents.specialized.debugger.sanitizer import sanitize_llm_output
 
 
 class TestSanitizeLlmOutput:

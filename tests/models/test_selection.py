@@ -1,8 +1,8 @@
 # tests/test_selection.py
 
-from models.core.model_manager import ModelManager
-from models.selection import select_default_model
-from models.core.base import LLMConfig
+from forgecode.models.core.model_manager import ModelManager
+from forgecode.models.selection import select_default_model
+from forgecode.models.core.base import LLMConfig
 
 
 def _cfg():

@@ -3,7 +3,7 @@
 from dataclasses import dataclass, field
 from typing import Any
 
-from agents.orchestrator.patch_pipeline.applier.result_interpreter import (
+from forgecode.agents.orchestrator.patch_pipeline.applier.result_interpreter import (
     interpret_apply_result,
 )
 

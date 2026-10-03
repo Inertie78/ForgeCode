@@ -1,7 +1,7 @@
 # tests/tools/test_ast_edit_tool.py
 
 import pytest
-from tools.ast.tool import ASTEditTool
+from forgecode.tools.ast.tool import ASTEditTool
 
 
 class DummyOps:
@@ -44,12 +44,12 @@ async def test_ast_edit_rename_symbol(monkeypatch, tmp_path):
     p.write_text("x = 1")
 
     monkeypatch.setattr(
-        "tools.ast.tool._core.ASTOperations",
+        "forgecode.tools.ast.tool._core.ASTOperations",
         lambda lang: DummyOps()
     )
 
     monkeypatch.setattr(
-        "tools.ast.reader.AstFileReader.read",
+        "forgecode.tools.ast.reader.AstFileReader.read",
         fake_read  # ← Maintenant async
     )
 
@@ -73,12 +73,12 @@ async def test_ast_edit_rename_function(monkeypatch, tmp_path):
     p.write_text("def hello(): pass")
 
     monkeypatch.setattr(
-        "tools.ast.tool._core.ASTOperations",
+        "forgecode.tools.ast.tool._core.ASTOperations",
         lambda lang: DummyOps()
     )
 
     monkeypatch.setattr(
-        "tools.ast.reader.AstFileReader.read",
+        "forgecode.tools.ast.reader.AstFileReader.read",
         fake_read
     )
 
@@ -100,12 +100,12 @@ async def test_ast_edit_delete_function(monkeypatch, tmp_path):
     p.write_text("def hello(): pass")
 
     monkeypatch.setattr(
-        "tools.ast.tool._core.ASTOperations",
+        "forgecode.tools.ast.tool._core.ASTOperations",
         lambda lang: DummyOps()
     )
 
     monkeypatch.setattr(
-        "tools.ast.reader.AstFileReader.read",
+        "forgecode.tools.ast.reader.AstFileReader.read",
         fake_read
     )
 
@@ -126,12 +126,12 @@ async def test_ast_edit_replace_body(monkeypatch, tmp_path):
     p.write_text("def greet(name): return 'Hello, ' + name")
 
     monkeypatch.setattr(
-        "tools.ast.tool._core.ASTOperations",
+        "forgecode.tools.ast.tool._core.ASTOperations",
         lambda lang: DummyOps()
     )
 
     monkeypatch.setattr(
-        "tools.ast.reader.AstFileReader.read",
+        "forgecode.tools.ast.reader.AstFileReader.read",
         fake_read
     )
 
@@ -157,12 +157,12 @@ async def test_ast_edit_insert_code(monkeypatch, tmp_path):
     p.write_text("print('Hello')")
 
     monkeypatch.setattr(
-        "tools.ast.tool._core.ASTOperations",
+        "forgecode.tools.ast.tool._core.ASTOperations",
         lambda lang: DummyOps()
     )
 
     monkeypatch.setattr(
-        "tools.ast.reader.AstFileReader.read",
+        "forgecode.tools.ast.reader.AstFileReader.read",
         fake_read
     )
 
@@ -189,12 +189,12 @@ async def test_ast_edit_unknown_operation(monkeypatch, tmp_path):
     p.write_text("x = 1")
 
     monkeypatch.setattr(
-        "tools.ast.tool._core.ASTOperations",
+        "forgecode.tools.ast.tool._core.ASTOperations",
         lambda lang: DummyOps()
     )
 
     monkeypatch.setattr(
-        "tools.ast.reader.AstFileReader.read",
+        "forgecode.tools.ast.reader.AstFileReader.read",
         fake_read
     )
 

@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import pytest
 
-from agents.specialized.planner.validators.edit.path_normalizer import (
+from forgecode.agents.specialized.planner.validators.edit.path_normalizer import (
     normalize_edit_path,
 )
 

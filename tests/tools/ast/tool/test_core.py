@@ -4,8 +4,8 @@ from pathlib import Path
 
 import pytest
 
-from tools.ast.tool import ASTEditTool
-from tools.ast.tool._core import ASTEditTool as CoreASTEditTool
+from forgecode.tools.ast.tool import ASTEditTool
+from forgecode.tools.ast.tool._core import ASTEditTool as CoreASTEditTool
 
 from .conftest import (
     FakeContext,

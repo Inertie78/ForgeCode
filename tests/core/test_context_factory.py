@@ -1,7 +1,7 @@
 # tests/test_context_factory.py
 
-from agents.orchestrator.context_factory import ContextFactory
-from agents.core.base_agent import AgentContext
+from forgecode.agents.orchestrator.context_factory import ContextFactory
+from forgecode.agents.core.base_agent import AgentContext
 
 
 def test_context_factory():

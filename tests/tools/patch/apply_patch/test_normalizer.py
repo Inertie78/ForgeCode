@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from tools.patch.apply_patch.normalizer import normalize_patch
+from forgecode.tools.patch.apply_patch.normalizer import normalize_patch
 
 
 def test_normalize_lf_untouched():

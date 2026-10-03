@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from tools.system.write_file import WriteFileTool
+from forgecode.tools.system.write_file import WriteFileTool
 
 
 class _TestSandbox:
