@@ -1,6 +1,6 @@
 # tests/test_task_score.py
 
-from models.selection.scoring.task_score import TaskScore
+from forgecode.models.selection.scoring.task_score import TaskScore
 
 
 def test_task_score_reasoning():

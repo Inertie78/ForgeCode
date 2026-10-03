@@ -21,7 +21,7 @@ from typing import Any
 
 from forgecode.core.config import RUNTIME_SETTINGS, get_settings
 from forgecode.core.context.context_manager import ContextManager
-from utils.prompts.loader import PromptLoader
+from forgecode.utils.prompts.loader import PromptLoader
 
 from forgecode.agents.core.base_agent import AgentContext, BaseAgent
 

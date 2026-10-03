@@ -10,7 +10,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from models.core.base import LLMConfig
+from forgecode.models.core.base import LLMConfig
 
 
 # ---------------------------------------------------------------------------

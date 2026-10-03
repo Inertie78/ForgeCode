@@ -2,8 +2,8 @@
 
 import pytest
 
-from models.backends.llama_cpp.llama_cpp_model import LlamaCppLLM
-from models.core.base import LLMConfig, CompletionRequest
+from forgecode.models.backends.llama_cpp.llama_cpp_model import LlamaCppLLM
+from forgecode.models.core.base import LLMConfig, CompletionRequest
 
 
 class DummyLlama:
@@ -81,7 +81,7 @@ class DummyLlama:
 async def test_llama_cpp_model_complete(monkeypatch):
     """Vérifie que complete() appelle create_chat_completion et parse le texte."""
     monkeypatch.setattr(
-        "models.backends.llama_cpp.llama_cpp_model.Llama",
+        "forgecode.models.backends.llama_cpp.llama_cpp_model.Llama",
         lambda *a, **k: DummyLlama(),
     )
 
@@ -107,7 +107,7 @@ async def test_llama_cpp_model_complete(monkeypatch):
 async def test_llama_cpp_model_stream(monkeypatch):
     """Vérifie que stream_completion() yield les tokens du stream."""
     monkeypatch.setattr(
-        "models.backends.llama_cpp.llama_cpp_model.Llama",
+        "forgecode.models.backends.llama_cpp.llama_cpp_model.Llama",
         lambda *a, **k: DummyLlama(),
     )
 
@@ -130,14 +130,14 @@ async def test_llama_cpp_model_stream(monkeypatch):
 async def test_llama_cpp_model_embed(monkeypatch):
     """Vérifie que embed() retourne les vecteurs du mock."""
     monkeypatch.setattr(
-        "models.backends.llama_cpp.llama_cpp_model.Llama",
+        "forgecode.models.backends.llama_cpp.llama_cpp_model.Llama",
         lambda *a, **k: DummyLlama(),
     )
 
     cfg = LLMConfig(model_name="m", extra={"model_path": "x"})
     m = LlamaCppLLM(cfg)
 
-    from models.core.base import EmbeddingsRequest
+    from forgecode.models.core.base import EmbeddingsRequest
 
     req = EmbeddingsRequest(texts=["a", "b"], config=m.config)
     res = await m.embed(req)

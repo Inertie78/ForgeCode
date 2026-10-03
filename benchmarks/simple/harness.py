@@ -31,7 +31,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Any, Optional
 
-from models.core import (
+from forgecode.models.core import (
     BaseLLM,
     CallMetrics,
     CompletionRequest,
@@ -174,7 +174,7 @@ class CellSummary:
 
 def _build_ollama_llm() -> BaseLLM:
     """Instancie OllamaLLM pour llama3.1:8b."""
-    from models.backends.ollama.ollama_model import OllamaLLM
+    from forgecode.models.backends.ollama.ollama_model import OllamaLLM
 
     config = LLMConfig(
         model_name=OLLAMA_MODEL_NAME,
@@ -187,7 +187,7 @@ def _build_ollama_llm() -> BaseLLM:
 
 def _build_llama_cpp_llm(n_gpu_layers: int) -> BaseLLM:
     """Instancie LlamaCppLLM pour le GGUF avec un n_gpu_layers donné."""
-    from models.backends.llama_cpp.llama_cpp_model import LlamaCppLLM
+    from forgecode.models.backends.llama_cpp.llama_cpp_model import LlamaCppLLM
 
     config = LLMConfig(
         model_name="llama3.1-8b-gguf",

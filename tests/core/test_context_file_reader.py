@@ -8,7 +8,7 @@ import pytest
 
 from forgecode.core.context.file_reader import ContextFileReader
 from forgecode.core.exceptions import SandboxError
-from sandbox.manager import SandboxManager
+from forgecode.sandbox.manager import SandboxManager
 
 
 class TestLegacyMode:

@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from models.core.base import CompletionRequest
+from forgecode.models.core.base import CompletionRequest
 
 
 # ---------------------------------------------------------------------------

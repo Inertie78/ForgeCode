@@ -9,7 +9,7 @@ from typing import Any
 
 import aiofiles
 
-from models.core.base import BaseLLM
+from forgecode.models.core.base import BaseLLM
 from forgecode.tools.base_tool import Tool, ToolResult
 
 from .constants import REJECT_TOKENS

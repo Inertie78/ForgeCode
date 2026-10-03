@@ -1,6 +1,6 @@
 # agents/react/templates.py
 
-from utils.templates.engine import TemplateEngine
+from forgecode.utils.templates.engine import TemplateEngine
 
 
 class ReactTemplateEngine:

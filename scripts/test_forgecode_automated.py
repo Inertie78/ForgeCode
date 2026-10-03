@@ -761,7 +761,7 @@ class ForgeCodeTester:
 
         try:
             from forgecode.agents.orchestrator.base import AgentOrchestrator
-            from models.core.bootstrap import (
+            from forgecode.models.core.bootstrap import (
                 load_models_from_config,
             )
 
@@ -772,7 +772,7 @@ class ForgeCodeTester:
                 models_config = (
                     PROJECT_ROOT
                     / "config"
-                    / "models.json"
+                    / "forgecode.models.json"
                 )
 
                 self._model_manager = (

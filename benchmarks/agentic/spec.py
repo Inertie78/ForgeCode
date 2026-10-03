@@ -35,7 +35,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Optional
 
-from models.core import BaseLLM, LLMConfig
+from forgecode.models.core import BaseLLM, LLMConfig
 
 
 # ---------------------------------------------------------------------------
@@ -186,7 +186,7 @@ def _build_ollama(spec: LLMSpec) -> BaseLLM:
     Note : Ollama gère le device en interne. spec.device est ignoré
     (déclaratif uniquement).
     """
-    from models.backends.ollama.ollama_model import OllamaLLM
+    from forgecode.models.backends.ollama.ollama_model import OllamaLLM
 
     config = LLMConfig(
         model_name=spec.model_id,
@@ -199,7 +199,7 @@ def _build_ollama(spec: LLMSpec) -> BaseLLM:
 
 def _build_llama_cpp(spec: LLMSpec) -> BaseLLM:
     """Construit un LlamaCppLLM en respectant device → n_gpu_layers."""
-    from models.backends.llama_cpp.llama_cpp_model import LlamaCppLLM
+    from forgecode.models.backends.llama_cpp.llama_cpp_model import LlamaCppLLM
 
     config = LLMConfig(
         model_name=spec.model_id,

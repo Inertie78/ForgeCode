@@ -46,7 +46,7 @@ async def test_react_loop_finish(monkeypatch):
         )
 
     monkeypatch.setattr(
-        "utils.templates.engine.TemplateEngine._load_file",
+        "forgecode.utils.templates.engine.TemplateEngine._load_file",
         lambda self, filename: fake_load_file(filename)
     )
 

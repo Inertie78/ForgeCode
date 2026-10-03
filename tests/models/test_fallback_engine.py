@@ -1,7 +1,7 @@
 # tests/test_fallback_engine.py
 
 import pytest
-from models.fallback.fallback_engine import FallbackEngine
+from forgecode.models.fallback.fallback_engine import FallbackEngine
 
 
 class DummyModel:

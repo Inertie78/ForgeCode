@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from forgecode.agents.core.base_agent import AgentContext
-from utils.templates.engine import TemplateEngine
+from forgecode.utils.templates.engine import TemplateEngine
 
 from .refactor_detector import RefactorDetector
 from .iteration_loop import AutonomousLoop

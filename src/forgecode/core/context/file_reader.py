@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 
 from forgecode.core.exceptions import SandboxError
-from sandbox.manager import SandboxManager
+from forgecode.sandbox.manager import SandboxManager
 
 MAX_FILE_SIZE = 200_000  # 200 KB
 

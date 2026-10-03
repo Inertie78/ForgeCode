@@ -6,7 +6,7 @@ import os
 import re
 from typing import Any
 
-from sandbox.manager import SandboxManager
+from forgecode.sandbox.manager import SandboxManager
 
 from .context_builder import ContextBuilder
 from .file_reader import ContextFileReader

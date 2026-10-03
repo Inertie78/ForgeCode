@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from forgecode.core.logger import LoggerManager
-from utils.json.extract import extract_json
+from forgecode.utils.json.extract import extract_json
 
 from .models import (
     invalid_result,

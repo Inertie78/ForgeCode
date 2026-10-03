@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from typing import Any, AsyncIterator, Optional
 
-from models.core.metrics import CallMetrics, MetricsCollector
-from models.core.vram_sampler import VramSampler
+from forgecode.models.core.metrics import CallMetrics, MetricsCollector
+from forgecode.models.core.vram_sampler import VramSampler
 
 import asyncio
 import httpx
@@ -14,7 +14,7 @@ import ollama
 from forgecode.core.config import RUNTIME_SETTINGS
 from forgecode.core.logger import LoggerManager
 
-from models.core.base import (
+from forgecode.models.core.base import (
     BaseLLM,
     CompletionRequest,
     CompletionResponse,

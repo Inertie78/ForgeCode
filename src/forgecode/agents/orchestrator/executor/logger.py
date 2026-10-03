@@ -13,7 +13,7 @@ import json
 from typing import Any
 
 from forgecode.core.logger import LoggerManager
-from utils.templates.engine import TemplateEngine
+from forgecode.utils.templates.engine import TemplateEngine
 
 # Nombre max de caractères loggés pour un résultat de step.
 # Au-delà, on tronque pour éviter de saturer les logs (list_files, etc.)

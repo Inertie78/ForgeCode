@@ -2,7 +2,7 @@
 
 from forgecode.core.config import get_settings
 from forgecode.core.logger import LoggerManager
-from utils.templates.engine import TemplateEngine
+from forgecode.utils.templates.engine import TemplateEngine
 
 
 class AutonomousLoop:

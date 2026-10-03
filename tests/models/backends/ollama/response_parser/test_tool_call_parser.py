@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from models.core.base import ToolCall
-from models.backends.ollama.response_parser.tool_call_parser import (
+from forgecode.models.core.base import ToolCall
+from forgecode.models.backends.ollama.response_parser.tool_call_parser import (
     parse_tool_calls,
 )
 

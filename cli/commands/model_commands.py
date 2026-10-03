@@ -4,10 +4,10 @@ from __future__ import annotations
 from pathlib import Path
 import json
 
-from models.core.model_loader import BACKENDS
-from models.selection.scoring.selector import ModelSelector
-from models.selection.task_router import TaskRouter
-from models.core.base import LLMConfig
+from forgecode.models.core.model_loader import BACKENDS
+from forgecode.models.selection.scoring.selector import ModelSelector
+from forgecode.models.selection.task_router import TaskRouter
+from forgecode.models.core.base import LLMConfig
 
 
 class ModelCommands:

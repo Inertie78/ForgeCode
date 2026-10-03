@@ -5,8 +5,8 @@ from __future__ import annotations
 import asyncio
 from typing import Any, Optional
 
-from models.core.metrics import CallMetrics, MetricsCollector
-from models.core.vram_sampler import VramSampler
+from forgecode.models.core.metrics import CallMetrics, MetricsCollector
+from forgecode.models.core.vram_sampler import VramSampler
 
 
 # Fallback si aucun timeout n'est fourni explicitement.

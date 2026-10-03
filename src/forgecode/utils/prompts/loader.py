@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 
-from utils.files.read_markdown import MarkdownLoader
+from forgecode.utils.files.read_markdown import MarkdownLoader
 
 
 class PromptLoader:

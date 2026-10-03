@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any, Dict
 
 from forgecode.agents.core.base_agent import BaseAgent, AgentContext
-from utils.prompts.loader import PromptLoader
+from forgecode.utils.prompts.loader import PromptLoader
 
 from .auto_approve import should_auto_approve
 from .content_fetcher import get_review_content

@@ -7,10 +7,10 @@ from typing import Any
 
 import typer
 
-from models.core.bootstrap import load_models_from_config
-from models.core.model_manager import ModelManager
-from models.selection.scoring.selector import ModelSelector
-from models.selection.task_router import TaskRouter
+from forgecode.models.core.bootstrap import load_models_from_config
+from forgecode.models.core.model_manager import ModelManager
+from forgecode.models.selection.scoring.selector import ModelSelector
+from forgecode.models.selection.task_router import TaskRouter
 
 app = typer.Typer(add_completion=False)
 

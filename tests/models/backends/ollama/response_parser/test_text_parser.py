@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from models.backends.ollama.response_parser.text_parser import (
+from forgecode.models.backends.ollama.response_parser.text_parser import (
     parse_text,
 )
 

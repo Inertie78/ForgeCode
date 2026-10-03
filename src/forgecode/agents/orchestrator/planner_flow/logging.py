@@ -4,7 +4,7 @@
 
 from __future__ import annotations
 
-from utils.templates.engine import TemplateEngine
+from forgecode.utils.templates.engine import TemplateEngine
 
 tpl = TemplateEngine(
     base_paths=[

@@ -6,7 +6,7 @@ from typing import Any
 
 from forgecode.core.context.context_manager import ContextManager
 from forgecode.core.logger import LoggerManager
-from memory.manager import MemoryManager
+from forgecode.memory.manager import MemoryManager
 
 from forgecode.agents.orchestrator.agent_factory import AgentFactory
 from forgecode.agents.orchestrator.backup_manager import FileBackupManager

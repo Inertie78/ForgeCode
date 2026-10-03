@@ -5,9 +5,9 @@ from __future__ import annotations
 from typing import Any, Dict
 
 from forgecode.core.config import get_settings
-from models.core.base import CompletionRequest
-from utils.json.extract import extract_json
-from utils.prompts.loader import PromptLoader
+from forgecode.models.core.base import CompletionRequest
+from forgecode.utils.json.extract import extract_json
+from forgecode.utils.prompts.loader import PromptLoader
 
 from forgecode.agents.core.base_agent import AgentContext, BaseAgent
 

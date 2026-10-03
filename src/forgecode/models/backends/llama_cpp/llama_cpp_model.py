@@ -12,14 +12,14 @@ from llama_cpp.llama_types import (
     CreateChatCompletionStreamResponse,
 )
 
-from models.core.base import (
+from forgecode.models.core.base import (
     BaseLLM,
     CompletionRequest,
     CompletionResponse,
     EmbeddingsRequest,
     EmbeddingsResponse,
 )
-from models.core.metrics import CallMetrics
+from forgecode.models.core.metrics import CallMetrics
 
 from .call_adapter import LlamaCppCaller
 from .response_parser import LlamaCppParser

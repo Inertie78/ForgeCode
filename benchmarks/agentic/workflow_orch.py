@@ -35,7 +35,7 @@ Design :
 from __future__ import annotations
 
 
-from models.core.bootstrap import load_models_from_config
+from forgecode.models.core.bootstrap import load_models_from_config
 from forgecode.agents.orchestrator.base import AgentOrchestrator
 from forgecode.agents.orchestrator.config import OrchestratorConfig
 

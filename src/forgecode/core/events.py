@@ -55,7 +55,7 @@ class EventBus:
             - "agent.step"
             - "llm.request"
             - "llm.response"
-            - "memory.write"
+            - "forgecode.memory.write"
             - etc.
         """
         if event_type not in self._listeners:

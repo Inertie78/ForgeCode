@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from models.backends.ollama.response_parser.special_tokens import (
+from forgecode.models.backends.ollama.response_parser.special_tokens import (
     clean_special_tokens,
 )
 

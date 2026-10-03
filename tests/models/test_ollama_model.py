@@ -1,8 +1,8 @@
 # tests/test_ollama_model.py
 
 import pytest
-from models.backends.ollama.ollama_model import OllamaLLM
-from models.core.base import LLMConfig, CompletionRequest
+from forgecode.models.backends.ollama.ollama_model import OllamaLLM
+from forgecode.models.core.base import LLMConfig, CompletionRequest
 
 
 class DummyClient:

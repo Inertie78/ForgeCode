@@ -1,7 +1,7 @@
 # tests/test_ollama_call_adapter.py
 
 import pytest
-from models.backends.ollama.call_adapter import OllamaCallAdapter
+from forgecode.models.backends.ollama.call_adapter import OllamaCallAdapter
 
 
 class DummyClient:

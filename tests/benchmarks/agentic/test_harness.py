@@ -50,7 +50,7 @@ class FakeLLMFactory:
         self.call_count = 0
 
     def __call__(self):
-        from models.core import CompletionRequest, CompletionResponse, LLMConfig
+        from forgecode.models.core import CompletionRequest, CompletionResponse, LLMConfig
 
         factory = self
 
@@ -253,7 +253,7 @@ async def test_run_benchmark_build_failure_continues():
     def _build(spec):
         if spec.spec_id == "broken":
             raise RuntimeError("boom")
-        from models.core import CompletionRequest, CompletionResponse, LLMConfig
+        from forgecode.models.core import CompletionRequest, CompletionResponse, LLMConfig
 
         class _Ok:
             def __init__(self):

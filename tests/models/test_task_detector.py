@@ -1,6 +1,6 @@
 # tests/test_task_detector.py
 
-from models.selection.task_detector import TaskDetector
+from forgecode.models.selection.task_detector import TaskDetector
 
 
 def test_task_detector_analysis():

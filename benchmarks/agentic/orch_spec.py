@@ -101,7 +101,7 @@ class OrchSpec:
         return cls(
             spec_id=spec_id,
             models_config_path=path,
-            label=label or path.name,
+            label=label or f"forgecode.{path.name}",
         )
 
 

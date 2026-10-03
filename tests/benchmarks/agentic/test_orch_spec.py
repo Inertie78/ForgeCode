@@ -32,7 +32,7 @@ class TestOrchSpec:
     def test_from_path(self):
         spec = OrchSpec.from_path(Path("config/models.json"))
         assert spec.spec_id == f"{ORCH_SPEC_PREFIX}::models.json"
-        assert spec.label == "models.json"
+        assert spec.label == "forgecode.models.json"
         assert spec.models_config_path == Path("config/models.json")
 
     def test_from_path_with_label(self):

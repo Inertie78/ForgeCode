@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any, Dict
 
 from forgecode.tools.base_tool import Tool, ToolResult
-from utils.code.ast_editor import ASTEditor
+from forgecode.utils.code.ast_editor import ASTEditor
 
 
 class CodeMapperTool(Tool):

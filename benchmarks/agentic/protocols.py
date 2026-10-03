@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from typing import Protocol, runtime_checkable
 
-from models.core import CompletionRequest, CompletionResponse, LLMConfig
+from forgecode.models.core import CompletionRequest, CompletionResponse, LLMConfig
 
 
 @runtime_checkable

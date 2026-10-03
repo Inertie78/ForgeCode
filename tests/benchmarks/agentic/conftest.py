@@ -22,7 +22,7 @@ from pathlib import Path
 
 import pytest
 
-from models.core import CompletionRequest, CompletionResponse, LLMConfig
+from forgecode.models.core import CompletionRequest, CompletionResponse, LLMConfig
 
 
 # ---------------------------------------------------------------------------

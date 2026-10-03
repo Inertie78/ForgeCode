@@ -2,7 +2,7 @@
 
 import pytest
 
-from models.backends.ollama.text_cleaner import clean_text
+from forgecode.models.backends.ollama.text_cleaner import clean_text
 
 
 class TestCleanTextEmpty:

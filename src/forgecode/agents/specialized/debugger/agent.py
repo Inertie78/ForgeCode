@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from forgecode.core.logger import LoggerManager
-from utils.prompts.loader import PromptLoader
+from forgecode.utils.prompts.loader import PromptLoader
 
 from forgecode.agents.core.base_agent import BaseAgent, AgentContext
 from .detection import is_patch_related_operation

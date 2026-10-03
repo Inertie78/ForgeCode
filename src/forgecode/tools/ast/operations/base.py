@@ -6,7 +6,7 @@ from __future__ import annotations
 from typing import Any
 
 from forgecode.core.logger import LoggerManager
-from utils.code.ast_editor import ASTEditor
+from forgecode.utils.code.ast_editor import ASTEditor
 
 def _editor_factory(language: str) -> ASTEditor:
     """Factory remplaçable en test."""

@@ -21,7 +21,7 @@ from unittest.mock import patch
 
 import pytest
 
-from models.core.base import (
+from forgecode.models.core.base import (
     BaseLLM,
     CompletionRequest,
     CompletionResponse,
@@ -29,8 +29,8 @@ from models.core.base import (
     EmbeddingsResponse,
     LLMConfig,
 )
-from models.core.metrics import CallMetrics, MetricsCollector
-from models.core.vram_sampler import (
+from forgecode.models.core.metrics import CallMetrics, MetricsCollector
+from forgecode.models.core.vram_sampler import (
     SamplerSnapshot,
     VramSampler,
     _read_process_ram_mb,
@@ -317,7 +317,7 @@ def test_sampler_snapshot_to_dict():
 def test_sampler_handles_missing_nvidia_smi():
     """Sans nvidia-smi, la VRAM reste à 0, la RAM continue."""
     with patch(
-        "models.core.vram_sampler.shutil.which",
+        "forgecode.models.core.vram_sampler.shutil.which",
         return_value=None,
     ):
         sampler = VramSampler(interval_s=0.05)
@@ -384,7 +384,7 @@ def test_llama_cpp_caller_stream_sets_ttft_and_latency():
     Utilise un générateur factice qui yield 3 chunks avec un
     délai entre chaque, sans dépendre de llama_cpp.
     """
-    from models.backends.llama_cpp.call_adapter import LlamaCppCaller
+    from forgecode.models.backends.llama_cpp.call_adapter import LlamaCppCaller
 
     caller = LlamaCppCaller()
 

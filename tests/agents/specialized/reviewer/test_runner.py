@@ -161,7 +161,7 @@ class TestExtractJsonBehaviour:
     """
 
     def test_extract_json_invalid_text_returns_or_raises(self):
-        from utils.json.extract import extract_json
+        from forgecode.utils.json.extract import extract_json
 
         try:
             result = extract_json("not json")

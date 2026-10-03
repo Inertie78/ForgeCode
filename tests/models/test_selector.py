@@ -1,6 +1,6 @@
 # tests/test_selector.py
 
-from models.selection.scoring.selector import ModelSelector
+from forgecode.models.selection.scoring.selector import ModelSelector
 
 
 class DummyCfg:

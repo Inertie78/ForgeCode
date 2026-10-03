@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from models.backends.ollama.response_parser.constants import (
+from forgecode.models.backends.ollama.response_parser.constants import (
     COMPLETION_TOKEN_KEYS,
     CONTEXT_WINDOW_KEYS,
     PROMPT_TOKEN_KEYS,

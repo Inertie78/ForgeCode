@@ -5,7 +5,7 @@ from __future__ import annotations
 from forgecode.core.logger import LoggerManager
 from typing import Any
 
-from models.core.base import BaseLLM
+from forgecode.models.core.base import BaseLLM
 
 from .constants import FALLBACK_MODEL_ROLES, PREFERRED_ROLE
 

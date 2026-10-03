@@ -6,9 +6,9 @@ import json
 from typing import Dict, Any
 
 from ..core.base_agent import BaseAgent, AgentContext
-from utils.prompts.loader import PromptLoader
+from forgecode.utils.prompts.loader import PromptLoader
 from forgecode.core.logger import LoggerManager
-from utils.json.extract import extract_json
+from forgecode.utils.json.extract import extract_json
 from .reviewer.normalize import normalize_review
 
 logger = LoggerManager.get_logger(__name__)

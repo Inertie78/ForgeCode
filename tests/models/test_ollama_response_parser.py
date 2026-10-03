@@ -1,6 +1,6 @@
 # tests/test_ollama_response_parser.py
 
-from models.backends.ollama.response_parser import OllamaResponseParser
+from forgecode.models.backends.ollama.response_parser import OllamaResponseParser
 
 
 def test_response_parser_text():

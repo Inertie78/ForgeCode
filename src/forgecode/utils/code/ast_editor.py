@@ -1,7 +1,7 @@
 # utils/code/ast_editor.py
 
 from __future__ import annotations
-from languages.registry import LanguageRegistry
+from forgecode.languages.registry import LanguageRegistry
 
 
 class ASTEditor:

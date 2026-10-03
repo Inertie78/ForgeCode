@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from typing import Optional
 
-from models.backends.ollama.text_extractor import extract_text_from_response
+from forgecode.models.backends.ollama.text_extractor import extract_text_from_response
 
 
 @dataclass

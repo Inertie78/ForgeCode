@@ -41,7 +41,7 @@ def project_root(tmp_path: Path) -> Path:
     )
 
     # utils.py
-    (tmp_path / "utils.py").write_text(
+    (tmp_path / "forgecode.utils.py").write_text(
         "def helper():\n"
         "    pass\n"
         "\n"

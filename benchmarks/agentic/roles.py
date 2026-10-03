@@ -31,7 +31,7 @@ import json
 from typing import Any
 
 from benchmarks.agentic.protocols import LLMProtocol
-from models.core import (
+from forgecode.models.core import (
     CompletionRequest,
     LLMConfig,
 )

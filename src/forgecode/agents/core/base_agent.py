@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Protocol
 
-from models.core.base import BaseLLM
+from forgecode.models.core.base import BaseLLM
 from forgecode.core.logger import LoggerManager
 from difflib import get_close_matches
 

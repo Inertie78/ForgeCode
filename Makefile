@@ -5,7 +5,7 @@
 DOCKER_COMPOSE := docker-compose.yml
 PYTHON := python3
 
-SRC := src/forgecode/core src/forgecode/agents src/forgecode/tools sandbox utils models
+SRC := src/forgecode/core src/forgecode/agents src/forgecode/tools src/forgecode/sandbox src/forgecode/utils src/forgecode/models src/forgecode/memory src/forgecode/languages
 EXCLUDES := vendor,node_modules,.venv,.old
 
 XENON := xenon

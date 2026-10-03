@@ -20,7 +20,7 @@ import json
 import re
 from typing import Any
 
-from utils.json.extract import extract_json
+from forgecode.utils.json.extract import extract_json
 
 from .intelligent_fallback import build_intelligent_fallback
 from ..reordering import reorder_steps

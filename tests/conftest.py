@@ -8,7 +8,7 @@ from forgecode.agents.core.base_agent import AgentContext
 from forgecode.agents.orchestrator.tool_registry import ToolRegistry
 from forgecode.agents.orchestrator.base import AgentOrchestrator
 
-from models.core.base import (
+from forgecode.models.core.base import (
     BaseLLM,
     LLMConfig,
     CompletionRequest,

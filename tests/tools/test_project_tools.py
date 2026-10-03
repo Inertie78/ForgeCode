@@ -75,7 +75,7 @@ async def test_generate_architecture(tmp_path):
     # Créer une structure de projet de test
     (tmp_path / "src").mkdir()
     (tmp_path / "src" / "main.py").write_text("def main(): pass")
-    (tmp_path / "src" / "utils.py").write_text("def util(): pass")
+    (tmp_path / "src" / "forgecode.utils.py").write_text("def util(): pass")
 
     tool = GenerateArchitectureTool()
     result = await tool.run(root=str(tmp_path), max_depth=3)

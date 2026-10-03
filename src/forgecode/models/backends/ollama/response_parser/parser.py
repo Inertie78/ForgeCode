@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from models.core.base import ToolCall
+from forgecode.models.core.base import ToolCall
 
 from .special_tokens import clean_special_tokens
 from .stats_updater import update_stats

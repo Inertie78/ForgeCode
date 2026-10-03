@@ -3,8 +3,8 @@
 import pytest
 from forgecode.agents.specialized.reviewer_strict import ReviewerStrictAgent
 from forgecode.agents.core.base_agent import AgentContext
-from models.core.base import BaseLLM
-from models.core.base import LLMConfig  # <- importe la vraie config LLM
+from forgecode.models.core.base import BaseLLM
+from forgecode.models.core.base import LLMConfig  # <- importe la vraie config LLM
 
 
 class DummyLLM(BaseLLM):

@@ -1,6 +1,6 @@
 # tests/test_base_score.py
 
-from models.selection.scoring.base_score import BaseScore
+from forgecode.models.selection.scoring.base_score import BaseScore
 
 
 def test_base_score_simple():
