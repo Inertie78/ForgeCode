@@ -142,7 +142,10 @@ def _build_critical_rules() -> str:
         "to discover available files. Never assume a file exists.\n"
         "7. If you need to execute a command (e.g., run tests, "
         "install packages), use the 'execute' type with "
-        "'run_command'.\n\n"
+        "'run_command'.\n"
+        "8. Use 'analysis' ONLY when the task is genuinely "
+        "ambiguous or requires understanding the codebase first. "
+        "NEVER use it for simple, well-defined tasks.\n\n"
     )
 
 
@@ -180,7 +183,10 @@ def _build_tool_rules() -> str:
         "diagram (type 'edit')\n"
         "13. Use 'read_file' to READ a file (type 'read')\n"
         "14. Use 'run_command' to EXECUTE a shell command "
-        "(type 'execute')\n\n"
+        "(type 'execute')\n"
+        "15. Use 'analysis' to REQUEST AN ANALYSIS from the "
+        "AnalysisAgent when the task is ambiguous or complex. "
+        "DO NOT use it for simple tasks. (type 'analysis')\n\n"
         "The path must be from the list above for modifications.\n"
         "Never invent a file path without first listing available "
         "files.\n"
@@ -283,6 +289,13 @@ def _build_examples() -> str:
         "(USE THIS for running tests, checking installations):\n"
         '{"type": "execute", "tool": "run_command", '
         '"command": "pytest", "timeout": 30}\n\n'
+
+        # Analysis example (rare, only for ambiguous tasks)
+        "Example for requesting an analysis "
+        "(USE THIS ONLY when the task is ambiguous or complex):\n"
+        '{"type": "analysis", "content": '
+        '"Analyze the codebase structure to determine '
+        'where to add the new feature."}\n\n'
     )
 
 
