@@ -143,13 +143,23 @@ def tool_registry(ctx):
 
 
 @pytest.fixture
-def orch(tool_registry, ctx, tmp_path):
+def orch(tool_registry, ctx, tmp_path, monkeypatch):
     file_path = tmp_path / "sample.py"
 
     orchestrator = AgentOrchestrator(
         llm=DummyLLM(str(file_path)),
         tools=tool_registry,
         workspace_root=ctx.workspace_root,
+    )
+
+    # 🎯 NOUVEAU : mocker le reviewer pour éviter l'appel Ollama
+    async def fake_review_step(*args, **kwargs):
+        """Faux reviewer : approuve toujours."""
+        return None
+
+    monkeypatch.setattr(
+        "forgecode.agents.orchestrator.step_dispatcher.handle_review_step",
+        fake_review_step,
     )
 
     class OrchestratorWrapper:

@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+import os
+
 from typing import Any
 
 from forgecode.core.logger import LoggerManager
@@ -101,6 +103,70 @@ async def _execute_and_merge(
 
     return result, meta_exec
 
+# ---------------------------------------------------------------------------
+# Review auto-injection
+# ---------------------------------------------------------------------------
+
+def _plan_has_review_step(plan: dict[str, Any]) -> bool:
+    """Vérifie si le plan contient déjà un step review."""
+    steps = plan.get("steps") or []
+    if not isinstance(steps, list):
+        return False
+    return any(
+        isinstance(s, dict) and s.get("type") == "review"
+        for s in steps
+    )
+
+
+def _plan_has_edit_step(plan: dict[str, Any]) -> bool:
+    """Vérifie si le plan contient au moins un step d'édition."""
+    from ..executor.review.plan_analyzer import plan_has_edits
+    return plan_has_edits(plan)
+
+
+def _ensure_review_step(plan: dict[str, Any]) -> dict[str, Any]:
+    """
+    Injecte un step "review" AVANT le step "finish" si nécessaire.
+
+    Désactivable via FORGECODE_DISABLE_AUTO_REVIEW=1.
+    """
+
+    if os.environ.get("FORGECODE_DISABLE_AUTO_REVIEW") == "1":
+        return plan
+
+    if not _plan_has_edit_step(plan):
+        return plan
+
+    if _plan_has_review_step(plan):
+        return plan
+
+    steps = plan.get("steps") or []
+    if not isinstance(steps, list):
+        return plan
+
+    finish_index = None
+    for i, step in enumerate(steps):
+        if isinstance(step, dict) and step.get("type") == "finish":
+            finish_index = i
+            break
+
+    new_steps = list(steps)
+    review_step = {"type": "review"}
+
+    if finish_index is not None:
+        new_steps.insert(finish_index, review_step)
+    else:
+        new_steps.append(review_step)
+
+    new_plan = dict(plan)
+    new_plan["steps"] = new_steps
+
+    logger.info(
+        "🔍 [PLANNER_FLOW] Injected automatic review step "
+        "before finish (plan has edits, no review present)"
+    )
+
+    return new_plan
 
 # ---------------------------------------------------------------------------
 # Review / debugger
@@ -262,6 +328,9 @@ async def _run_iteration(
                 invalid_plan_meta("[Planner] Plan non structuré"),
             ),
         )
+
+    # NOUVEAU : injecter un step review automatique
+    prepared_plan = _ensure_review_step(prepared_plan)
 
     result, meta_exec = await _execute_and_merge(
         orch, ctx, prepared_plan, meta
