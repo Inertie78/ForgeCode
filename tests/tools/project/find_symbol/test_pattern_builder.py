@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from tools.project.find_symbol.pattern_builder import (
+from forgecode.tools.project.find_symbol.pattern_builder import (
     get_extensions_for_language,
     get_languages,
     get_patterns_for_language,

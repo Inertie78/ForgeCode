@@ -3,10 +3,10 @@
 import pytest
 from pathlib import Path
 
-from tools.project.summarize_project import SummarizeProjectTool
-from tools.project.analyze_dependencies import AnalyzeDependenciesTool
-from tools.project.generate_architecture import GenerateArchitectureTool
-from tools.project.find_symbol import FindSymbolTool
+from forgecode.tools.project.summarize_project import SummarizeProjectTool
+from forgecode.tools.project.analyze_dependencies import AnalyzeDependenciesTool
+from forgecode.tools.project.generate_architecture import GenerateArchitectureTool
+from forgecode.tools.project.find_symbol import FindSymbolTool
 
 
 @pytest.mark.asyncio

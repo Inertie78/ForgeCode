@@ -8,11 +8,11 @@ from pathlib import Path
 
 import pytest
 
-from tools.system.run_tests.report import (
+from forgecode.tools.system.run_tests.report import (
     parse_raw_output,
     read_report,
 )
-from tools.system.run_tests.result import build_result
+from forgecode.tools.system.run_tests.result import build_result
 
 
 # ============================================================================

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from tools.patch.apply_patch.header_validator import validate_headers
+from forgecode.tools.patch.apply_patch.header_validator import validate_headers
 
 
 def test_valid_headers():

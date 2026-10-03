@@ -2,8 +2,8 @@
 
 import pytest
 
-from tools.shell.shell_security import ShellSecurity, ShellSecurityTool
-from tools.shell.process_manager import ProcessManagerTool
+from forgecode.tools.shell.shell_security import ShellSecurity, ShellSecurityTool
+from forgecode.tools.shell.process_manager import ProcessManagerTool
 
 
 def test_shell_security_validate():

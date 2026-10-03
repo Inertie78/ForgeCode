@@ -11,7 +11,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from tools.base_tool import ToolResult   # 👈 IMPORT DU VRAI ToolResult
+from forgecode.tools.base_tool import ToolResult   # 👈 IMPORT DU VRAI ToolResult
 
 
 # ---------------------------------------------------------------------------

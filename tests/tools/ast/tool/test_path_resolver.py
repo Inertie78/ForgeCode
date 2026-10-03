@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from tools.ast.tool.path_resolver import (
+from forgecode.tools.ast.tool.path_resolver import (
     _resolve_via_workspace,
     resolve_path_in_sandbox,
 )

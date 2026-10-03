@@ -2,7 +2,7 @@
 
 import pytest
 
-from tools.ast.tool._async_result import _AsyncResult
+from forgecode.tools.ast.tool._async_result import _AsyncResult
 
 
 async def _simple_coro():

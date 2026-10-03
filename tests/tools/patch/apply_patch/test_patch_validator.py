@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from tools.patch.apply_patch.patch_validator import validate_patch
+from forgecode.tools.patch.apply_patch.patch_validator import validate_patch
 from tests.tools.patch.apply_patch import conftest as fixtures
 
 
@@ -103,27 +103,27 @@ class TestParseHunkHeader:
     """Tests unitaires du parser de header @@ (refactoring C → A)."""
 
     def test_basic(self):
-        from tools.patch.generate_patch_from_instructions.patch_validator import (
+        from forgecode.tools.patch.generate_patch_from_instructions.patch_validator import (
             _parse_hunk_header,
         )
         assert _parse_hunk_header("@@ -1,3 +1,4 @@") == (3, 4)
 
     def test_counts_default_to_one(self):
         """@@ -1 +1 @@ → counts implicites à 1."""
-        from tools.patch.generate_patch_from_instructions.patch_validator import (
+        from forgecode.tools.patch.generate_patch_from_instructions.patch_validator import (
             _parse_hunk_header,
         )
         assert _parse_hunk_header("@@ -1 +1 @@") == (1, 1)
 
     def test_with_context(self):
         """@@ -10,2 +20,3 @@ def foo(): → counts ok."""
-        from tools.patch.generate_patch_from_instructions.patch_validator import (
+        from forgecode.tools.patch.generate_patch_from_instructions.patch_validator import (
             _parse_hunk_header,
         )
         assert _parse_hunk_header("@@ -10,2 +20,3 @@ def foo():") == (2, 3)
 
     def test_invalid(self):
-        from tools.patch.generate_patch_from_instructions.patch_validator import (
+        from forgecode.tools.patch.generate_patch_from_instructions.patch_validator import (
             _parse_hunk_header,
         )
         assert _parse_hunk_header("not a header") is None

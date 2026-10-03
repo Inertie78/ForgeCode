@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from tools.system.append_file import (
+from forgecode.tools.system.append_file import (
     AppendFileArgs,
     AppendFileTool,
 )

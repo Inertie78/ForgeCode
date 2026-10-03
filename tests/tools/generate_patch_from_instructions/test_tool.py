@@ -2,7 +2,7 @@
 
 import pytest
 
-from tools.patch.generate_patch_from_instructions.tool import (
+from forgecode.tools.patch.generate_patch_from_instructions.tool import (
     GeneratePatchFromInstructionsTool,
 )
 

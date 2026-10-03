@@ -1,6 +1,6 @@
 # tests/tools/patch/generate_patch_from_instructions/test_patch_validator.py
 
-from tools.patch.generate_patch_from_instructions.patch_validator import (
+from forgecode.tools.patch.generate_patch_from_instructions.patch_validator import (
     validate_generated_patch,
 )
 

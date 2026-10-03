@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from tools.patch.apply_patch.hunk_parser import (
+from forgecode.tools.patch.apply_patch.hunk_parser import (
     is_hunk_header,
     parse_hunk_header,
 )

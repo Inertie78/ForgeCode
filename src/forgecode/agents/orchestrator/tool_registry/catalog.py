@@ -15,9 +15,9 @@ from typing import Any, Callable
 # PATCH
 # ============================================================================
 
-from tools.patch.apply_patch import ApplyPatchTool
-from tools.patch.generate_diff import GenerateDiffTool
-from tools.patch.generate_patch_from_instructions import (
+from forgecode.tools.patch.apply_patch import ApplyPatchTool
+from forgecode.tools.patch.generate_diff import GenerateDiffTool
+from forgecode.tools.patch.generate_patch_from_instructions import (
     GeneratePatchFromInstructionsTool,
 )
 
@@ -25,59 +25,59 @@ from tools.patch.generate_patch_from_instructions import (
 # SYSTEM
 # ============================================================================
 
-from tools.system.append_file import AppendFileTool
-from tools.system.create_directory import CreateDirectoryTool
-from tools.system.delete_file import DeleteFileTool
-from tools.system.edit_file import EditFileTool
-from tools.system.file_exists import FileExistsTool
-from tools.system.list_files import ListFilesTool
-from tools.system.read_file import ReadFileTool
-from tools.system.run_command import RunCommandTool
-from tools.system.run_tests import RunTestsTool
-from tools.system.search_in_files import SearchInFilesTool
-from tools.system.write_file import WriteFileTool
+from forgecode.tools.system.append_file import AppendFileTool
+from forgecode.tools.system.create_directory import CreateDirectoryTool
+from forgecode.tools.system.delete_file import DeleteFileTool
+from forgecode.tools.system.edit_file import EditFileTool
+from forgecode.tools.system.file_exists import FileExistsTool
+from forgecode.tools.system.list_files import ListFilesTool
+from forgecode.tools.system.read_file import ReadFileTool
+from forgecode.tools.system.run_command import RunCommandTool
+from forgecode.tools.system.run_tests import RunTestsTool
+from forgecode.tools.system.search_in_files import SearchInFilesTool
+from forgecode.tools.system.write_file import WriteFileTool
 
 # ============================================================================
 # GIT
 # ============================================================================
 
-from tools.git.git_commit import GitCommitTool
-from tools.git.git_diff import GitDiffTool
-from tools.git.git_revert import GitRevertTool
-from tools.git.git_status import GitStatusTool
+from forgecode.tools.git.git_commit import GitCommitTool
+from forgecode.tools.git.git_diff import GitDiffTool
+from forgecode.tools.git.git_revert import GitRevertTool
+from forgecode.tools.git.git_status import GitStatusTool
 
 # ============================================================================
 # AST
 # ============================================================================
 
-from tools.ast.tool import ASTEditTool
-from tools.ast.symbol_finder import SymbolFinderTool
-from tools.ast.rename_symbol import RenameSymbolTool
-from tools.ast.extract_functions import ExtractFunctionsTool
-from tools.ast.code_mapper import CodeMapperTool
+from forgecode.tools.ast.tool import ASTEditTool
+from forgecode.tools.ast.symbol_finder import SymbolFinderTool
+from forgecode.tools.ast.rename_symbol import RenameSymbolTool
+from forgecode.tools.ast.extract_functions import ExtractFunctionsTool
+from forgecode.tools.ast.code_mapper import CodeMapperTool
 
 # ============================================================================
 # PROJECT
 # ============================================================================
 
-from tools.project.summarize_project import SummarizeProjectTool
-from tools.project.analyze_dependencies import AnalyzeDependenciesTool
-from tools.project.generate_architecture import GenerateArchitectureTool
-from tools.project.find_symbol import FindSymbolTool
+from forgecode.tools.project.summarize_project import SummarizeProjectTool
+from forgecode.tools.project.analyze_dependencies import AnalyzeDependenciesTool
+from forgecode.tools.project.generate_architecture import GenerateArchitectureTool
+from forgecode.tools.project.find_symbol import FindSymbolTool
 
 # ============================================================================
 # SHELL
 # ============================================================================
 
-from tools.shell.process_manager import ProcessManagerTool
-from tools.shell.shell_security import ShellSecurityTool
+from forgecode.tools.shell.process_manager import ProcessManagerTool
+from forgecode.tools.shell.shell_security import ShellSecurityTool
 
 # ============================================================================
 # WEB
 # ============================================================================
 
-from tools.web.search_web import SearchWebTool
-from tools.web.scrape_url import ScrapeUrlTool
+from forgecode.tools.web.search_web import SearchWebTool
+from forgecode.tools.web.scrape_url import ScrapeUrlTool
 
 
 # ============================================================================

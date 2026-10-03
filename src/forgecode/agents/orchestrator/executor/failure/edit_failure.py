@@ -36,7 +36,7 @@ import json
 from typing import Any
 
 from forgecode.core.logger import LoggerManager
-from tools.base_tool import ToolResult
+from forgecode.tools.base_tool import ToolResult
 
 from ..constants import (
     ERROR_TYPE_EDIT_FAILED,

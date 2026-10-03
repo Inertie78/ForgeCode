@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from tools.ast.tool.code_mapper.mapper import code_mapper
+from forgecode.tools.ast.tool.code_mapper.mapper import code_mapper
 
 from ..conftest import FakeLogger
 

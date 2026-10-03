@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from tools.patch.apply_patch.path_validator import validate_patch_paths
+from forgecode.tools.patch.apply_patch.path_validator import validate_patch_paths
 
 
 # ---------------------------------------------------------------------------

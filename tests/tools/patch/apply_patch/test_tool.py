@@ -11,7 +11,7 @@ from tests.tools.patch.apply_patch.conftest import (
     FakeContext,
     FakeSandbox,
 )
-from tools.patch.apply_patch import ApplyPatchTool
+from forgecode.tools.patch.apply_patch import ApplyPatchTool
 
 
 # ---------------------------------------------------------------------------
@@ -94,7 +94,7 @@ async def test_success_with_mocked_subprocess(tmp_path: Path):
     tool = ApplyPatchTool(context=context)
 
     with patch(
-        "tools.patch.apply_patch.tool.run_patch_command",
+        "forgecode.tools.patch.apply_patch.tool.run_patch_command",
         new=AsyncMock(return_value=("apply", 0, "done", "")),
     ):
         result = await tool.run(
@@ -121,7 +121,7 @@ async def test_dry_run_failure_with_mocked_subprocess(tmp_path: Path):
     tool = ApplyPatchTool(context=context)
 
     with patch(
-        "tools.patch.apply_patch.tool.run_patch_command",
+        "forgecode.tools.patch.apply_patch.tool.run_patch_command",
         new=AsyncMock(return_value=("dry-run", 1, "", "failed")),
     ):
         result = await tool.run(
@@ -147,7 +147,7 @@ async def test_apply_failure_with_mocked_subprocess(tmp_path: Path):
     tool = ApplyPatchTool(context=context)
 
     with patch(
-        "tools.patch.apply_patch.tool.run_patch_command",
+        "forgecode.tools.patch.apply_patch.tool.run_patch_command",
         new=AsyncMock(return_value=("apply", 1, "", "apply failed")),
     ):
         result = await tool.run(

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from tools.patch.apply_patch.hunk_validator import (
+from forgecode.tools.patch.apply_patch.hunk_validator import (
     count_hunk_lines,
     validate_hunk_counts,
 )

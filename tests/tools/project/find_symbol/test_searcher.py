@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from tools.project.find_symbol.constants import PATTERNS
-from tools.project.find_symbol.searcher import search_in_file
+from forgecode.tools.project.find_symbol.constants import PATTERNS
+from forgecode.tools.project.find_symbol.searcher import search_in_file
 
 
 PY_PATTERNS = PATTERNS["python"]

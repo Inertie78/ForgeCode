@@ -9,7 +9,7 @@ from forgecode.agents.orchestrator.patch_pipeline import PatchPipeline
 from forgecode.agents.orchestrator.backup_manager import FileBackupManager
 from forgecode.agents.core.base_agent import AgentContext
 from forgecode.core.context.context_manager import ContextManager
-from tools.base_tool import ToolResult
+from forgecode.tools.base_tool import ToolResult
 
 class FakeLLM:
     async def complete(self, prompt: str, **kwargs):

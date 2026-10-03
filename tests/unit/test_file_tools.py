@@ -7,9 +7,9 @@ from typing import Any
 
 import pytest
 
-from tools.base_tool import SandboxProtocol, ToolContextProtocol
-from tools.system.read_file import ReadFileTool
-from tools.system.write_file import WriteFileTool
+from forgecode.tools.base_tool import SandboxProtocol, ToolContextProtocol
+from forgecode.tools.system.read_file import ReadFileTool
+from forgecode.tools.system.write_file import WriteFileTool
 
 
 # ============================================================================

@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from tools.ast.tool.code_mapper.directory_mapper import (
+from forgecode.tools.ast.tool.code_mapper.directory_mapper import (
     _should_skip_file,
     map_directory,
 )

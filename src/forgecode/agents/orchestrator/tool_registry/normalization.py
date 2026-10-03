@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from tools.base_tool import ToolResult
+from forgecode.tools.base_tool import ToolResult
 
 
 def _extract_dict_output(result: dict[str, Any]) -> Any:

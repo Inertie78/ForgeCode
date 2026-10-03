@@ -1,6 +1,6 @@
 # tests/tools/patch/generate_patch_from_instructions/test_diff_generator.py
 
-from tools.patch.generate_patch_from_instructions.diff_generator import (
+from forgecode.tools.patch.generate_patch_from_instructions.diff_generator import (
     generate_diff,
 )
 

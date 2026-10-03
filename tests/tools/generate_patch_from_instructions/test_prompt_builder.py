@@ -1,6 +1,6 @@
 # tests/tools/patch/generate_patch_from_instructions/test_prompt_builder.py
 
-from tools.patch.generate_patch_from_instructions.prompt_builder import (
+from forgecode.tools.patch.generate_patch_from_instructions.prompt_builder import (
     build_system_prompt,
     build_user_prompt,
 )

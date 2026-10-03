@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from tests.tools.patch.apply_patch.conftest import FakeSandbox
-from tools.patch.apply_patch.cwd_resolver import resolve_cwd
+from forgecode.tools.patch.apply_patch.cwd_resolver import resolve_cwd
 
 
 def test_resolve_dot(tmp_path: Path):

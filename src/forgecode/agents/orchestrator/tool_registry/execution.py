@@ -8,7 +8,7 @@ from typing import Any
 
 from forgecode.core.exceptions import ToolExecutionError
 from forgecode.core.logger import LoggerManager
-from tools.base_tool import ToolResult
+from forgecode.tools.base_tool import ToolResult
 
 from .normalization import normalize_result
 

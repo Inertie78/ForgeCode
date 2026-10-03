@@ -7,7 +7,7 @@ from typing import Any
 
 from forgecode.core.exceptions import ToolExecutionError
 from forgecode.core.logger import LoggerManager
-from tools.base_tool import ToolResult
+from forgecode.tools.base_tool import ToolResult
 
 from . import context_setup, execution, loader
 from .protocol import ToolProtocol

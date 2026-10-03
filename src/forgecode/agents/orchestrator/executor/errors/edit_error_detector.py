@@ -18,7 +18,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from tools.base_tool import ToolResult
+from forgecode.tools.base_tool import ToolResult
 
 
 # ---------------------------------------------------------------------------

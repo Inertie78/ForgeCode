@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from tools.base_tool import ToolResult
+from forgecode.tools.base_tool import ToolResult
 
 from .constants import (
     CTX_LAST_ERROR_KEY,

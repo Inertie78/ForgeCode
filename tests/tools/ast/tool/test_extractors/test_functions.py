@@ -1,6 +1,6 @@
 # tests/tools/ast/tool/extractors/test_functions.py
 
-from tools.ast.tool.extractors.functions import extract_functions
+from forgecode.tools.ast.tool.extractors.functions import extract_functions
 
 
 class TestNoFunctions:

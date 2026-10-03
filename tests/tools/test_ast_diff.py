@@ -1,6 +1,6 @@
 # tests/test_ast_diff.py
 
-from tools.ast.diff import DiffGenerator
+from forgecode.tools.ast.diff import DiffGenerator
 
 
 def test_diff_generator():
