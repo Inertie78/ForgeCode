@@ -284,3 +284,16 @@ robustesse. Le split des fichiers se fera en R4.
   `compute_alerts`, correction des D/E `harness.finalize` et `auto`.
   Ajout de `docs/QUALITY.md`. Ajout de la section « Fichiers à scinder ».
 - **2026-10-03** : récap refonte v0.7.0 (R0-R3.5), 2288 tests, 10.00/10 pylint.
+
+### #12 — Newlines finaux manquants (5 fichiers v0.7.1)
+
+**Description** : lors du commit v0.7.1, 5 fichiers manquaient un newline
+final, bloquant le commit. Le hook `end-of-file-fixer` les a corrigés.
+
+**Impact** : cosmétique, mais bloque les commits sans `--no-verify`.
+
+**Effort** : Faible (activer le hook plus tôt dans le workflow).
+
+**Priorité** : 🟢.
+
+**Comment** : ajouter une vérification `pre-commit run --all-files` en CI.
