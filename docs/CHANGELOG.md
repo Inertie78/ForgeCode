@@ -6,13 +6,59 @@ Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
 ---
 
+## [v0.7.0] — 2026-10-03
+
+**Refonte majeure : layout `src/`, CLI unifié, doc utilisateur.**
+
+### Added
+- **CLI unifié `forge`** (typer) : `chat`, `benchmark`, `rank`, `config`, `version`.
+- **Helper `get_prompt_path()`** pour charger les prompts indépendamment du CWD.
+- **`docs/GETTING_STARTED.md`** : installation et première utilisation.
+- **`docs/CLI.md`** : référence complète des commandes `forge`.
+- **`README.md`** réécrit : quick start, architecture, exemples.
+
+### Changed
+- **Layout `src/forgecode/`** : tous les modules migrés (core, agents, tools,
+  sandbox, utils, models, memory, languages, benchmarks, prompts, plugins, chat).
+- **`pyproject.toml`** : packaging complet (`[project]`, `[project.scripts]`,
+  `[tool.setuptools]`, `[tool.pytest.ini_options]`, config pylint).
+- **`doc/` → `docs/`** : convention respectée.
+- **`main.py`** : shim de compatibilité (`python main.py <cmd>`).
+- **`PROJECT_ROOT`** corrigé pour le layout `src/` (`parents[3]`).
+- **`Makefile`** + **`.pre-commit-config.yaml`** : listes de modules mises à jour.
+- **Scripts** : `run_agentic_benchmark.sh` utilise `forge benchmark` / `forge rank`.
+
+### Fixed
+- Import `core`, `agents`, `tools`, etc. → `forgecode.core`, `forgecode.agents`, ...
+- Warnings pytest `UserWarning: .env.dev not found` (résolus par `PROJECT_ROOT`).
+- Bug de label `OrchSpec` : `forgecode.models.json` au lieu de `models.json`.
+
+### Removed
+- Dossiers vides : `chat/handlers/`, `chat/renderers/`, `config/`.
+- `cli/README.md` obsolète (archivé dans `docs/archive/`).
+- `pytest.ini` (redondant avec `pyproject.toml`).
+- Artefacts runtime : `src/forgecode/logs/`, `src/forgecode/workspace/`.
+
+### Pylint
+- **10.00/10** maintenu.
+- Règles désactivées **localement** (avec justification) :
+  `exec-used`, `import-error`, `too-many-locals`, `too-many-branches`,
+  `too-many-statements`.
+- Toutes les autres règles sont actives globalement.
+
+### Tests
+- **2288 passed**, zéro warning.
+- Aucune régression malgré la migration complète.
+
+---
+
 ## [Unreleased]
 
 ### Planned
-- CLI unifié (`forge benchmark`, `forge rank`, `forge run`, `forge config`).
-- Documentation utilisateur (`README.md`, `GETTING_STARTED.md`).
 - Extension du benchmark (20-30 tâches, 10+ specs).
 - Qualité agents (debugger, reviewer, architect).
+- Packaging final (PyPI, `install.sh`, wheel).
+- Robustesse (timeouts, reprise, parallélisation).
 
 ---
 

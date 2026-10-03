@@ -2,7 +2,42 @@
 
 Documentation des bugs connus et de la dette technique restante.
 
-**Dernière mise à jour** : 27 septembre 2026 (v0.6.5-executor-refactor).
+**Dernière mise à jour** : 3 octobre 2026 (v0.7.0-refonte-cli).
+
+---
+
+## Refonte CLI (v0.7.0)
+
+La refonte R0-R3 a migré tous les modules vers `src/forgecode/`, unifié le CLI
+sous `forge`, et nettoyé la dette accumulée. État : 2288 tests verts, 10.00/10 pylint.
+
+### Règles pylint désactivées **localement** (justifiées)
+
+Ces règles sont **actives globalement**, mais désactivées ponctuellement avec
+justification en commentaire :
+
+| Règle | Fichier | Raison |
+|---|---|---|
+| `exec-used` | `benchmarks/simple/scorer.py` | `exec()` nécessaire pour exécuter le code candidat |
+| `import-error` | `benchmarks/agentic/tasks/external_tests/*.py` | module `solution` injecté dynamiquement par le scorer |
+| `too-many-locals` | `benchmarks/agentic/report.py:compute_alerts` | fonction de calcul d'alertes, 24 variables locales |
+| `too-many-locals` | `benchmarks/agentic/sandbox.py:run_code_sync` | exécution sandbox complexe |
+| `too-many-locals` | `benchmarks/agentic/workflow_orch.py:run_workflow_orch` | workflow complet, 31 variables locales |
+| `too-many-branches` | `chat/commands/system_commands.py:auto` | handler `/auto` avec 29 branches |
+| `too-many-statements` | `chat/commands/system_commands.py:auto` | idem, 98 statements |
+
+**Action future** : refactorer ces fonctions en sous-fonctions quand le temps le permettra.
+
+### Items reportés à plus tard
+
+| # | Item | Priorité | Phase cible |
+|---|---|---|---|
+| R4.1 | Packaging final : `scripts/install.sh`, `scripts/dev.sh`, wheel, PyPI | 🟢 | Fin du projet |
+| R4.2 | Test `pip install -e .` dans un venv neuf (isolation) | 🟢 | R4 |
+| R4.3 | `.pre-commit-config.yaml` : liste pylint hardcodée à automatiser | 🟡 | R4 |
+| R4.4 | `tests/` : réorganiser en miroir de `src/forgecode/` | 🟡 | Plus tard |
+| R4.5 | `config/` (JSON) vs `src/forgecode/config/` (code) : clarifier | 🟡 | Phase 5 |
+| R4.6 | `pytest.ini` supprimé : vérifier que rien n'est perdu | 🟢 | Fait |
 
 ---
 
