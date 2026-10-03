@@ -4,7 +4,7 @@
 
 from __future__ import annotations
 
-from benchmarks.agentic.scorer import (
+from forgecode.benchmarks.agentic.scorer import (
     FALLBACK_NO_EXTERNAL_TESTS_MAX,
     STEP_CODER,
     STEP_DEBUGGER,
@@ -17,7 +17,7 @@ from benchmarks.agentic.scorer import (
     WorkflowStep,
     score_workflow,
 )
-from benchmarks.agentic.sandbox import SandboxResult
+from forgecode.benchmarks.agentic.sandbox import SandboxResult
 
 
 # ---------------------------------------------------------------------------

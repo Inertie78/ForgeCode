@@ -37,24 +37,23 @@ import sys
 from pathlib import Path
 from typing import Optional, Sequence
 
-from benchmarks.ranking.loader import (
+from forgecode.benchmarks.ranking.loader import (
     AGENTIC_RUNS_DIR,
     SIMPLE_RUNS_DIR,
     load_all_cells,
 )
-from benchmarks.ranking.ranker import (
+from forgecode.benchmarks.ranking.ranker import (
     PROFILE_LABELS,
     Recommendation,
     rank,
     recommend,
 )
-from benchmarks.ranking.report import (
+from forgecode.benchmarks.ranking.report import (
     REPORT_PATH,
     RUNS_DIR,
-    render_markdown,
     save_report,
 )
-from benchmarks.ranking.weights import (
+from forgecode.benchmarks.ranking.weights import (
     DEFAULT_PROFILE,
     list_profiles,
 )

@@ -39,27 +39,27 @@ from pathlib import Path
 from dataclasses import dataclass, field
 from typing import Any, Optional
 
-from benchmarks.agentic.spec import (
+from forgecode.benchmarks.agentic.spec import (
     LLMSpec,
     build_llm,
     load_specs,
     unload_llm,
 )
-from benchmarks.agentic.tasks import load_task, load_tasks
-from benchmarks.agentic.workflow_llm import (
+from forgecode.benchmarks.agentic.tasks import load_task, load_tasks
+from forgecode.benchmarks.agentic.workflow_llm import (
     WorkflowResult,
     run_workflow,
 )
 
-from benchmarks.agentic.orch_spec import (
+from forgecode.benchmarks.agentic.orch_spec import (
     OrchSpec,
     load_orch_specs,
 )
-from benchmarks.agentic.workflow_orch import (
+from forgecode.benchmarks.agentic.workflow_orch import (
     build_orchestrator,
     run_workflow_orch,
 )
-from benchmarks.agentic.workspace import WorkspaceManager
+from forgecode.benchmarks.agentic.workspace import WorkspaceManager
 
 # ---------------------------------------------------------------------------
 # CONSTANTES
@@ -239,7 +239,7 @@ async def _run_once(
         )
     except Exception as exc:  # noqa: BLE001
         # run_workflow capture déjà, ceci est une ceinture+bretelles
-        from benchmarks.agentic.scorer import WorkflowScore
+        from forgecode.benchmarks.agentic.scorer import WorkflowScore
 
         return WorkflowResult(
             task_id=task.get("id", "unknown"),
@@ -341,7 +341,7 @@ async def _run_once_orch(
             sandbox_timeout_s=sandbox_timeout_s,
         )
     except Exception as exc:  # noqa: BLE001
-        from benchmarks.agentic.scorer import WorkflowScore
+        from forgecode.benchmarks.agentic.scorer import WorkflowScore
 
         return WorkflowResult(
             task_id=task.get("id", "unknown"),

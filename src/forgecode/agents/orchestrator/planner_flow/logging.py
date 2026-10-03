@@ -4,13 +4,14 @@
 
 from __future__ import annotations
 
+from forgecode.prompts import get_prompt_path
 from forgecode.utils.templates.engine import TemplateEngine
 
 tpl = TemplateEngine(
     base_paths=[
-        "prompts/autonomous",
-        "prompts/react",
-        "prompts/global",
+        str(get_prompt_path("autonomous")),
+        str(get_prompt_path("react")),
+        str(get_prompt_path("global")),
     ]
 )
 

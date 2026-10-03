@@ -32,7 +32,7 @@ import json
 from pathlib import Path
 from typing import Any, Optional
 
-from benchmarks.ranking.ranker import RankedCell
+from forgecode.benchmarks.ranking.ranker import RankedCell
 
 
 # ---------------------------------------------------------------------------

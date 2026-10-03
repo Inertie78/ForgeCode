@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import pytest
 
-from benchmarks.ranking.ranker import (
+from forgecode.benchmarks.ranking.ranker import (
     PROFILE_LABELS,
     RankedCell,
     RankedModel,
@@ -14,7 +14,7 @@ from benchmarks.ranking.ranker import (
     rank,
     recommend,
 )
-from benchmarks.ranking.weights import load_weights
+from forgecode.benchmarks.ranking.weights import load_weights
 
 
 # ---------------------------------------------------------------------------

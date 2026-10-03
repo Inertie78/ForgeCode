@@ -1,5 +1,6 @@
 # agents/react/templates.py
 
+from forgecode.prompts import get_prompt_path
 from forgecode.utils.templates.engine import TemplateEngine
 
 
@@ -21,8 +22,8 @@ class ReactTemplateEngine:
         """
 
         default_paths = [
-            "prompts/react",            # templates ReAct globaux
-            "prompts/agents",           # templates agents
+            str(get_prompt_path("react")),   # templates ReAct globaux
+            str(get_prompt_path("agents")),  # templates agents
         ]
 
         if base_paths:

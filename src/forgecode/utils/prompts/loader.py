@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 
+from forgecode.prompts import get_prompt_path
 from forgecode.utils.files.read_markdown import MarkdownLoader
 
 
@@ -14,18 +15,21 @@ class PromptLoader:
     et faciliter la maintenance.
 
     Usage:
-        loader = PromptLoader("prompts/autonomous")
+        loader = PromptLoader()
         prompt = loader.load("planner_agent.md")
     """
 
-    def __init__(self, base_path: str = "prompts/autonomous"):
+    def __init__(self, base_path: str | None = None):
         """
         Initialise le chargeur.
 
         Args:
             base_path: Chemin vers le dossier des prompts
         """
-        self.base_path = base_path
+        if base_path is None:
+            self.base_path = str(get_prompt_path("autonomous"))
+        else:
+            self.base_path = base_path
         self._cache: dict[str, str] = {}
 
     def load(self, filename: str, required: bool = True) -> str:

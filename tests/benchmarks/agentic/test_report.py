@@ -10,8 +10,8 @@ from pathlib import Path
 
 import pytest
 
-from benchmarks.agentic.harness import CellSummaryAgentic
-from benchmarks.agentic.report import (
+from forgecode.benchmarks.agentic.harness import CellSummaryAgentic
+from forgecode.benchmarks.agentic.report import (
     Alert,
     aggregate_by_spec,
     aggregate_by_task,
@@ -19,10 +19,10 @@ from benchmarks.agentic.report import (
     render_markdown,
     save_report,
 )
-from benchmarks.agentic.scorer import WorkflowScore, WorkflowStep
-from benchmarks.agentic.sandbox import SandboxResult
-from benchmarks.agentic.spec import LLMSpec
-from benchmarks.agentic.workflow_llm import WorkflowResult
+from forgecode.benchmarks.agentic.scorer import WorkflowScore, WorkflowStep
+from forgecode.benchmarks.agentic.sandbox import SandboxResult
+from forgecode.benchmarks.agentic.spec import LLMSpec
+from forgecode.benchmarks.agentic.workflow_llm import WorkflowResult
 
 
 # ---------------------------------------------------------------------------
@@ -97,8 +97,8 @@ class TestAlerts:
 
     def test_reviewer_false_negative_warn(self):
         """Reviewer dit 'ko' alors que la sandbox passe → alerte."""
-        from benchmarks.agentic.workflow_llm import WorkflowResult
-        from benchmarks.agentic.scorer import WorkflowScore
+        from forgecode.benchmarks.agentic.workflow_llm import WorkflowResult
+        from forgecode.benchmarks.agentic.scorer import WorkflowScore
 
         cell = CellSummaryAgentic(
             spec_id="s", task_id="t", backend="ollama", device="auto"
@@ -163,8 +163,8 @@ class TestAlerts:
 
     def test_reviewer_false_positive_warn(self):
         """Un run avec reviewer_false_positive → alerte."""
-        from benchmarks.agentic.workflow_llm import WorkflowResult
-        from benchmarks.agentic.scorer import WorkflowScore
+        from forgecode.benchmarks.agentic.workflow_llm import WorkflowResult
+        from forgecode.benchmarks.agentic.scorer import WorkflowScore
 
         cell = CellSummaryAgentic(
             spec_id="s", task_id="t", backend="ollama", device="auto"

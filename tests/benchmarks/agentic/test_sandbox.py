@@ -8,7 +8,7 @@ import textwrap
 
 import pytest
 
-from benchmarks.agentic.sandbox import (
+from forgecode.benchmarks.agentic.sandbox import (
     SandboxResult,
     run_code_sync,
     strip_markdown,
@@ -323,7 +323,7 @@ class TestSandboxResultShape:
 async def test_run_code_async_matches_sync():
     result = await run_code_sync(FIB_CODE, FIB_TESTS_PASS) if False else None
     # placeholder — on teste via l'API async officielle ci-dessous
-    from benchmarks.agentic.sandbox import run_code
+    from forgecode.benchmarks.agentic.sandbox import run_code
 
     result = await run_code(FIB_CODE, FIB_TESTS_PASS)
     assert result.passed is True

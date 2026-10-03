@@ -35,7 +35,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Optional
 
-from benchmarks.agentic.sandbox import SandboxResult
+from forgecode.benchmarks.agentic.sandbox import SandboxResult
 
 
 # ---------------------------------------------------------------------------

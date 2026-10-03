@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from benchmarks.agentic.workflow_orch import (
+from forgecode.benchmarks.agentic.workflow_orch import (
     find_solution_in_workspace,
     build_orchestrator,
     run_workflow_orch,
@@ -36,7 +36,7 @@ class TestBuildOrchestrator:
                 )
 
         monkeypatch.setattr(
-            "benchmarks.agentic.workflow_orch.load_models_from_config",
+            "forgecode.benchmarks.agentic.workflow_orch.load_models_from_config",
             lambda path: FakeManager(),
         )
         with pytest.raises(RuntimeError, match="No current model configured"):
@@ -52,7 +52,7 @@ class TestBuildOrchestrator:
                 return None
 
         monkeypatch.setattr(
-            "benchmarks.agentic.workflow_orch.load_models_from_config",
+            "forgecode.benchmarks.agentic.workflow_orch.load_models_from_config",
             lambda path: FakeManager(),
         )
         with pytest.raises(RuntimeError, match="could not be loaded"):

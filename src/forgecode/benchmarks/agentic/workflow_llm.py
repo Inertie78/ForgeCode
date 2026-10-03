@@ -31,9 +31,9 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Optional
 
-from benchmarks.agentic.protocols import LLMProtocol
+from forgecode.benchmarks.agentic.protocols import LLMProtocol
 
-from benchmarks.agentic.roles import (
+from forgecode.benchmarks.agentic.roles import (
     run_coder,
     run_debugger,
     run_planner,
@@ -41,8 +41,8 @@ from benchmarks.agentic.roles import (
     run_tester,
     run_tester_fix,
 )
-from benchmarks.agentic.sandbox import SandboxResult, run_code
-from benchmarks.agentic.scorer import (
+from forgecode.benchmarks.agentic.sandbox import SandboxResult, run_code
+from forgecode.benchmarks.agentic.scorer import (
     STEP_CODER,
     STEP_DEBUGGER,
     WorkflowScore,

@@ -20,9 +20,9 @@ from __future__ import annotations
 import datetime as dt
 import platform
 from pathlib import Path
-from typing import Any, Optional
+from typing import Optional
 
-from benchmarks.simple.harness import (
+from forgecode.benchmarks.simple.harness import (
     CellSummary,
     LLAMA_CPP_MODEL_PATH,
     OLLAMA_MODEL_NAME,
@@ -230,7 +230,12 @@ def _render_global_verdict(cells: list[CellSummary]) -> str:
     ollama = _aggregate_by_backend(cells, "ollama")
 
     llama_variants: dict[int, dict[str, float]] = {}
-    for n in sorted({c.n_gpu_layers for c in cells if c.backend == "llama_cpp" and c.n_gpu_layers is not None}):
+    _llama_layers = {
+        c.n_gpu_layers
+        for c in cells
+        if c.backend == "llama_cpp" and c.n_gpu_layers is not None
+    }
+    for n in sorted(_llama_layers):
         llama_variants[n] = _aggregate_by_backend(cells, "llama_cpp", n)
 
     lines = ["## Verdict global\n"]

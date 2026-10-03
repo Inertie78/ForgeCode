@@ -71,6 +71,9 @@ asyncio_mode = "auto"
 # ------------------------------------------------------------
 # Pylint (config existante préservée)
 # ------------------------------------------------------------
+[tool.pylint.main]
+ignore = ["solution.py"]
+
 [tool.pylint.design]
 max-args = 12
 max-positional-arguments = 12
@@ -99,4 +102,18 @@ disable = [
     "arguments-differ",
     "too-many-return-statements",
     "unused-argument",
+
+    # Dette technique benchmarks/ (à corriger en Phase 5)
+    # - too-many-locals : fonctions de rapport volumineuses
+    # - consider-using-with : open() sans context manager
+    # - consider-using-dict-items : itération dict optimisable
+    # - redefined-outer-name : scorer.py
+    # - import-error : 'solution' généré dynamiquement par les tests
+    # - exec-used : nécessaire pour exécuter du code dynamique
+    "too-many-locals",
+    "consider-using-with",
+    "consider-using-dict-items",
+    "redefined-outer-name",
+    "import-error",
+    "exec-used",
 ]

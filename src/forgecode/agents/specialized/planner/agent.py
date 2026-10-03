@@ -74,7 +74,7 @@ class PlannerAgent(BaseAgent):
 
         self.context_manager = context_manager
         self.settings = get_settings()
-        self.prompt_loader = PromptLoader("prompts/autonomous")
+        self.prompt_loader = PromptLoader()
         self.system_prompt = self.prompt_loader.load("planner_agent.md")
 
     # ------------------------------------------------------------------

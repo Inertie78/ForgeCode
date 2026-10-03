@@ -27,8 +27,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Optional
 
-from benchmarks.ranking.normalizer import normalize_metric
-from benchmarks.ranking.weights import (
+from forgecode.benchmarks.ranking.normalizer import normalize_metric
+from forgecode.benchmarks.ranking.weights import (
     DEFAULT_PROFILE,
     is_inverted,
     list_profiles,

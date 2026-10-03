@@ -62,7 +62,7 @@ class ReviewerStrictAgent(BaseAgent):
     def __init__(self, llm, tools=None, memory=None):
         super().__init__(llm=llm, tools=tools, memory=memory)
 
-        self.prompt_loader = PromptLoader("prompts/autonomous")
+        self.prompt_loader = PromptLoader()
         self.system_prompt = self.prompt_loader.load("reviewer_strict_agent.md")
 
         import inspect

@@ -39,7 +39,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Optional
 
-from benchmarks.ranking.ranker import (
+from forgecode.benchmarks.ranking.ranker import (
     PROFILE_LABELS,
     RankedCell,
     RankedModel,
@@ -47,7 +47,7 @@ from benchmarks.ranking.ranker import (
     rank,
     recommend,
 )
-from benchmarks.ranking.weights import (
+from forgecode.benchmarks.ranking.weights import (
     DEFAULT_PROFILE,
     PROFILES,
     list_profiles,

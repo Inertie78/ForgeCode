@@ -46,7 +46,7 @@ class AnalysisAgent(BaseAgent):
         )
 
         self.settings = get_settings()
-        self.prompt_loader = PromptLoader("prompts/autonomous")
+        self.prompt_loader = PromptLoader()
         self.system_prompt = self.prompt_loader.load("analysis_agent.md")
 
     # ==================================================================

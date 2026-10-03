@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
+from forgecode.prompts import get_prompt_path
 from forgecode.core.logger import LoggerManager
 from forgecode.utils.templates.engine import TemplateEngine
 
@@ -32,9 +33,9 @@ logger = LoggerManager.get_logger(__name__)
 
 tpl = TemplateEngine(
     base_paths=[
-        "prompts/autonomous",
-        "prompts/react",
-        "prompts/global",
+        str(get_prompt_path("autonomous")),
+        str(get_prompt_path("react")),
+        str(get_prompt_path("global")),
     ],
 )
 

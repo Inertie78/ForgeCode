@@ -30,7 +30,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from benchmarks.agentic.protocols import LLMProtocol
+from forgecode.benchmarks.agentic.protocols import LLMProtocol
 from forgecode.models.core import (
     CompletionRequest,
     LLMConfig,

@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from benchmarks.agentic.workspace import WorkspaceManager
+from forgecode.benchmarks.agentic.workspace import WorkspaceManager
 
 
 class TestWorkspaceManager:

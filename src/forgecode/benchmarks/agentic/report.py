@@ -41,8 +41,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Optional
 
-from benchmarks.agentic.harness import CellSummaryAgentic
-from benchmarks.agentic.spec import LLMSpec, load_specs
+from forgecode.benchmarks.agentic.harness import CellSummaryAgentic
+from forgecode.benchmarks.agentic.spec import LLMSpec, load_specs
 
 
 # ---------------------------------------------------------------------------

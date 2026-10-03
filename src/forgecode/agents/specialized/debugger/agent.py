@@ -32,7 +32,7 @@ class DebuggerAgent(BaseAgent):
     ) -> None:
         super().__init__(llm, tools, memory)
 
-        self.prompt_loader = PromptLoader("prompts/autonomous")
+        self.prompt_loader = PromptLoader()
         self.system_prompt = self.prompt_loader.load("debugger_agent.md")
 
     # ========================================================================

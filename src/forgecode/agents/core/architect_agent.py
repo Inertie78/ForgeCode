@@ -31,7 +31,7 @@ class ArchitectAgent(BaseAgent):
         self.context_manager = context_manager
 
         # --- MODIFICATION : Utiliser PromptLoader ---
-        self.prompt_loader = PromptLoader("prompts/autonomous")
+        self.prompt_loader = PromptLoader()
         self.system_prompt = self.prompt_loader.load("architect_agent.md")
 
     async def run(self, ctx: AgentContext) -> Dict[str, Any]:

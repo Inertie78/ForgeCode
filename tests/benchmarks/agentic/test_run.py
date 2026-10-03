@@ -9,8 +9,8 @@ from unittest.mock import patch
 
 import pytest
 
-from benchmarks.agentic.harness import CellSummaryAgentic
-from benchmarks.agentic.run import (
+from forgecode.benchmarks.agentic.harness import CellSummaryAgentic
+from forgecode.benchmarks.agentic.run import (
     DESC_TRUNCATE,
     build_parser,
     main,
@@ -19,7 +19,7 @@ from benchmarks.agentic.run import (
     print_summary,
     print_tasks,
 )
-from benchmarks.agentic.spec import LLMSpec
+from forgecode.benchmarks.agentic.spec import LLMSpec
 
 
 # ---------------------------------------------------------------------------
@@ -291,7 +291,7 @@ class TestMainExecution:
             return [cell]
 
         with patch(
-            "benchmarks.agentic.run.run_benchmark_agentic",
+            "forgecode.benchmarks.agentic.run.run_benchmark_agentic",
             side_effect=fake_run,
         ):
             rc = main(
@@ -325,10 +325,10 @@ class TestMainExecution:
         json_path = tmp_path / "runs" / "x.json"
 
         with patch(
-            "benchmarks.agentic.run.run_benchmark_agentic",
+            "forgecode.benchmarks.agentic.run.run_benchmark_agentic",
             side_effect=fake_run,
         ), patch(
-            "benchmarks.agentic.run.save_report",
+            "forgecode.benchmarks.agentic.run.save_report",
             return_value=(report_path, json_path),
         ):
             rc = main(
@@ -356,7 +356,7 @@ class TestMainExecution:
             return [cell]
 
         with patch(
-            "benchmarks.agentic.run.run_benchmark_agentic",
+            "forgecode.benchmarks.agentic.run.run_benchmark_agentic",
             side_effect=fake_run,
         ):
             rc = main(
@@ -378,19 +378,19 @@ class TestMainExecution:
 
 class TestTruncate:
     def test_short_text_unchanged(self):
-        from benchmarks.agentic.run import _truncate
+        from forgecode.benchmarks.agentic.run import _truncate
 
         assert _truncate("hello") == "hello"
 
     def test_long_text_truncated(self):
-        from benchmarks.agentic.run import _truncate
+        from forgecode.benchmarks.agentic.run import _truncate
 
         out = _truncate("x" * 100)
         assert len(out) == DESC_TRUNCATE
         assert out.endswith("…")
 
     def test_newlines_replaced(self):
-        from benchmarks.agentic.run import _truncate
+        from forgecode.benchmarks.agentic.run import _truncate
 
         assert "\n" not in _truncate("a\nb\nc")
 

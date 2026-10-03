@@ -37,8 +37,8 @@ from forgecode.models.core import (
     CompletionRequest,
     LLMConfig,
 )
-from benchmarks.simple.scorer import ScoreResult, score as score_response
-from benchmarks.simple.tasks import load_task, load_tasks
+from forgecode.benchmarks.simple.scorer import ScoreResult, score as score_response
+from forgecode.benchmarks.simple.tasks import load_task, load_tasks
 
 
 # ---------------------------------------------------------------------------

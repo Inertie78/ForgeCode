@@ -42,7 +42,7 @@ import sys
 from pathlib import Path
 from typing import Optional, Sequence
 
-from benchmarks.agentic.harness import (
+from forgecode.benchmarks.agentic.harness import (
     DEFAULT_MAX_DEBUG_ATTEMPTS,
     DEFAULT_RUNS,
     DEFAULT_SANDBOX_TIMEOUT_S,
@@ -50,25 +50,23 @@ from benchmarks.agentic.harness import (
     run_benchmark_agentic,
     run_benchmark_orch,
 )
-from benchmarks.agentic.orch_spec import (
+from forgecode.benchmarks.agentic.orch_spec import (
     DEFAULT_MODELS_CONFIG,
     find_orch_spec,
     load_orch_specs,
 )
 
-from benchmarks.agentic.report import (
-    REPORT_PATH,
-    RUNS_DIR,
+from forgecode.benchmarks.agentic.report import (
     save_report,
 )
 
-from benchmarks.agentic.spec import (
+from forgecode.benchmarks.agentic.spec import (
     DEFAULT_SPECS_PATH,
     LLMSpec,
     find_spec,
     load_specs,
 )
-from benchmarks.agentic.tasks import load_task, load_tasks
+from forgecode.benchmarks.agentic.tasks import load_task, load_tasks
 
 
 
@@ -146,7 +144,7 @@ def print_summary(
     json_path: Optional[Path],
 ) -> None:
     """Affiche le résumé final (alertes + chemins)."""
-    from benchmarks.agentic.report import compute_alerts
+    from forgecode.benchmarks.agentic.report import compute_alerts
 
     alerts = compute_alerts(cells)
     warnings = [a for a in alerts if a.level == "warn"]
