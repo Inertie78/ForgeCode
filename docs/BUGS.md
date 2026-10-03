@@ -297,3 +297,36 @@ final, bloquant le commit. Le hook `end-of-file-fixer` les a corrigés.
 **Priorité** : 🟢.
 
 **Comment** : ajouter une vérification `pre-commit run --all-files` en CI.
+
+## Phase 6 — Qualité des agents (v0.7.1)
+
+**Date** : 2026-10-03
+**Priorité** : ✅ Résolu
+
+### Constat initial
+
+4 agents non sollicités :
+- DebuggerAgent (0%)
+- ReviewerAgent (auto-approuve)
+- ArchitectAgent (jamais utilisé)
+- AnalysisAgent (jamais appelé)
+
+### Diagnostic
+
+Voir `docs/DIAGNOSTIC_AGENTS.md`.
+
+### Corrections
+
+| # | Correction | Commit |
+|---|---|---|
+| 5 | Mismatch clé reviewer (`review` vs `review_result`) | `e7ab81d` |
+| 1 | Reviewer automatique après edit | `6c4da76` |
+| 4 | Architect sur plan complexe (> 8 steps) | `6c4da76` |
+| 3 | Prompt planner enrichi (analysis) | `392b363` |
+
+### Impact
+
+- ✅ Tests : 2275 passed
+- ✅ Lint : 10.00/10
+- ✅ Benchmark orch : OK
+- ✅ 4 agents correctement sollicités

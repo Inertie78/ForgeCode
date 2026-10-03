@@ -280,6 +280,69 @@ def _handle_execution_result(
     # CONTINUE
     return "continue", result
 
+# ---------------------------------------------------------------------------
+# Architect trigger
+# ---------------------------------------------------------------------------
+
+ARCHITECT_COMPLEXITY_THRESHOLD = 8
+
+
+def _plan_is_complex(plan: dict[str, Any]) -> bool:
+    """
+    Détermine si un plan est assez complexe pour justifier
+    l'appel à l'ArchitectAgent.
+
+    Critère : nombre de steps > ARCHITECT_COMPLEXITY_THRESHOLD.
+    """
+    steps = plan.get("steps") or []
+    if not isinstance(steps, list):
+        return False
+    return len(steps) > ARCHITECT_COMPLEXITY_THRESHOLD
+
+
+async def _maybe_run_architect(
+    orch: Any,
+    ctx: Any,
+    plan: dict[str, Any],
+    meta: dict[str, Any],
+) -> None:
+    """
+    Exécute l'architecte si le plan est complexe et si
+    l'architecte n'a pas déjà été appelé.
+    """
+    # Déjà appelé ? On ne refait pas.
+    if ctx.metadata.get("architect_plan"):
+        return
+
+    if not _plan_is_complex(plan):
+        return
+
+    architect = getattr(orch, "architect", None)
+    if architect is None:
+        logger.warning(
+            "⚠️ [PLANNER_FLOW] Architect unavailable for complex plan"
+        )
+        return
+
+    meta["timeline"].append(
+        _log(
+            "PLANNER_ARCHITECT_TRIGGER",
+            f"[PlannerFlow] Plan complexe ({len(plan.get('steps', []))} steps) "
+            "→ appel ArchitectAgent",
+        )
+    )
+
+    try:
+        arch_plan = await architect.run(ctx)
+        if isinstance(arch_plan, dict):
+            ctx.metadata["architect_plan"] = arch_plan
+            logger.info(
+                "🔍 [PLANNER_FLOW] Architect plan generated"
+            )
+    except Exception as exc:  # noqa: BLE001
+        logger.exception(
+            "💥 [PLANNER_FLOW] ArchitectAgent failed: %s", exc
+        )
 
 # ---------------------------------------------------------------------------
 # Iteration
@@ -308,6 +371,8 @@ async def _run_iteration(
                 error_meta or invalid_plan_meta("[Planner] Plan non structuré"),
             ),
         )
+
+    await _maybe_run_architect(orch, ctx, plan, meta)
 
     prepared_plan, prepare_error = prepare_plan(plan)
 
@@ -377,8 +442,6 @@ async def handle_planner_flow(
 ) -> tuple[Any, dict[str, Any]]:
     """Exécute le planner flow avec boucle de correction."""
     meta = new_meta()
-
-    await _handle_architect_plan(orch, ctx, meta)
 
     for iteration in range(1, MAX_ITERATIONS + 1):
         status, value = await _run_iteration(orch, ctx, iteration, meta)

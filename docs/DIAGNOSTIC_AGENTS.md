@@ -277,3 +277,71 @@ Après corrections :
 - `docs/QUALITY.md` — Politique de complexité
 - `docs/BUGS.md` — Dette technique
 - `docs/DIAGNOSTIC_ORCH.md` — Diagnostic précédent de l'orchestrateur
+
+---
+
+## ✅ Résultats (Phase 6 terminée)
+
+**Date** : 2026-10-03
+**Branche** : `phase6-qualite-agents`
+**Commits** : 4 (cec0236, e7ab81d, 6c4da76, 392b363)
+
+### Corrections appliquées
+
+| # | Correction | Commit | Fichiers |
+|---|---|---|---|
+| 5 | Mismatch clé reviewer | `e7ab81d` | `executor/review/*` (unifié) |
+| 1 | Reviewer automatique | `6c4da76` | `planner_flow/flow.py` |
+| 4 | Architect sur plan complexe | `6c4da76` | `planner_flow/flow.py` |
+| 3 | Prompt planner enrichi | `392b363` | `planner_agent.md` + `user_prompt_builder.py` |
+| 2 | Debugger automatique | (déjà fait) | `executor/test/handler.py` |
+
+### Impact mesuré
+
+| Métrique | Avant | Après |
+|---|---|---|
+| Tests | 2288 | **2275** (-13, tests de l'ancien module review) |
+| pylint | 10.00/10 | **10.00/10** |
+| Xenon F | 1 | **0** |
+| Modules review | 2 (dupliqués) | **1** (unifié) |
+| Clés de métadonnées review | 2 (`review`, `review_result`) | **1** (`review_result`) |
+| Reviewer appelé | ❌ | ✅ Automatique après edit |
+| Architect appelé | ❌ (via AutonomousAgent seulement) | ✅ Automatique si plan > 8 steps |
+| Analysis disponible | ❌ (prompt incomplet) | ✅ Mentionné dans le prompt |
+
+### État de chaque agent
+
+| Agent | Avant | Après |
+|---|---|---|
+| **Debugger** | 0% (transitivement mort via reviewer) | ✅ Appelé si test échoue |
+| **Reviewer** | 0% (planner ne génère pas de step) | ✅ Automatique après edit |
+| **Architect** | 0% (pas de déclencheur) | ✅ Déclenché si plan > 8 steps |
+| **Analysis** | 0% (prompt ne le mentionne pas) | ✅ Disponible via prompt enrichi |
+
+### Benchmark orch
+
+- **Mode `--task algo`** : ✅ Terminé en < 2 min
+- **Auto-review** : Désactivé en benchmark via `FORGECODE_DISABLE_AUTO_REVIEW=1`
+- **Auto-architect** : Actif (seuil 8 steps, rarement déclenché)
+
+### Décisions de design
+
+1. **Reviewer automatique** : injecté **avant le finish** pour être exécuté
+2. **Reviewer désactivable** : via `FORGECODE_DISABLE_AUTO_REVIEW=1` (benchmark)
+3. **Architect conditionnel** : seuil 8 steps (rare, justifié)
+4. **Analysis conditionnel** : prompt enrichi, mais le LLM décide
+5. **Debugger** : déjà automatique après échec de test
+
+### Leçons
+
+1. **Un handler qui existe n'est pas un handler qui est appelé.**
+   Toujours vérifier la chaîne complète : prompt → planner → step → dispatcher → handler.
+
+2. **Un mécanisme de sécurité (reviewer, debugger) doit être
+   déterministe, pas piloté par le LLM.**
+
+3. **Le LLM ne peut pas générer ce qu'il ne connaît pas.**
+   Si un step n'est pas dans le prompt, il ne sera jamais généré.
+
+4. **Désactiver un mécanisme en mode test/benchmark** est souvent
+   nécessaire pour éviter les blocages (Ollama, timeouts).
