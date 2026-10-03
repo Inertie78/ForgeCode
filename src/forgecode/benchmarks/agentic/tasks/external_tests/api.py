@@ -1,3 +1,4 @@
+# pylint: disable=import-error  # module 'solution' injecté dynamiquement
 # benchmarks/agentic/tasks/external_tests/api.py
 
 # pyright: reportMissingImports=false

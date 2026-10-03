@@ -267,7 +267,8 @@ def _unload_ollama(llm: BaseLLM) -> None:
             headers={"Content-Type": "application/json"},
             method="POST",
         )
-        urllib.request.urlopen(req, timeout=10.0)  # noqa: S310
+        with urllib.request.urlopen(req, timeout=10.0):  # noqa: S310
+            pass
     except Exception:  # noqa: BLE001
         pass
 

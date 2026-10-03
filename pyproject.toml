@@ -111,12 +111,6 @@ disable = [
     # - import-error : 'solution' généré dynamiquement par les tests
     # - exec-used : nécessaire pour exécuter du code dynamique
     "too-many-locals",
-    "consider-using-with",
-    "consider-using-dict-items",
-    "redefined-outer-name",
-    "import-error",
-    "exec-used",
     "too-many-branches",
     "too-many-statements",
-    "unspecified-encoding",
 ]

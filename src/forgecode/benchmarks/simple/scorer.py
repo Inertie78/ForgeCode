@@ -192,10 +192,10 @@ def score_plan(
         details["steps_have_keyword"],
     ]
 
-    score = _mean(bools)
+    score_value = _mean(bools)
     return ScoreResult(
-        score=round(score, 3),
-        passed=score >= threshold,
+        score=round(score_value, 3),
+        passed=score_value >= threshold,
         details=details,
     )
 
@@ -263,8 +263,12 @@ def score_code(
 
     if fn is None:
         bools = [details["no_forbidden_patterns"], details["ast_parsable"], False]
-        score = _mean(bools)
-        return ScoreResult(score=round(score, 3), passed=score >= threshold, details=details)
+        score_value = _mean(bools)
+        return ScoreResult(
+            score=round(score_value, 3),
+            passed=score_value >= threshold,
+            details=details,
+        )
 
     # 4. Paramètres
     expected_params = expected.get("signature", {}).get("params", [])
@@ -303,8 +307,12 @@ def score_code(
         details["behavior_correct"],
     ]
 
-    score = _mean(bools)
-    return ScoreResult(score=round(score, 3), passed=score >= threshold, details=details)
+    score_value = _mean(bools)
+    return ScoreResult(
+        score=round(score_value, 3),
+        passed=score_value >= threshold,
+        details=details,
+    )
 
 
 def _check_behavior(
@@ -321,7 +329,7 @@ def _check_behavior(
     """
     namespace: dict[str, Any] = {}
     try:
-        exec(code, namespace)  # noqa: S102
+        exec(code, namespace)  # noqa: S102  # pylint: disable=exec-used
         fn = namespace.get(fn_name)
         if not callable(fn):
             return False
@@ -386,8 +394,12 @@ def score_review(
         details["explanation_has_keyword"],
     ]
 
-    score = _mean(bools)
-    return ScoreResult(score=round(score, 3), passed=score >= threshold, details=details)
+    score_value = _mean(bools)
+    return ScoreResult(
+        score=round(score_value, 3),
+        passed=score_value >= threshold,
+        details=details,
+    )
 
 
 # ---------------------------------------------------------------------------

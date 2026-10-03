@@ -356,8 +356,9 @@ def aggregate_by_task(
     for cell in cells:
         by_task.setdefault(cell.task_id, []).append(cell)
 
-    for task_id in by_task:
-        by_task[task_id].sort(key=lambda c: c.spec_id)
+    for task_id, task_cells in by_task.items():
+        task_cells.sort(key=lambda c: c.spec_id)
+        by_task[task_id] = task_cells
 
     return dict(sorted(by_task.items()))
 
