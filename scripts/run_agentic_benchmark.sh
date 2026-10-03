@@ -144,8 +144,8 @@ fi
 
 log_section "ÉTAPE 2 — Specs et tâches disponibles"
 
-python -m benchmarks.agentic.run --list-specs
-python -m benchmarks.agentic.run --list-tasks
+forge benchmark --list-specs
+forge benchmark --list-tasks
 
 # ---------------------------------------------------------------------------
 # ÉTAPE 3 — RUN MINIMAL
@@ -154,16 +154,16 @@ python -m benchmarks.agentic.run --list-tasks
 log_section "ÉTAPE 3 — Run minimal de validation"
 log_info "1 spec × 1 tâche × 1 run (fibonacci)"
 
-python -m benchmarks.agentic.run \
+forge benchmark \
     --spec llama3.1-8b-q4km-ollama \
     --task fibonacci \
     --runs 1 \
     --warmup 0
 
 log_ok "Run minimal terminé"
-log_info "Rapport : benchmarks/agentic/report.md"
+log_info "Rapport : src/forgecode/benchmarks/agentic/report.md"
 
-if [[ ! -f "benchmarks/agentic/report.md" ]]; then
+if [[ ! -f "src/forgecode/benchmarks/agentic/report.md" ]]; then
     log_err "Rapport introuvable — run minimal échoué."
     exit 1
 fi
@@ -176,7 +176,7 @@ if [[ $QUICK_MODE -eq 0 ]]; then
     log_section "ÉTAPE 4 — Run complet"
     log_info "Toutes les specs × toutes les tâches × 1 run"
 
-    python -m benchmarks.agentic.run --runs 1
+    forge benchmark --runs 1
 
     log_ok "Run complet terminé"
 else
@@ -189,10 +189,10 @@ fi
 
 log_section "ÉTAPE 5 — Classement pondéré"
 
-python -m benchmarks.ranking.run
+forge rank
 
 log_ok "Classement terminé"
-log_info "Rapport : benchmarks/ranking/report.md"
+log_info "Rapport : src/forgecode/benchmarks/ranking/report.md"
 
 # ---------------------------------------------------------------------------
 # FIN
@@ -201,11 +201,11 @@ log_info "Rapport : benchmarks/ranking/report.md"
 log_section "🎉 Benchmark terminé"
 
 echo "Rapports générés :"
-echo "  • benchmarks/agentic/report.md"
-echo "  • benchmarks/ranking/report.md"
+echo "  • src/forgecode/benchmarks/agentic/report.md"
+echo "  • src/forgecode/benchmarks/ranking/report.md"
 echo ""
 echo "Archives JSON :"
-echo "  • benchmarks/agentic/runs/current.json"
-echo "  • benchmarks/ranking/runs/current.json"
+echo "  • src/forgecode/benchmarks/agentic/runs/current.json"
+echo "  • src/forgecode/benchmarks/ranking/runs/current.json"
 echo ""
 echo "Prochaine étape : analyser les rapports."
