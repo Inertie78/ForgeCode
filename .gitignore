@@ -62,3 +62,9 @@ suivi.md
 build/
 dist/
 *.whl
+
+# Runtime dans src/ (généré)
+src/forgecode/logs/
+src/forgecode/workspace/
+**/logs/*.log
+**/workspace/
