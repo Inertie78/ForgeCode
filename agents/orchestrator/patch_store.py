@@ -7,7 +7,7 @@ import os
 from pathlib import Path
 from typing import Any, Optional
 
-from core.logger import LoggerManager
+from forgecode.core.logger import LoggerManager
 
 
 PATCH_FILE_NAME = ".forgecode_patch.json"

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import ast
-from core.logger import LoggerManager
+from forgecode.core.logger import LoggerManager
 from typing import Any
 
 from tools.base_tool import ToolResult

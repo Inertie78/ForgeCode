@@ -20,7 +20,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from core.logger import LoggerManager
+from forgecode.core.logger import LoggerManager
 
 from ..constants import PATCH_PRODUCING_STEP_TYPES
 

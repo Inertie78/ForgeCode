@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Protocol
 
 from models.core.base import BaseLLM
-from core.logger import LoggerManager
+from forgecode.core.logger import LoggerManager
 from difflib import get_close_matches
 
 

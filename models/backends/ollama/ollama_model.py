@@ -11,8 +11,8 @@ import asyncio
 import httpx
 import ollama
 
-from core.config import RUNTIME_SETTINGS
-from core.logger import LoggerManager
+from forgecode.core.config import RUNTIME_SETTINGS
+from forgecode.core.logger import LoggerManager
 
 from models.core.base import (
     BaseLLM,

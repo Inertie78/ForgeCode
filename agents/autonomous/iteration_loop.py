@@ -1,7 +1,7 @@
 # agents/autonomous/iteration_loop.py
 
-from core.config import get_settings
-from core.logger import LoggerManager
+from forgecode.core.config import get_settings
+from forgecode.core.logger import LoggerManager
 from utils.templates.engine import TemplateEngine
 
 

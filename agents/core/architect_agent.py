@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any, Dict
 
 from ..core.base_agent import BaseAgent, AgentContext
-from core.context.context_manager import ContextManager
+from forgecode.core.context.context_manager import ContextManager
 from utils.prompts.loader import PromptLoader
 from utils.json.extract import extract_json
 

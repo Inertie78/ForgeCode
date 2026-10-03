@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from core.logger import LoggerManager
+from forgecode.core.logger import LoggerManager
 
 
 MAX_FAILURE_HISTORY = 5

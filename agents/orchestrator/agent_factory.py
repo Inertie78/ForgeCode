@@ -12,8 +12,8 @@ from agents.specialized.reviewer import ReviewerAgent
 from agents.specialized.reviewer_strict import ReviewerStrictAgent
 from agents.core.architect_agent import ArchitectAgent
 
-from core.model_router import ModelRouter
-from core.logger import LoggerManager
+from forgecode.core.model_router import ModelRouter
+from forgecode.core.logger import LoggerManager
 from agents.orchestrator.tool_registry import ToolRegistry
 
 

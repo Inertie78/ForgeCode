@@ -183,7 +183,7 @@ class LoggerManager:
         Get a configured logger.
 
         Usage:
-            from core.logger import LoggerManager
+            from forgecode.core.logger import LoggerManager
 
             logger = LoggerManager.get_logger(__name__)
             logger.info("Hello ForgeCode")

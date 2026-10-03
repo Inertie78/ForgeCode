@@ -8,7 +8,7 @@ from pathlib import Path
 from agents.orchestrator.patch_pipeline import PatchPipeline
 from agents.orchestrator.backup_manager import FileBackupManager
 from agents.core.base_agent import AgentContext
-from core.context.context_manager import ContextManager
+from forgecode.core.context.context_manager import ContextManager
 from tools.base_tool import ToolResult
 
 class FakeLLM:

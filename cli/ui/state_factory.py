@@ -15,7 +15,7 @@ from cli.ui.panels import (
     TimelinePanelData,
     PatchPanelData,
 )
-from core.config import get_settings
+from forgecode.core.config import get_settings
 
 
 # ---------------------------------------------------------------------------

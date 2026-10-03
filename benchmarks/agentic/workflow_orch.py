@@ -55,7 +55,7 @@ from benchmarks.agentic.workflow_llm import (
     WorkflowResult,
 )
 
-from core.logger import LoggerManager
+from forgecode.core.logger import LoggerManager
 
 logger = LoggerManager.get_logger(__name__)
 

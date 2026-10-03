@@ -12,7 +12,7 @@ from __future__ import annotations
 import json
 from typing import Any, Awaitable, Callable, TypeVar
 
-from core.logger import LoggerManager
+from forgecode.core.logger import LoggerManager
 
 from ..constants import (
     META_REVIEW_RESULT_KEY,

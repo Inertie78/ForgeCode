@@ -1,6 +1,6 @@
 # tests/test_file_scorer.py
 
-from core.context.file_scorer import FileScorer
+from forgecode.core.context.file_scorer import FileScorer
 
 
 def test_file_scorer():

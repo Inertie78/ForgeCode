@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from core.logger import LoggerManager
+from forgecode.core.logger import LoggerManager
 from typing import Any
 
 from models.core.base import BaseLLM

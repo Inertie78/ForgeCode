@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from core.context.context_manager import ContextManager
-from core.logger import LoggerManager
+from forgecode.core.context.context_manager import ContextManager
+from forgecode.core.logger import LoggerManager
 from memory.manager import MemoryManager
 
 from agents.orchestrator.agent_factory import AgentFactory

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 from pathlib import Path
-from core.exceptions import SandboxError
+from forgecode.core.exceptions import SandboxError
 
 
 class SandboxManager:

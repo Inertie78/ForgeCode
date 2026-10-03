@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 from typing import Any
 
-from core.logger import LoggerManager
+from forgecode.core.logger import LoggerManager
 from tools.ast.diff import DiffGenerator
 from tools.ast.operations import ASTOperations
 from tools.ast.reader import AstFileReader

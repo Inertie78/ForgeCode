@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any, Dict
 
-from core.logger import LoggerManager
+from forgecode.core.logger import LoggerManager
 from utils.json.extract import extract_json
 
 from .auto_approve import should_auto_approve

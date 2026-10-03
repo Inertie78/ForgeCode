@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from core.logger import LoggerManager
+from forgecode.core.logger import LoggerManager
 
 from .step_type import _normalize_step_type
 

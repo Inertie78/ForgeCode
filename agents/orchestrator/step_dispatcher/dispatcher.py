@@ -7,7 +7,7 @@ from __future__ import annotations
 import sys
 from typing import Any
 
-from core.logger import LoggerManager
+from forgecode.core.logger import LoggerManager
 
 from .ast_edit import dispatch_ast_edit
 from .constants import HANDLER_NAMES, Handler

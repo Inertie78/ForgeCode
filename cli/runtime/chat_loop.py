@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 
-from core.logger import LoggerManager, UILogHandler
+from forgecode.core.logger import LoggerManager, UILogHandler
 from models.core.bootstrap import load_models_from_config
 from cli.commands.base import CLIContext
 from cli.runtime.router import CommandRouter

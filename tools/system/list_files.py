@@ -7,7 +7,7 @@ from typing import Any, Iterator
 
 from pydantic import BaseModel, Field
 
-from core.exceptions import SandboxError
+from forgecode.core.exceptions import SandboxError
 from tools.base_tool import Tool, ToolResult
 
 

@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from core.logger import LoggerManager
+from forgecode.core.logger import LoggerManager
 from utils.code.ast_editor import ASTEditor
 
 def _editor_factory(language: str) -> ASTEditor:

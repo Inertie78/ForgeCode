@@ -12,7 +12,7 @@ async def test_ast_full_pipeline(orch, ctx, tmp_path, monkeypatch):
         return [{"path": str(file_path), "score": 1.0}]
 
     monkeypatch.setattr(
-        "core.context.context_manager.ContextManager.build_context",
+        "forgecode.core.context.context_manager.ContextManager.build_context",
         fake_context
     )
 
@@ -37,7 +37,7 @@ async def test_full_pipeline_ast_rename(orch, ctx, tmp_path, monkeypatch):
         return [{"path": str(file_path), "score": 1.0}]
 
     monkeypatch.setattr(
-        "core.context.context_manager.ContextManager.build_context",
+        "forgecode.core.context.context_manager.ContextManager.build_context",
         fake_context
     )
 

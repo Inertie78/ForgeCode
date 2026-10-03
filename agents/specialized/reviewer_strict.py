@@ -7,7 +7,7 @@ from typing import Dict, Any
 
 from ..core.base_agent import BaseAgent, AgentContext
 from utils.prompts.loader import PromptLoader
-from core.logger import LoggerManager
+from forgecode.core.logger import LoggerManager
 from utils.json.extract import extract_json
 from .reviewer.normalize import normalize_review
 

@@ -35,7 +35,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from core.logger import LoggerManager
+from forgecode.core.logger import LoggerManager
 from tools.base_tool import ToolResult
 
 from ..constants import (

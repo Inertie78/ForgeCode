@@ -71,7 +71,7 @@ if str(PROJECT_ROOT) not in sys.path:
     )
 
 # Import RUNTIME_SETTINGS après avoir ajouté PROJECT_ROOT au sys.path
-from core.config import RUNTIME_SETTINGS  # noqa: E402
+from forgecode.core.config import RUNTIME_SETTINGS  # noqa: E402
 
 # Timeout global par test (secondes).
 # Lu depuis settings.json → ollama.test_command_timeout_s.
@@ -153,7 +153,7 @@ class ForgeCodeTester:
         self._orchestrator: Any = None
 
         try:
-            from core.logger import LoggerManager
+            from forgecode.core.logger import LoggerManager
             self.logger = LoggerManager.get_logger("test_automated")
         except Exception:
             self.logger = None

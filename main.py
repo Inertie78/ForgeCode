@@ -4,8 +4,8 @@ import asyncio
 import typer
 
 from cli.runtime.chat_loop import interactive_chat
-from core.logger import LoggerManager
-from core.config import get_settings
+from forgecode.core.logger import LoggerManager
+from forgecode.core.config import get_settings
 
 app = typer.Typer(add_completion=False)
 

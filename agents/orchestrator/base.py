@@ -7,8 +7,8 @@ from __future__ import annotations
 import asyncio
 from typing import Any
 
-from core.config import RUNTIME_SETTINGS, get_settings
-from core.logger import LoggerManager
+from forgecode.core.config import RUNTIME_SETTINGS, get_settings
+from forgecode.core.logger import LoggerManager
 
 from agents.orchestrator.planner_flow import handle_planner_flow
 from agents.orchestrator.startup_validator import StartupValidator

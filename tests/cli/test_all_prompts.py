@@ -1,6 +1,6 @@
 # tests/test_all_prompts.py
 
-from core.prompt_validator import PromptValidator
+from forgecode.core.prompt_validator import PromptValidator
 
 def test_all_prompts_valid():
     v = PromptValidator()

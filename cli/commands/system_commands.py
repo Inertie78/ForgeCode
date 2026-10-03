@@ -800,7 +800,7 @@ class SystemCommands:
         self,
         arg: str = "",
     ):
-        from core.config import get_settings
+        from forgecode.core.config import get_settings
 
         settings = get_settings()
 

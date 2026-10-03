@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from core.exceptions import SandboxError
+from forgecode.core.exceptions import SandboxError
 from tools.base_tool import Tool, ToolResult
 
 from .result import error_result

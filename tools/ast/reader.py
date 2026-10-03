@@ -6,8 +6,8 @@ import os
 
 import aiofiles
 
-from core.exceptions import SandboxError
-from core.logger import LoggerManager
+from forgecode.core.exceptions import SandboxError
+from forgecode.core.logger import LoggerManager
 
 
 class AstFileReader:

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any, Dict
 
-from core.config import get_settings
+from forgecode.core.config import get_settings
 from models.core.base import CompletionRequest
 from utils.json.extract import extract_json
 from utils.prompts.loader import PromptLoader

@@ -1,8 +1,8 @@
 # models/core/model_loader.py
 
 import time
-from core.logger import LoggerManager
-from core.config import RUNTIME_SETTINGS
+from forgecode.core.logger import LoggerManager
+from forgecode.core.config import RUNTIME_SETTINGS
 
 from ..backends.ollama.ollama_model import OllamaLLM
 from ..backends.llama_cpp.llama_cpp_model import LlamaCppLLM

@@ -7,7 +7,7 @@ from typing import Any
 import aiofiles
 from pydantic import BaseModel, Field
 
-from core.exceptions import SandboxError
+from forgecode.core.exceptions import SandboxError
 from tools.base_tool import Tool, ToolResult
 from tools.patch.apply_patch import ApplyPatchTool
 from tools.patch.generate_diff import GenerateDiffTool

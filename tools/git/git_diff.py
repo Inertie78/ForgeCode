@@ -7,7 +7,7 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 from tools.base_tool import Tool, ToolResult
-from core.exceptions import SandboxError
+from forgecode.core.exceptions import SandboxError
 
 
 class GitDiffArgs(BaseModel):

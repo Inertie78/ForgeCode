@@ -17,7 +17,7 @@ from __future__ import annotations
 import json
 from typing import Any, Awaitable, Callable, TypeVar
 
-from core.logger import LoggerManager
+from forgecode.core.logger import LoggerManager
 
 from ..logger import log_finish
 from ..review.handler import handle_review_step

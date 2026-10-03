@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from core.context.file_reader import ContextFileReader
-from core.exceptions import SandboxError
+from forgecode.core.context.file_reader import ContextFileReader
+from forgecode.core.exceptions import SandboxError
 from sandbox.manager import SandboxManager
 
 

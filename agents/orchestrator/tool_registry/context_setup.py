@@ -5,8 +5,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from core.exceptions import ToolExecutionError
-from core.logger import LoggerManager
+from forgecode.core.exceptions import ToolExecutionError
+from forgecode.core.logger import LoggerManager
 from sandbox.manager import SandboxManager
 
 logger = LoggerManager.get_logger(__name__)

@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from typing import Any, Callable, Dict
 
-from core.config import get_settings
+from forgecode.core.config import get_settings
 from agents.orchestrator.tool_registry import ToolRegistry
 
 from .parser import ReactParser

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from core.logger import LoggerManager
+from forgecode.core.logger import LoggerManager
 
 from .last_result_fetcher import fetch_fallback, fetch_from_last_result
 from .metadata_fetcher import fetch_from_metadata

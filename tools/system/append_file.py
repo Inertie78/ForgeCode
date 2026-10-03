@@ -8,8 +8,8 @@ from typing import Any
 import aiofiles
 from pydantic import BaseModel, Field
 
-from core.exceptions import SandboxError
-from core.logger import LoggerManager
+from forgecode.core.exceptions import SandboxError
+from forgecode.core.logger import LoggerManager
 from tools.base_tool import Tool, ToolContextProtocol, ToolResult
 
 

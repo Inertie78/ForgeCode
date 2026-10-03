@@ -8,7 +8,7 @@ from utils.templates.engine import TemplateEngine
 from .refactor_detector import RefactorDetector
 from .iteration_loop import AutonomousLoop
 from .output_builder import OutputBuilder
-from core.logger import LoggerManager
+from forgecode.core.logger import LoggerManager
 
 class AutonomousAgent:
     def __init__(

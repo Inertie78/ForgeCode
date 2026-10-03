@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import hashlib
-from core.logger import LoggerManager
+from forgecode.core.logger import LoggerManager
 from pathlib import Path
 from typing import Any
 

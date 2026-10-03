@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 
-from core.logger import LoggerManager
+from forgecode.core.logger import LoggerManager
 
 from .constants import (
     LOG_TOOL_NAME,

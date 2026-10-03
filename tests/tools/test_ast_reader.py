@@ -7,7 +7,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from core.exceptions import SandboxError
+from forgecode.core.exceptions import SandboxError
 from tools.ast.reader import AstFileReader
 
 
