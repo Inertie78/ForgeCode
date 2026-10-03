@@ -33,11 +33,11 @@ justification en commentaire :
 | # | Item | Priorité | Phase cible |
 |---|---|---|---|
 | R4.1 | Packaging final : `scripts/install.sh`, `scripts/dev.sh`, wheel, PyPI | 🟢 | Fin du projet |
-| R4.2 | Test `pip install -e .` dans un venv neuf (isolation) | 🟢 | R4 |
+| R4.2 | ~~Test `pip install -e .` dans un venv neuf~~ | ✅ | **Fait** (R3.5.5) |
 | R4.3 | `.pre-commit-config.yaml` : liste pylint hardcodée à automatiser | 🟡 | R4 |
 | R4.4 | `tests/` : réorganiser en miroir de `src/forgecode/` | 🟡 | Plus tard |
 | R4.5 | `config/` (JSON) vs `src/forgecode/config/` (code) : clarifier | 🟡 | Phase 5 |
-| R4.6 | `pytest.ini` supprimé : vérifier que rien n'est perdu | 🟢 | Fait |
+| R4.6 | ~~`pytest.ini` supprimé~~ : vérifié, rien perdu | ✅ | **Fait** |
 
 ---
 
