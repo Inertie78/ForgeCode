@@ -1,4 +1,4 @@
-# agents/orchestrator/handlers/review/context_preparer.py
+# agents/orchestrator/executor/review/context_preparer.py
 
 """
 Préparation du contexte avant l'exécution du reviewer.
@@ -19,23 +19,15 @@ from .constants import (
 )
 
 
-# ---------------------------------------------------------------------------
-# PUBLIC API
-# ---------------------------------------------------------------------------
-
 def prepare_review_context(ctx: Any) -> None:
     """
     Prépare ctx.metadata pour le ReviewerAgent.
 
     Copie last_patch → patch
     Copie patch_diff → diff
-
-    Args:
-        ctx: Contexte de l'agent
     """
     if ctx is None:
         return
-
     if not hasattr(ctx, "metadata"):
         return
 
@@ -46,17 +38,11 @@ def prepare_review_context(ctx: Any) -> None:
     ctx.metadata[CTX_DIFF_KEY] = diff
 
 
-# ---------------------------------------------------------------------------
-# HELPERS
-# ---------------------------------------------------------------------------
-
-def _get_metadata(
-    ctx: Any,
-    key: str,
-    default: Any,
-) -> Any:
-    """Récupère une valeur de ctx.metadata avec default."""
+def _get_metadata(ctx: Any, key: str, default: Any) -> Any:
     try:
         return ctx.metadata.get(key, default)
     except (AttributeError, TypeError):
         return default
+
+
+__all__ = ["prepare_review_context"]

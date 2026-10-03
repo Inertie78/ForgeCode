@@ -159,7 +159,7 @@ class TestReviewStep:
     ):
         with patch(
             "forgecode.agents.orchestrator.executor.step.post_handler"
-            ".handle_review_step"
+            ".handle_review_result"
         ) as mock_handler:
             mock_handler.return_value = None
 

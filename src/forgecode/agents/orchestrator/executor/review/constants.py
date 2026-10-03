@@ -1,7 +1,11 @@
-# agents/orchestrator/handlers/review/constants.py
+# agents/orchestrator/executor/review/constants.py
 
 """
-Constantes partagées pour le handler REVIEW.
+Constantes partagées pour le module review.
+
+Fusion de :
+    - handlers/review/constants.py
+    - executor/constants.py (partie review)
 """
 
 from __future__ import annotations
@@ -16,11 +20,11 @@ FACTORY_METHOD: str = "create_reviewer"
 
 
 # ---------------------------------------------------------------------------
-# META
+# META (clés unifiées)
 # ---------------------------------------------------------------------------
 
 META_TIMELINE_KEY: str = "timeline"
-META_REVIEW_KEY: str = "review"
+META_REVIEW_RESULT_KEY: str = "review_result"
 
 
 # ---------------------------------------------------------------------------
@@ -38,6 +42,26 @@ CTX_REVIEWER_VERDICT_KEY: str = "reviewer_verdict"
 # TIMELINE MESSAGES
 # ---------------------------------------------------------------------------
 
-TIMELINE_REVIEWER_EXECUTED: str = (
-    "[Review] ReviewerAgent executed"
-)
+TIMELINE_REVIEWER_EXECUTED: str = "[Review] ReviewerAgent executed"
+
+
+# ---------------------------------------------------------------------------
+# STEP TYPE
+# ---------------------------------------------------------------------------
+
+STEP_TYPE_REVIEW: str = "review"
+
+
+__all__ = [
+    "AGENT_NAME",
+    "FACTORY_METHOD",
+    "META_TIMELINE_KEY",
+    "META_REVIEW_RESULT_KEY",
+    "CTX_LAST_PATCH_KEY",
+    "CTX_PATCH_DIFF_KEY",
+    "CTX_PATCH_KEY",
+    "CTX_DIFF_KEY",
+    "CTX_REVIEWER_VERDICT_KEY",
+    "TIMELINE_REVIEWER_EXECUTED",
+    "STEP_TYPE_REVIEW",
+]

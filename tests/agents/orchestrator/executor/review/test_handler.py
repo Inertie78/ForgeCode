@@ -10,7 +10,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from forgecode.agents.orchestrator.executor.review.handler import (
-    handle_review_step,
+    handle_review_result,
 )
 
 
@@ -68,7 +68,7 @@ class TestAutoApprove:
         # Plan sans edits
         mock_exec_ctx.plan = {"steps": [{"type": "read"}]}
 
-        result = await handle_review_step(
+        result = await handle_review_result(
             {"approve": False},
             mock_orch,
             mock_ctx,
@@ -94,7 +94,7 @@ class TestApproved:
         mock_exec_ctx,
         mock_run_controlled,
     ):
-        result = await handle_review_step(
+        result = await handle_review_result(
             {"approve": True, "issues": []},
             mock_orch,
             mock_ctx,
@@ -127,7 +127,7 @@ class TestRejected:
         })
         mock_orch.agents = {"debugger": debugger}
 
-        result = await handle_review_step(
+        result = await handle_review_result(
             {"approve": False, "issues": ["bad code"]},
             mock_orch,
             mock_ctx,
@@ -157,7 +157,7 @@ class TestInvalidResult:
         mock_orch.agents = {"debugger": debugger}
 
         # Résultat non-parsable
-        result = await handle_review_step(
+        result = await handle_review_result(
             42,
             mock_orch,
             mock_ctx,
@@ -182,7 +182,7 @@ class TestJsonStringResult:
         mock_exec_ctx,
         mock_run_controlled,
     ):
-        result = await handle_review_step(
+        result = await handle_review_result(
             json.dumps({"approve": True, "issues": []}),
             mock_orch,
             mock_ctx,

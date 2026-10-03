@@ -170,6 +170,29 @@ Requires: "path", "max_depth", "include_dirs"
 Use to SEARCH for text in files.
 Requires: "query", "path", "regex", "max_results"
 
+### analysis
+Use to REQUEST AN ANALYSIS from the AnalysisAgent when the task is:
+- **Ambiguous** : the request is vague or could be interpreted multiple ways
+- **Complex** : requires understanding of the codebase structure first
+- **Exploratory** : needs investigation before planning concrete steps
+
+**DO NOT use analysis for simple tasks** (create file, rename function,
+fix obvious bug). Use it ONLY when you genuinely need to understand
+the problem before planning.
+
+Requires: "content" (a clear description of what to analyze)
+
+Example for ambiguous task:
+{
+  "type": "analysis",
+  "content": "Analyze the current codebase structure to determine where to add the new feature."
+}
+
+Example for simple task (DO NOT use analysis):
+User request: "Rename function foo to bar in sample.py"
+Correct: use ast_edit with rename_symbol
+Incorrect: use analysis first
+
 ### run_command
 Use to EXECUTE a shell command for:
 - Checking if a tool is installed (e.g., "pytest --version")
@@ -233,6 +256,10 @@ INCORRECT:
 8. EXECUTE shell commands (non-test): use run_command (type "execute")
 9. RUN TESTS: use run_tests (type "execute")
 10. ALWAYS specify the correct tool AND operation
+11. ANALYZE ambiguous or complex tasks: use analysis (type "analysis")
+    - ONLY when the task is genuinely ambiguous or requires
+      understanding the codebase first
+    - NEVER for simple, well-defined tasks
 
 ## Critical
 
@@ -244,6 +271,8 @@ INCORRECT:
 - When the user asks for a STRUCTURAL transformation (function → class,
   extract class, add method to class, change signature), ALWAYS use
   generate_patch_from_instructions, NOT ast_edit.
+- When the task is ambiguous or complex, you MAY use `analysis` first
+  to understand the problem. NEVER use it for simple tasks.
 
 ## Output Format
 

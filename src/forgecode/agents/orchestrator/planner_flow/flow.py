@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+import os
+
 from typing import Any
 
 from forgecode.core.logger import LoggerManager
@@ -101,6 +103,70 @@ async def _execute_and_merge(
 
     return result, meta_exec
 
+# ---------------------------------------------------------------------------
+# Review auto-injection
+# ---------------------------------------------------------------------------
+
+def _plan_has_review_step(plan: dict[str, Any]) -> bool:
+    """Vérifie si le plan contient déjà un step review."""
+    steps = plan.get("steps") or []
+    if not isinstance(steps, list):
+        return False
+    return any(
+        isinstance(s, dict) and s.get("type") == "review"
+        for s in steps
+    )
+
+
+def _plan_has_edit_step(plan: dict[str, Any]) -> bool:
+    """Vérifie si le plan contient au moins un step d'édition."""
+    from ..executor.review.plan_analyzer import plan_has_edits
+    return plan_has_edits(plan)
+
+
+def _ensure_review_step(plan: dict[str, Any]) -> dict[str, Any]:
+    """
+    Injecte un step "review" AVANT le step "finish" si nécessaire.
+
+    Désactivable via FORGECODE_DISABLE_AUTO_REVIEW=1.
+    """
+
+    if os.environ.get("FORGECODE_DISABLE_AUTO_REVIEW") == "1":
+        return plan
+
+    if not _plan_has_edit_step(plan):
+        return plan
+
+    if _plan_has_review_step(plan):
+        return plan
+
+    steps = plan.get("steps") or []
+    if not isinstance(steps, list):
+        return plan
+
+    finish_index = None
+    for i, step in enumerate(steps):
+        if isinstance(step, dict) and step.get("type") == "finish":
+            finish_index = i
+            break
+
+    new_steps = list(steps)
+    review_step = {"type": "review"}
+
+    if finish_index is not None:
+        new_steps.insert(finish_index, review_step)
+    else:
+        new_steps.append(review_step)
+
+    new_plan = dict(plan)
+    new_plan["steps"] = new_steps
+
+    logger.info(
+        "🔍 [PLANNER_FLOW] Injected automatic review step "
+        "before finish (plan has edits, no review present)"
+    )
+
+    return new_plan
 
 # ---------------------------------------------------------------------------
 # Review / debugger
@@ -214,6 +280,69 @@ def _handle_execution_result(
     # CONTINUE
     return "continue", result
 
+# ---------------------------------------------------------------------------
+# Architect trigger
+# ---------------------------------------------------------------------------
+
+ARCHITECT_COMPLEXITY_THRESHOLD = 8
+
+
+def _plan_is_complex(plan: dict[str, Any]) -> bool:
+    """
+    Détermine si un plan est assez complexe pour justifier
+    l'appel à l'ArchitectAgent.
+
+    Critère : nombre de steps > ARCHITECT_COMPLEXITY_THRESHOLD.
+    """
+    steps = plan.get("steps") or []
+    if not isinstance(steps, list):
+        return False
+    return len(steps) > ARCHITECT_COMPLEXITY_THRESHOLD
+
+
+async def _maybe_run_architect(
+    orch: Any,
+    ctx: Any,
+    plan: dict[str, Any],
+    meta: dict[str, Any],
+) -> None:
+    """
+    Exécute l'architecte si le plan est complexe et si
+    l'architecte n'a pas déjà été appelé.
+    """
+    # Déjà appelé ? On ne refait pas.
+    if ctx.metadata.get("architect_plan"):
+        return
+
+    if not _plan_is_complex(plan):
+        return
+
+    architect = getattr(orch, "architect", None)
+    if architect is None:
+        logger.warning(
+            "⚠️ [PLANNER_FLOW] Architect unavailable for complex plan"
+        )
+        return
+
+    meta["timeline"].append(
+        _log(
+            "PLANNER_ARCHITECT_TRIGGER",
+            f"[PlannerFlow] Plan complexe ({len(plan.get('steps', []))} steps) "
+            "→ appel ArchitectAgent",
+        )
+    )
+
+    try:
+        arch_plan = await architect.run(ctx)
+        if isinstance(arch_plan, dict):
+            ctx.metadata["architect_plan"] = arch_plan
+            logger.info(
+                "🔍 [PLANNER_FLOW] Architect plan generated"
+            )
+    except Exception as exc:  # noqa: BLE001
+        logger.exception(
+            "💥 [PLANNER_FLOW] ArchitectAgent failed: %s", exc
+        )
 
 # ---------------------------------------------------------------------------
 # Iteration
@@ -243,6 +372,8 @@ async def _run_iteration(
             ),
         )
 
+    await _maybe_run_architect(orch, ctx, plan, meta)
+
     prepared_plan, prepare_error = prepare_plan(plan)
 
     if prepare_error is not None:
@@ -262,6 +393,9 @@ async def _run_iteration(
                 invalid_plan_meta("[Planner] Plan non structuré"),
             ),
         )
+
+    # NOUVEAU : injecter un step review automatique
+    prepared_plan = _ensure_review_step(prepared_plan)
 
     result, meta_exec = await _execute_and_merge(
         orch, ctx, prepared_plan, meta
@@ -308,8 +442,6 @@ async def handle_planner_flow(
 ) -> tuple[Any, dict[str, Any]]:
     """Exécute le planner flow avec boucle de correction."""
     meta = new_meta()
-
-    await _handle_architect_plan(orch, ctx, meta)
 
     for iteration in range(1, MAX_ITERATIONS + 1):
         status, value = await _run_iteration(orch, ctx, iteration, meta)

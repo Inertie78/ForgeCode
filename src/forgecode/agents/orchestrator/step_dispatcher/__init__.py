@@ -18,7 +18,7 @@ from ..handlers.patch import handle_patch
 from ..handlers.read import handle_read
 from ..handlers.search import handle_search
 from ..handlers.test import handle_test
-from ..handlers.review import handle_review
+from ..executor.review.handler import handle_review_step
 from ..handlers.command import handle_command
 from ..handlers.finish import handle_finish
 from ..handlers.list import handle_list

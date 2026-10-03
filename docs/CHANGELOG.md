@@ -6,6 +6,33 @@ Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
 ---
 
+## [v0.7.1-phase6] — 2026-10-03
+
+### Added
+- Reviewer automatique après edit (injecté avant finish)
+- Architect automatique si plan > 8 steps
+- Analysis mentionné dans le prompt planner (conditionnel)
+- `FORGECODE_DISABLE_AUTO_REVIEW=1` pour désactiver en test/benchmark
+
+### Changed
+- Module `executor/review/` unifié (suppression de `handlers/review/`)
+- Clé de métadonnée unique : `review_result` (au lieu de `review` + `review_result`)
+- Prompt planner enrichi : section `### analysis` + règle 11
+
+### Fixed
+- Mismatch de clé entre `flow.py` et `handlers/review/handler.py`
+- Debugger transitivement mort (via reviewer jamais appelé)
+- Reviewer jamais appelé (planner ne générait pas de step `review`)
+- Architect jamais appelé (pas de déclencheur automatique)
+- Analysis jamais appelé (prompt incomplet)
+
+### Technical
+- Tests : 2275 passed (-13, tests de l'ancien module review)
+- pylint : 10.00/10
+- Xenon : 14 C documentés (0 F, 0 D, 0 E)
+
+---
+
 ## [v0.7.0] — 2026-10-03
 
 **Refonte majeure : layout `src/`, CLI unifié, doc utilisateur.**

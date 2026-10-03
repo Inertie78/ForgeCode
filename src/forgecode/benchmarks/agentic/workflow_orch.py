@@ -34,6 +34,7 @@ Design :
 
 from __future__ import annotations
 
+import os
 
 from forgecode.models.core.bootstrap import load_models_from_config
 from forgecode.agents.orchestrator.base import AgentOrchestrator
@@ -57,8 +58,13 @@ from forgecode.benchmarks.agentic.workflow_llm import (
 
 from forgecode.core.logger import LoggerManager
 
-logger = LoggerManager.get_logger(__name__)
+# Désactive l'injection automatique du reviewer en mode benchmark.
+# Le reviewer est un mécanisme de sécurité pour le chat/autonome,
+# mais il bloque le benchmark (appel LLM long + prompt vide).
+os.environ.setdefault("FORGECODE_DISABLE_AUTO_REVIEW", "1")
 
+
+logger = LoggerManager.get_logger(__name__)
 
 # ---------------------------------------------------------------------------
 # CONSTANTES
