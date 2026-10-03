@@ -1,4 +1,4 @@
-# benchmarks/harness.py
+# src/forgecode/benchmarks/simple/harness.py
 
 """
 Harnais de benchmark : orchestre les appels LLM sur les tâches
@@ -57,6 +57,30 @@ LLAMA_CPP_MODEL_PATH = (
 
 # Variantes n_gpu_layers pour llama.cpp
 LLAMA_CPP_GPU_VARIANTS: list[int] = [0, 20, -1]
+
+
+# ---------------------------------------------------------------------------
+# HELPERS STATISTIQUES
+# ---------------------------------------------------------------------------
+
+
+def _extract_metric(valid: list["RunResult"], attr: str) -> list[float]:
+    """Extrait une métrique depuis les runs valides."""
+    return [
+        getattr(r.metrics, attr)
+        for r in valid
+        if r.metrics is not None
+    ]
+
+
+def _mean_or_zero(values: list[float]) -> float:
+    """Moyenne ou 0.0 si la liste est vide."""
+    return statistics.mean(values) if values else 0.0
+
+
+def _stdev_or_zero(values: list[float]) -> float:
+    """Écart-type ou 0.0 si moins de 2 valeurs."""
+    return statistics.stdev(values) if len(values) > 1 else 0.0
 
 
 # ---------------------------------------------------------------------------
@@ -124,28 +148,26 @@ class CellSummary:
             r for r in self.runs
             if r.error is None and r.metrics is not None and r.score is not None
         ]
-
         if not valid:
             return
 
-        latencies = [r.metrics.latency_s for r in valid if r.metrics]
-        ttfts = [r.metrics.ttft_s for r in valid if r.metrics]
-        tps = [r.metrics.tokens_per_s for r in valid if r.metrics]
-        vram = [r.metrics.vram_peak_mb for r in valid if r.metrics]
-        ram = [r.metrics.ram_peak_mb for r in valid if r.metrics]
-        scores = [r.score.score for r in valid if r.score]
+        latencies = _extract_metric(valid, "latency_s")
+        ttfts = _extract_metric(valid, "ttft_s")
+        tps = _extract_metric(valid, "tokens_per_s")
+        vram = _extract_metric(valid, "vram_peak_mb")
+        ram = _extract_metric(valid, "ram_peak_mb")
+        scores = [r.score.score for r in valid if r.score is not None]
 
-        self.latency_mean_s = statistics.mean(latencies) if latencies else 0.0
-        self.latency_stdev_s = statistics.stdev(latencies) if len(latencies) > 1 else 0.0
-        self.ttft_mean_s = statistics.mean(ttfts) if ttfts else 0.0
-        self.tokens_per_s_mean = statistics.mean(tps) if tps else 0.0
-        self.vram_peak_mean_mb = statistics.mean(vram) if vram else 0.0
-        self.ram_peak_mean_mb = statistics.mean(ram) if ram else 0.0
-        self.score_mean = statistics.mean(scores) if scores else 0.0
-        self.score_stdev = statistics.stdev(scores) if len(scores) > 1 else 0.0
+        self.latency_mean_s = _mean_or_zero(latencies)
+        self.latency_stdev_s = _stdev_or_zero(latencies)
+        self.ttft_mean_s = _mean_or_zero(ttfts)
+        self.tokens_per_s_mean = _mean_or_zero(tps)
+        self.vram_peak_mean_mb = _mean_or_zero(vram)
+        self.ram_peak_mean_mb = _mean_or_zero(ram)
+        self.score_mean = _mean_or_zero(scores)
+        self.score_stdev = _stdev_or_zero(scores)
         self.pass_rate = (
             sum(1 for r in valid if r.score and r.score.passed) / len(valid)
-            if valid else 0.0
         )
 
     def to_dict(self) -> dict[str, Any]:
@@ -284,11 +306,17 @@ async def _run_cell(
 
     # Warmup (jeté)
     for i in range(warmup):
-        await _run_once(llm, task, backend, n_gpu_layers, run_index=-1 - i, threshold=threshold)
+        await _run_once(
+            llm, task, backend, n_gpu_layers,
+            run_index=-1 - i, threshold=threshold,
+        )
 
     # Runs mesurés
     for i in range(runs):
-        run = await _run_once(llm, task, backend, n_gpu_layers, run_index=i, threshold=threshold)
+        run = await _run_once(
+            llm, task, backend, n_gpu_layers,
+            run_index=i, threshold=threshold,
+        )
         cell.runs.append(run)
 
     cell.finalize()
@@ -298,6 +326,54 @@ async def _run_cell(
 # ---------------------------------------------------------------------------
 # ORCHESTRATION
 # ---------------------------------------------------------------------------
+
+
+async def _run_ollama_cells(
+    tasks: list[dict[str, Any]],
+    runs: int,
+    warmup: int,
+    threshold: float,
+) -> list[CellSummary]:
+    """Lance les cellules Ollama pour toutes les tâches."""
+    print("🔧 Loading Ollama model...")
+    ollama_llm = _build_ollama_llm()
+
+    cells: list[CellSummary] = []
+    for task in tasks:
+        print(f"  📋 Ollama × {task['id']}")
+        cell = await _run_cell(
+            ollama_llm, task, "ollama", None,
+            runs=runs, warmup=warmup, threshold=threshold,
+        )
+        cells.append(cell)
+    return cells
+
+
+async def _run_llama_cpp_cells(
+    tasks: list[dict[str, Any]],
+    gpu_variants: list[int],
+    runs: int,
+    warmup: int,
+    threshold: float,
+) -> list[CellSummary]:
+    """Lance les cellules llama.cpp pour toutes les variantes GPU."""
+    cells: list[CellSummary] = []
+    for n_gpu_layers in gpu_variants:
+        print(f"🔧 Loading llama.cpp model (n_gpu_layers={n_gpu_layers})...")
+        try:
+            llama_cpp_llm = _build_llama_cpp_llm(n_gpu_layers)
+        except Exception as exc:
+            print(f"  ❌ Failed to load llama.cpp: {exc}")
+            continue
+
+        for task in tasks:
+            print(f"  📋 llama.cpp (gpu={n_gpu_layers}) × {task['id']}")
+            cell = await _run_cell(
+                llama_cpp_llm, task, "llama_cpp", n_gpu_layers,
+                runs=runs, warmup=warmup, threshold=threshold,
+            )
+            cells.append(cell)
+    return cells
 
 
 async def run_benchmark(
@@ -322,50 +398,17 @@ async def run_benchmark(
 
     Retourne une liste de CellSummary.
     """
-    if task_ids is None:
-        tasks = load_tasks()
-    else:
-        tasks = [load_task(tid) for tid in task_ids]
-
-    if backends is None:
-        backends = ["ollama", "llama_cpp"]
-
-    if gpu_variants is None:
-        gpu_variants = LLAMA_CPP_GPU_VARIANTS
+    tasks = load_tasks() if task_ids is None else [load_task(tid) for tid in task_ids]
+    backends = backends or ["ollama", "llama_cpp"]
+    gpu_variants = gpu_variants or LLAMA_CPP_GPU_VARIANTS
 
     cells: list[CellSummary] = []
-
-    # --- Ollama ---
     if "ollama" in backends:
-        print("🔧 Loading Ollama model...")
-        ollama_llm = _build_ollama_llm()
-
-        for task in tasks:
-            print(f"  📋 Ollama × {task['id']}")
-            cell = await _run_cell(
-                ollama_llm, task, "ollama", None,
-                runs=runs, warmup=warmup, threshold=threshold,
-            )
-            cells.append(cell)
-
-    # --- llama.cpp ---
+        cells += await _run_ollama_cells(tasks, runs, warmup, threshold)
     if "llama_cpp" in backends:
-        for n_gpu_layers in gpu_variants:
-            print(f"🔧 Loading llama.cpp model (n_gpu_layers={n_gpu_layers})...")
-            try:
-                llama_cpp_llm = _build_llama_cpp_llm(n_gpu_layers)
-            except Exception as exc:
-                print(f"  ❌ Failed to load llama.cpp: {exc}")
-                continue
-
-            for task in tasks:
-                print(f"  📋 llama.cpp (gpu={n_gpu_layers}) × {task['id']}")
-                cell = await _run_cell(
-                    llama_cpp_llm, task, "llama_cpp", n_gpu_layers,
-                    runs=runs, warmup=warmup, threshold=threshold,
-                )
-                cells.append(cell)
-
+        cells += await _run_llama_cpp_cells(
+            tasks, gpu_variants, runs, warmup, threshold,
+        )
     return cells
 
 

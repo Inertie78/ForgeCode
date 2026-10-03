@@ -64,6 +64,7 @@ THRESHOLD_ERRORS_UNFIXED = 0.30
 THRESHOLD_LOW_SCORE_TASK = 0.50
 THRESHOLD_REVIEWER_FALSE_POSITIVE = 0.15
 
+
 # ---------------------------------------------------------------------------
 # ALERTES
 # ---------------------------------------------------------------------------
@@ -86,47 +87,73 @@ class Alert:
         return base
 
 
+# ---------------------------------------------------------------------------
+# HELPERS UTILITAIRES
+# ---------------------------------------------------------------------------
+
+
 def _ratio(numerator: int, denominator: int) -> float:
     return numerator / denominator if denominator else 0.0
 
 
-def compute_alerts(  # pylint: disable=too-many-locals
-    cells: list[CellSummaryAgentic],
-) -> list[Alert]:
-    """
-    Calcule les 7 alertes à partir des cellules.
+def _sum_rate(cells: list[CellSummaryAgentic], rate_attr: str) -> int:
+    """Somme pondérée d'un taux par le nombre de runs."""
+    return sum(int(getattr(c, rate_attr) * c.n_runs) for c in cells)
 
-    Chaque alerte est booléenne (warn/ok) et porte une action si warn.
-    """
-    total_runs = sum(c.n_runs for c in cells)
-    if total_runs == 0:
-        return [Alert("warn", "Aucun run", "0 run exécuté", "Vérifier les specs")]
 
-    # 1. Markdown strippé
-    md_runs = sum(
-        int(c.markdown_stripped_rate * c.n_runs) for c in cells
+def _format_rate(rate: float, threshold: float) -> str:
+    """Formate un taux avec le seuil entre parenthèses si dépassé."""
+    if rate > threshold:
+        return f"{rate:.0%} (> {threshold:.0%})"
+    return f"{rate:.0%}"
+
+
+def _make_alert(
+    label: str,
+    rate: float,
+    threshold: float,
+    action: str,
+    *,
+    detail_suffix: str = "",
+) -> Alert:
+    """Construit une Alert warn/ok standardisée."""
+    is_warn = rate > threshold
+    detail = _format_rate(rate, threshold) + detail_suffix
+    return Alert(
+        level="warn" if is_warn else "ok",
+        label=label,
+        detail=detail,
+        action=action if is_warn else "",
     )
-    md_rate = _ratio(md_runs, total_runs)
-    alerts = [
-        Alert(
-            "warn" if md_rate > THRESHOLD_MARKDOWN_STRIPPED else "ok",
-            "Markdown strippé",
-            f"{md_rate:.0%} (> {THRESHOLD_MARKDOWN_STRIPPED:.0%})"
-            if md_rate > THRESHOLD_MARKDOWN_STRIPPED
-            else f"{md_rate:.0%}",
-            "Revoir le prompt coder (demande « sans markdown » trop faible)"
-            if md_rate > THRESHOLD_MARKDOWN_STRIPPED else "",
-        )
-    ]
 
-    # 2. Désaccord reviewer/sandbox (vue d'ensemble)
-    # On ne compte que les cellules avec un reviewer (mode llm).
+
+# ---------------------------------------------------------------------------
+# HELPERS D'ALERTE (1 par signal)
+# ---------------------------------------------------------------------------
+
+
+def _alert_markdown_stripped(
+    cells: list[CellSummaryAgentic],
+    total_runs: int,
+) -> Alert:
+    """Alerte 1 : markdown strippé."""
+    md_runs = _sum_rate(cells, "markdown_stripped_rate")
+    md_rate = _ratio(md_runs, total_runs)
+    return _make_alert(
+        "Markdown strippé",
+        md_rate,
+        THRESHOLD_MARKDOWN_STRIPPED,
+        "Revoir le prompt coder (demande « sans markdown » trop faible)",
+    )
+
+
+def _alert_reviewer_disagreement(
+    cells: list[CellSummaryAgentic],
+) -> Alert:
+    """Alerte 2 : désaccord reviewer/sandbox (mode llm uniquement)."""
     cells_with_reviewer = [
         c for c in cells
-        if any(
-            r.score.reviewer_verdict is not None
-            for r in c.runs
-        )
+        if any(r.score.reviewer_verdict is not None for r in c.runs)
     ]
     if cells_with_reviewer:
         agree_runs = sum(
@@ -139,42 +166,41 @@ def compute_alerts(  # pylint: disable=too-many-locals
         disagree_rate = 1.0 - _ratio(agree_runs, total_with_reviewer)
     else:
         disagree_rate = 0.0
-
-    alerts.append(
-        Alert(
-            "warn" if disagree_rate > THRESHOLD_REVIEWER_DISAGREEMENT else "ok",
-            "Désaccord reviewer/sandbox",
-            f"{disagree_rate:.0%} (> {THRESHOLD_REVIEWER_DISAGREEMENT:.0%})"
-            if disagree_rate > THRESHOLD_REVIEWER_DISAGREEMENT
-            else f"{disagree_rate:.0%}",
-            "Désactiver le reviewer ou revoir son prompt"
-            if disagree_rate > THRESHOLD_REVIEWER_DISAGREEMENT else "",
-        )
+    return _make_alert(
+        "Désaccord reviewer/sandbox",
+        disagree_rate,
+        THRESHOLD_REVIEWER_DISAGREEMENT,
+        "Désactiver le reviewer ou revoir son prompt",
     )
 
-    # --- 2a. Faux positifs reviewer (reviewer=ok / sandbox=ko) ---
-    reviewer_fp_runs = sum(
+
+def _alert_reviewer_false_positives(
+    cells: list[CellSummaryAgentic],
+    total_runs: int,
+) -> Alert:
+    """Alerte 2a : reviewer=ok / sandbox=ko."""
+    fp_runs = sum(
         int(
             sum(1 for r in c.runs if r.score.reviewer_false_positive)
             / max(c.n_runs, 1) * c.n_runs
         )
         for c in cells
     )
-    reviewer_fp_rate = _ratio(reviewer_fp_runs, total_runs)
-    alerts.append(
-        Alert(
-            "warn" if reviewer_fp_rate > THRESHOLD_REVIEWER_FALSE_POSITIVE else "ok",
-            "Reviewer faux positifs",
-            f"{reviewer_fp_rate:.0%} (> {THRESHOLD_REVIEWER_FALSE_POSITIVE:.0%})"
-            if reviewer_fp_rate > THRESHOLD_REVIEWER_FALSE_POSITIVE
-            else f"{reviewer_fp_rate:.0%}",
-            "Le reviewer valide du code qui échoue — revoir son prompt"
-            if reviewer_fp_rate > THRESHOLD_REVIEWER_FALSE_POSITIVE else "",
-        )
+    fp_rate = _ratio(fp_runs, total_runs)
+    return _make_alert(
+        "Reviewer faux positifs",
+        fp_rate,
+        THRESHOLD_REVIEWER_FALSE_POSITIVE,
+        "Le reviewer valide du code qui échoue — revoir son prompt",
     )
 
-    # --- 2b. Faux négatifs reviewer (reviewer=ko / sandbox=ok) ---
-    reviewer_fn_runs = sum(
+
+def _alert_reviewer_false_negatives(
+    cells: list[CellSummaryAgentic],
+    total_runs: int,
+) -> Alert:
+    """Alerte 2b : reviewer=ko / sandbox=ok."""
+    fn_runs = sum(
         int(
             sum(
                 1 for r in c.runs
@@ -186,50 +212,50 @@ def compute_alerts(  # pylint: disable=too-many-locals
         )
         for c in cells
     )
-    reviewer_fn_rate = _ratio(reviewer_fn_runs, total_runs)
-    alerts.append(
-        Alert(
-            "warn" if reviewer_fn_rate > THRESHOLD_REVIEWER_FALSE_POSITIVE else "ok",
-            "Reviewer faux négatifs",
-            f"{reviewer_fn_rate:.0%} (> {THRESHOLD_REVIEWER_FALSE_POSITIVE:.0%})"
-            if reviewer_fn_rate > THRESHOLD_REVIEWER_FALSE_POSITIVE
-            else f"{reviewer_fn_rate:.0%}",
-            "Le reviewer rejette du code qui passe — revoir son prompt"
-            if reviewer_fn_rate > THRESHOLD_REVIEWER_FALSE_POSITIVE else "",
-        )
+    fn_rate = _ratio(fn_runs, total_runs)
+    return _make_alert(
+        "Reviewer faux négatifs",
+        fn_rate,
+        THRESHOLD_REVIEWER_FALSE_POSITIVE,
+        "Le reviewer rejette du code qui passe — revoir son prompt",
     )
 
-    # 3. False positives debugger
+
+def _alert_debugger_false_positives(
+    cells: list[CellSummaryAgentic],
+    total_runs: int,
+) -> Alert:
+    """Alerte 3 : false positives debugger."""
     fp_runs = sum(int(c.false_positives_mean * c.n_runs) for c in cells)
     fp_rate = _ratio(fp_runs, total_runs)
-    alerts.append(
-        Alert(
-            "warn" if fp_rate > THRESHOLD_FALSE_POSITIVES else "ok",
-            "False positives debugger",
-            f"{fp_rate:.0%} (> {THRESHOLD_FALSE_POSITIVES:.0%})"
-            if fp_rate > THRESHOLD_FALSE_POSITIVES
-            else f"{fp_rate:.0%}",
-            "Vérifier l'early stop du debugger (sandbox.passed ignoré ?)"
-            if fp_rate > THRESHOLD_FALSE_POSITIVES else "",
-        )
+    return _make_alert(
+        "False positives debugger",
+        fp_rate,
+        THRESHOLD_FALSE_POSITIVES,
+        "Vérifier l'early stop du debugger (sandbox.passed ignoré ?)",
     )
 
-    # 4. Debugger utilisé
-    dbg_runs = sum(int(c.debugger_used_rate * c.n_runs) for c in cells)
+
+def _alert_debugger_used(
+    cells: list[CellSummaryAgentic],
+    total_runs: int,
+) -> Alert:
+    """Alerte 4 : debugger utilisé."""
+    dbg_runs = _sum_rate(cells, "debugger_used_rate")
     dbg_rate = _ratio(dbg_runs, total_runs)
-    alerts.append(
-        Alert(
-            "warn" if dbg_rate > THRESHOLD_DEBUGGER_USED else "ok",
-            "Debugger utilisé",
-            f"{dbg_rate:.0%} (> {THRESHOLD_DEBUGGER_USED:.0%})"
-            if dbg_rate > THRESHOLD_DEBUGGER_USED
-            else f"{dbg_rate:.0%}",
-            "Coder à améliorer (rate trop souvent du premier coup)"
-            if dbg_rate > THRESHOLD_DEBUGGER_USED else "",
-        )
+    return _make_alert(
+        "Debugger utilisé",
+        dbg_rate,
+        THRESHOLD_DEBUGGER_USED,
+        "Coder à améliorer (rate trop souvent du premier coup)",
     )
 
-    # 5. Timeout sandbox
+
+def _alert_sandbox_timeout(
+    cells: list[CellSummaryAgentic],
+    total_runs: int,
+) -> Alert:
+    """Alerte 5 : timeout sandbox."""
     timeout_runs = sum(
         int(
             sum(
@@ -237,64 +263,100 @@ def compute_alerts(  # pylint: disable=too-many-locals
                 for r in c.runs
                 for s in r.steps
                 if s.sandbox is not None and s.sandbox.timed_out
-            )
-            / max(c.n_runs, 1)
-            * c.n_runs
+            ) / max(c.n_runs, 1) * c.n_runs
         )
         for c in cells
     )
     timeout_rate = _ratio(timeout_runs, total_runs)
-    alerts.append(
-        Alert(
-            "warn" if timeout_rate > THRESHOLD_SANDBOX_TIMEOUT else "ok",
-            "Timeout sandbox",
-            f"{timeout_rate:.0%} (> {THRESHOLD_SANDBOX_TIMEOUT:.0%})"
-            if timeout_rate > THRESHOLD_SANDBOX_TIMEOUT
-            else f"{timeout_rate:.0%}",
-            "Code LLM boucle, ou timeout trop serré (10 s)"
-            if timeout_rate > THRESHOLD_SANDBOX_TIMEOUT else "",
-        )
+    return _make_alert(
+        "Timeout sandbox",
+        timeout_rate,
+        THRESHOLD_SANDBOX_TIMEOUT,
+        "Code LLM boucle, ou timeout trop serré (10 s)",
     )
 
-    # 6. Erreurs non corrigées
+
+def _alert_errors_unfixed(
+    cells: list[CellSummaryAgentic],
+) -> Alert:
+    """Alerte 6 : erreurs non corrigées."""
     total_found = sum(
         int(c.errors_found_mean * c.n_runs) for c in cells
     )
     total_fixed = sum(
         int(c.errors_fixed_mean * c.n_runs) for c in cells
     )
-    unfixed_rate = 1.0 - _ratio(total_fixed, total_found) if total_found else 0.0
-    alerts.append(
-        Alert(
-            "warn" if unfixed_rate > THRESHOLD_ERRORS_UNFIXED else "ok",
-            "Erreurs non corrigées",
-            f"{unfixed_rate:.0%} (> {THRESHOLD_ERRORS_UNFIXED:.0%})"
-            if unfixed_rate > THRESHOLD_ERRORS_UNFIXED
-            else f"{unfixed_rate:.0%} ({total_fixed}/{total_found})",
-            "Debugger inefficace, ou tâches trop dures"
-            if unfixed_rate > THRESHOLD_ERRORS_UNFIXED else "",
-        )
+    unfixed_rate = (
+        1.0 - _ratio(total_fixed, total_found) if total_found else 0.0
+    )
+    detail_suffix = (
+        f" ({total_fixed}/{total_found})"
+        if unfixed_rate <= THRESHOLD_ERRORS_UNFIXED else ""
+    )
+    return _make_alert(
+        "Erreurs non corrigées",
+        unfixed_rate,
+        THRESHOLD_ERRORS_UNFIXED,
+        "Debugger inefficace, ou tâches trop dures",
+        detail_suffix=detail_suffix,
     )
 
-    # 7. Score < 0.5 sur une tâche (absolu)
-    low_score_tasks: list[str] = []
-    for cell in cells:
-        if cell.n_runs and cell.score_mean < THRESHOLD_LOW_SCORE_TASK:
-            low_score_tasks.append(f"{cell.spec_id}×{cell.task_id}")
-    alerts.append(
-        Alert(
-            "warn" if low_score_tasks else "ok",
-            "Score faible (< 0.5)",
-            f"{len(low_score_tasks)} cellule(s) : "
-            + ", ".join(low_score_tasks[:3])
-            + ("…" if len(low_score_tasks) > 3 else "")
-            if low_score_tasks else "aucune",
-            "Tâche mal spécifiée, ou modèle inadapté"
-            if low_score_tasks else "",
-        )
+
+def _alert_low_score_tasks(
+    cells: list[CellSummaryAgentic],
+) -> Alert:
+    """Alerte 7 : score faible (< 0.5) sur une ou plusieurs cellules."""
+    low_score_tasks: list[str] = [
+        f"{cell.spec_id}×{cell.task_id}"
+        for cell in cells
+        if cell.n_runs and cell.score_mean < THRESHOLD_LOW_SCORE_TASK
+    ]
+    if not low_score_tasks:
+        return Alert("ok", "Score faible (< 0.5)", "aucune", "")
+    preview = ", ".join(low_score_tasks[:3])
+    if len(low_score_tasks) > 3:
+        preview += "…"
+    return Alert(
+        "warn",
+        "Score faible (< 0.5)",
+        f"{len(low_score_tasks)} cellule(s) : {preview}",
+        "Tâche mal spécifiée, ou modèle inadapté",
     )
 
-    return alerts
+
+# ---------------------------------------------------------------------------
+# CALCUL DES ALERTES
+# ---------------------------------------------------------------------------
+
+
+def compute_alerts(cells: list[CellSummaryAgentic]) -> list[Alert]:
+    """
+    Calcule les 7 alertes à partir des cellules.
+
+    Chaque alerte est booléenne (warn/ok) et porte une action si warn.
+    """
+    total_runs = sum(c.n_runs for c in cells)
+    if total_runs == 0:
+        return [
+            Alert(
+                "warn",
+                "Aucun run",
+                "0 run exécuté",
+                "Vérifier les specs",
+            )
+        ]
+
+    return [
+        _alert_markdown_stripped(cells, total_runs),
+        _alert_reviewer_disagreement(cells),
+        _alert_reviewer_false_positives(cells, total_runs),
+        _alert_reviewer_false_negatives(cells, total_runs),
+        _alert_debugger_false_positives(cells, total_runs),
+        _alert_debugger_used(cells, total_runs),
+        _alert_sandbox_timeout(cells, total_runs),
+        _alert_errors_unfixed(cells),
+        _alert_low_score_tasks(cells),
+    ]
 
 
 # ---------------------------------------------------------------------------
@@ -324,7 +386,6 @@ def aggregate_by_spec(
         if total_runs == 0:
             continue
 
-        # Pondérer par n_runs pour les taux
         pass_rate = _mean([c.pass_rate for c in group])
         score = _mean([c.score_mean for c in group])
         turns = _mean([c.turns_mean for c in group])

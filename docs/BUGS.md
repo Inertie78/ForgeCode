@@ -2,7 +2,7 @@
 
 Documentation des bugs connus et de la dette technique restante.
 
-**Dernière mise à jour** : 3 octobre 2026 (v0.7.0-refonte-cli).
+**Dernière mise à jour** : 3 octobre 2026 (v0.7.1-phase6).
 
 ---
 
@@ -20,13 +20,14 @@ justification en commentaire :
 |---|---|---|
 | `exec-used` | `benchmarks/simple/scorer.py` | `exec()` nécessaire pour exécuter le code candidat |
 | `import-error` | `benchmarks/agentic/tasks/external_tests/*.py` | module `solution` injecté dynamiquement par le scorer |
-| `too-many-locals` | `benchmarks/agentic/report.py:compute_alerts` | fonction de calcul d'alertes, 24 variables locales |
 | `too-many-locals` | `benchmarks/agentic/sandbox.py:run_code_sync` | exécution sandbox complexe |
 | `too-many-locals` | `benchmarks/agentic/workflow_orch.py:run_workflow_orch` | workflow complet, 31 variables locales |
-| `too-many-branches` | `chat/commands/system_commands.py:auto` | handler `/auto` avec 29 branches |
-| `too-many-statements` | `chat/commands/system_commands.py:auto` | idem, 98 statements |
 
 **Action future** : refactorer ces fonctions en sous-fonctions quand le temps le permettra.
+
+> **Note v0.7.1** : les `# pylint: disable=too-many-locals` sur
+> `report.py:compute_alerts` et `chat/commands/system_commands.py:auto`
+> ont été **retirés** après refactor (voir section « Dette Xenon »).
 
 ### Items reportés à plus tard
 
@@ -108,23 +109,6 @@ le code avant de générer des assertions. Le briefer sur le rôle exact
 
 ---
 
-### #6 — `doc/DIAGNOSTIC_ORCH.md`
-
-**Description** : documenter les 12 fixes de la session marathon + les
-5 fixes de la session v0.6.1→v0.6.5.
-
-**Statut** : ✅ **FAIT** (ce commit).
-
----
-
-### #7 — `doc/BUGS.md`
-
-**Description** : documenter la dette technique restante.
-
-**Statut** : ✅ **FAIT** (ce commit).
-
----
-
 ### #8 — Mode `llm-prod` (triangulation)
 
 **Description** : impossible de distinguer la cause d'une régression
@@ -164,32 +148,6 @@ factice** (réponses pré-enregistrées). Permet de tester :
 
 ---
 
-## Bugs mineurs / observations
-
-### Test `test_deserializes_json_string` supprimé
-
-**Contexte** : ce test validait un effet de bord accidentel de
-`_log_context_before` (désérialisation de `metadata["patch"]`).
-La désérialisation est la responsabilité du consommateur (reviewer),
-pas du logger.
-
-**Décision** : test supprimé, comportement conservé (désérialisation
-faite par le reviewer dans son handler).
-
----
-
-## Priorités globales
-
-| Effort | Priorité | Dettes |
-|---|---|---|
-| Faible | 🟢 | #6, #7 (faits) |
-| Moyen | 🟡 | #5, #9 |
-| Moyen | 🟢 | #3, #4, #8 |
-
-**Recommandation** : attaquer #5 (prompts v4) en premier car c'est le
-plus impactant sur la qualité mesurée. Puis #9 (LLM fake) pour la
-robustesse.
-
 ### #10 — Pre-commit end-of-file-fixer boucle sur CHANGELOG.md
 
 **Description** : le hook `end-of-file-fixer` modifie `doc/CHANGELOG.md`
@@ -205,3 +163,124 @@ présent, pas de CRLF).
 **Comment** : vérifier `.pre-commit-config.yaml` et l'ordre des hooks.
 Le problème est probablement lié au stash + restore des modifications
 non stagées.
+
+---
+
+## Bugs mineurs / observations
+
+### Test `test_deserializes_json_string` supprimé
+
+**Contexte** : ce test validait un effet de bord accidentel de
+`_log_context_before` (désérialisation de `metadata["patch"]`).
+La désérialisation est la responsabilité du consommateur (reviewer),
+pas du logger.
+
+**Décision** : test supprimé, comportement conservé (désérialisation
+faite par le reviewer dans son handler).
+
+---
+
+## Dette Xenon post-v0.7.0
+
+**Date** : 2026-10-03
+**Priorité** : 🟡 (partiellement résolu)
+
+### Constat
+
+Après la refonte v0.7.0, `make complexity` échoue avec **15 blocs hors seuil B**
+(le récap initial en mentionnait 4 — le `tail -5` masquait 11 blocs).
+
+### Audit
+
+Voir `docs/QUALITY.md` pour l'audit complet.
+
+- **1 F critique** : `agentic/report.py:compute_alerts` (24 variables locales)
+- **2 vrais problèmes** : `agentic/harness.py:finalize` (D), `system_commands.py:auto` (E)
+- **12 faux positifs** : orchestrateurs, parsers, scorers, dataclasses (C)
+
+### Actions
+
+- ✅ Corrigé : `agentic/report.py:compute_alerts` (F → **disparu**, 9 helpers `_alert_*`)
+- ✅ Corrigé : `agentic/harness.py:finalize` (D → C)
+- ✅ Corrigé : `system_commands.py:auto` (E → C)
+- ✅ Corrigé : `simple/harness.py:finalize` (E → C) + `run_benchmark` + `CellSummary`
+- 📄 Documenté : 14 C acceptés dans `docs/QUALITY.md`
+
+### Décision
+
+- Ne **pas** relever le seuil Xenon (rester à B).
+- **Accepter** que `make complexity` reste rouge tant que les 14 C ne sont pas refactorés.
+- **Planifier** un refactor des 14 C si nécessaire (2-3 sessions).
+
+### Leçon
+
+Toujours utiliser `make complexity 2>&1 | grep ERROR` (pas `tail -5`) pour voir
+la liste complète des blocs hors seuil.
+
+---
+
+## Fichiers à scinder (> 400 lignes)
+
+**Date** : 2026-10-03
+**Priorité** : 🟡
+
+### Constat
+
+10 fichiers dépassent 400 lignes, dont 5 dépassent 500 lignes. La règle
+habituelle est : **> 500 lignes = à scinder**, **300-500 = à surveiller**.
+
+| Fichier | Lignes | Priorité | Cible |
+|---|---|---|---|
+| `chat/commands/system_commands.py` | 676 | 🟡 | `chat/commands/system/` (help, auto, reset, save) |
+| `benchmarks/agentic/report.py` | 668 | 🟡 | `benchmarks/agentic/report/` (alerts, aggregation, markdown, persistence) |
+| `benchmarks/agentic/run.py` | 559 | 🟡 | `benchmarks/agentic/run/` (cli, execute_llm, execute_orch) |
+| `benchmarks/agentic/harness.py` | 543 | 🟡 | `benchmarks/agentic/harness/` (cell, run, orchestration) |
+| `benchmarks/agentic/workflow_orch.py` | 490 | 🟢 | à surveiller |
+| `tools/git/git_commit.py` | 485 | 🟢 | `tools/git/commit/` (message, exec, hooks) |
+| `chat/ui/state_factory.py` | 459 | 🟢 | à surveiller |
+| `benchmarks/simple/scorer.py` | 457 | 🟢 | à surveiller |
+| `benchmarks/agentic/roles.py` | 452 | 🟢 | à surveiller |
+| `agents/orchestrator/base.py` | 437 | 🟢 | à surveiller |
+
+### Découpage proposé (exemple `report.py`)
+```
+benchmarks/agentic/report/
+├── init.py # Réexporte l'API publique
+├── alerts.py # Alert, helpers, compute_alerts
+├── aggregation.py # aggregate_by_spec, aggregate_by_task
+├── markdown.py # render_markdown
+└── persistence.py # save_report, _build_json_payload
+```
+
+### Effort
+
+- `report.py` : 1-2h
+- Les 4 autres > 500 lignes : 1h chacun
+- Total : ~6h
+
+### Priorité
+
+🟡 (pas bloquant). À faire en **R4 (packaging)** ou après la Phase 6.
+
+---
+
+## Priorités globales
+
+| Effort | Priorité | Dettes |
+|---|---|---|
+| Faible | 🟢 | #10 (pre-commit) |
+| Moyen | 🟡 | #5 (prompts v4), #9 (LLM fake), fichiers à scinder |
+| Moyen | 🟢 | #3 (canonical_id), #4 (llamacpp), #8 (llm-prod) |
+
+**Recommandation** : attaquer #5 (prompts v4) en premier car c'est le
+plus impactant sur la qualité mesurée. Puis #9 (LLM fake) pour la
+robustesse. Le split des fichiers se fera en R4.
+
+---
+
+## Historique
+
+- **2026-10-03** : audit Xenon complet (15 blocs), correction du F
+  `compute_alerts`, correction des D/E `harness.finalize` et `auto`.
+  Ajout de `docs/QUALITY.md`. Ajout de la section « Fichiers à scinder ».
+- **2026-10-03** : récap refonte v0.7.0 (R0-R3.5), 2288 tests, 10.00/10 pylint.

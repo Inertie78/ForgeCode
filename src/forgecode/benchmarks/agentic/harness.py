@@ -37,7 +37,7 @@ import asyncio
 import statistics
 from pathlib import Path
 from dataclasses import dataclass, field
-from typing import Any, Optional
+from typing import Any, Callable, Optional
 
 from forgecode.benchmarks.agentic.spec import (
     LLMSpec,
@@ -69,6 +69,33 @@ DEFAULT_RUNS = 1
 DEFAULT_WARMUP = 0
 DEFAULT_MAX_DEBUG_ATTEMPTS = 3
 DEFAULT_SANDBOX_TIMEOUT_S = 10.0
+
+
+# ---------------------------------------------------------------------------
+# HELPERS STATISTIQUES
+# ---------------------------------------------------------------------------
+
+
+def _mean_or_zero(values: list[float]) -> float:
+    """Moyenne ou 0.0 si la liste est vide."""
+    return statistics.mean(values) if values else 0.0
+
+
+def _stdev_or_zero(values: list[float]) -> float:
+    """Écart-type ou 0.0 si moins de 2 valeurs."""
+    return statistics.stdev(values) if len(values) > 1 else 0.0
+
+
+def _rate(items: list[Any], predicate: Callable[[Any], bool]) -> float:
+    """Taux d'items satisfaisant le prédicat (0.0 si liste vide)."""
+    if not items:
+        return 0.0
+    return sum(1 for x in items if predicate(x)) / len(items)
+
+
+def _mean_attr(items: list[Any], attr: str) -> float:
+    """Moyenne d'un attribut sur une liste d'objets."""
+    return _mean_or_zero([getattr(x, attr) for x in items])
 
 
 # ---------------------------------------------------------------------------
@@ -120,69 +147,61 @@ class CellSummaryAgentic:
         if not valid:
             return
 
+        score_objs = [r.score for r in valid]
         scores = [r.score.score_final for r in valid]
-        self.score_mean = statistics.mean(scores)
-        self.score_stdev = (
-            statistics.stdev(scores) if len(scores) > 1 else 0.0
-        )
-        self.pass_rate = sum(
-            1 for r in valid if r.score.success_final
-        ) / len(valid)
 
-        self.turns_mean = statistics.mean(
-            r.score.turns for r in valid
+        # --- Score global ---
+        self.score_mean = _mean_or_zero(scores)
+        self.score_stdev = _stdev_or_zero(scores)
+        self.pass_rate = _rate(valid, lambda r: r.score.success_final)
+
+        # --- Compteurs d'erreurs / tours ---
+        self.turns_mean = _mean_attr(score_objs, "turns")
+        self.errors_found_mean = _mean_attr(
+            score_objs, "errors_found_total"
         )
-        self.errors_found_mean = statistics.mean(
-            r.score.errors_found_total for r in valid
+        self.errors_fixed_mean = _mean_attr(
+            score_objs, "errors_fixed_total"
         )
-        self.errors_fixed_mean = statistics.mean(
-            r.score.errors_fixed_total for r in valid
-        )
-        self.false_positives_mean = statistics.mean(
-            r.score.false_positives for r in valid
+        self.false_positives_mean = _mean_attr(
+            score_objs, "false_positives"
         )
 
-        # Reviewer : taux de verdict "ok" et taux d'accord avec la sandbox
-        reviewer_ok = [
-            r for r in valid if r.score.reviewer_verdict == "ok"
-        ]
-        self.reviewer_ok_rate = len(reviewer_ok) / len(valid)
+        # --- Reviewer ---
+        self.reviewer_ok_rate = _rate(
+            valid, lambda r: r.score.reviewer_verdict == "ok"
+        )
 
         reviewer_agrees = [
             r for r in valid
             if r.score.reviewer_agrees_with_sandbox is not None
         ]
         if reviewer_agrees:
-            n_agree = sum(
-                1 for r in reviewer_agrees
-                if r.score.reviewer_agrees_with_sandbox
+            self.reviewer_agreement_rate = _rate(
+                reviewer_agrees,
+                lambda r: bool(r.score.reviewer_agrees_with_sandbox),
             )
-            self.reviewer_agreement_rate = n_agree / len(reviewer_agrees)
         else:
             # Pas de reviewer (mode orch) → neutre
             self.reviewer_agreement_rate = 1.0
 
-        # Debugger utilisé
-        debugger_runs = [
-            r for r in valid
-            if any(s.step_name == "debugger" for s in r.steps)
-        ]
-        self.debugger_used_rate = len(debugger_runs) / len(valid)
+        # --- Debugger ---
+        self.debugger_used_rate = _rate(
+            valid,
+            lambda r: any(s.step_name == "debugger" for s in r.steps),
+        )
 
-        # Markdown strippé (détecte les problèmes de prompt)
-        md_runs = [
-            r for r in valid
-            if any(
+        # --- Markdown strippé ---
+        self.markdown_stripped_rate = _rate(
+            valid,
+            lambda r: any(
                 s.sandbox is not None and s.sandbox.markdown_stripped
                 for s in r.steps
-            )
-        ]
-        self.markdown_stripped_rate = len(md_runs) / len(valid)
-
-        # Temps total (somme des sandbox durations, toutes étapes)
-        self.total_time_mean_s = statistics.mean(
-            r.score.total_time_s for r in valid
+            ),
         )
+
+        # --- Temps total ---
+        self.total_time_mean_s = _mean_attr(score_objs, "total_time_s")
 
     def to_dict(self, include_runs: bool = False) -> dict[str, Any]:
         d: dict[str, Any] = {
@@ -292,6 +311,7 @@ async def _run_cell(
     cell.finalize()
     return cell
 
+
 async def _run_cell_orch(
     orchestrator: Any,
     spec: OrchSpec,
@@ -349,6 +369,7 @@ async def _run_once_orch(
             steps=[],
             error=f"{type(exc).__name__}: {exc}",
         )
+
 
 # ---------------------------------------------------------------------------
 # ORCHESTRATION
@@ -426,6 +447,7 @@ async def run_benchmark_agentic(
 
     return cells
 
+
 async def run_benchmark_orch(
     orch_specs: Optional[list[OrchSpec]] = None,
     task_ids: Optional[list[str]] = None,
@@ -494,17 +516,20 @@ async def run_benchmark_orch(
 
     return cells
 
+
 def run_benchmark_agentic_sync(
     **kwargs: Any,
 ) -> list[CellSummaryAgentic]:
     """Wrapper synchrone (usage depuis script)."""
     return asyncio.run(run_benchmark_agentic(**kwargs))
 
+
 def run_benchmark_orch_sync(
     **kwargs: Any,
 ) -> list[CellSummaryAgentic]:
     """Wrapper synchrone (mode orch)."""
     return asyncio.run(run_benchmark_orch(**kwargs))
+
 
 __all__ = [
     "CellSummaryAgentic",
