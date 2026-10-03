@@ -10,7 +10,7 @@ from typing import Final, Literal
 # PATHS
 # ----------------------------------------------------------------------
 
-PROJECT_ROOT: Final[Path] = Path(__file__).resolve().parents[1]
+PROJECT_ROOT: Final[Path] = Path(__file__).resolve().parents[3]
 
 # ----------------------------------------------------------------------
 # ENVIRONMENT RESOLUTION
@@ -106,8 +106,6 @@ DEFAULT_ENV_FILE: Final[Path | None] = _resolve_env_file()
 # ----------------------------------------------------------------------
 
 LOGS_DIR: Final[Path] = PROJECT_ROOT / "logs"
-PLUGINS_DIR: Final[Path] = PROJECT_ROOT / "plugins"
-PROMPTS_DIR: Final[Path] = PROJECT_ROOT / "prompts"
 WORKSPACE_DIR: Final[Path] = PROJECT_ROOT / "workspace"
 
 # ----------------------------------------------------------------------
