@@ -18,7 +18,7 @@ HANDLER_NAMES: dict[str, str] = {
     "list": "handle_list",
     "ast_edit": "handle_ast_edit",
     "test": "handle_test",
-    "review": "handle_review",
+    "review": "handle_review_step",
     "command": "handle_command",
     "execute": "handle_command",  # alias historique
     "finish": "handle_finish",

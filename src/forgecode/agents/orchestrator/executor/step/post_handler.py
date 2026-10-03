@@ -7,7 +7,7 @@ Responsabilité unique : router le résultat vers le bon
 handler selon le type de step.
 
 Délègue à :
-    - review/handler.py  : handle_review_step
+    - review/handler.py  : handle_review
     - test/handler.py    : handle_test_step
     - logger.py          : log_finish
 """
@@ -20,7 +20,7 @@ from typing import Any, Awaitable, Callable, TypeVar
 from forgecode.core.logger import LoggerManager
 
 from ..logger import log_finish
-from ..review.handler import handle_review_step
+from ..review.handler import handle_review_result
 from ..test.handler import handle_test_step
 
 
@@ -119,7 +119,7 @@ async def _handle_review(
         repr(result)[:200],
     )
 
-    return await handle_review_step(
+    return await handle_review_result(
         result,
         orch,
         ctx,
