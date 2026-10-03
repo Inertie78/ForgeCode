@@ -102,15 +102,4 @@ disable = [
     "arguments-differ",
     "too-many-return-statements",
     "unused-argument",
-
-    # Dette technique benchmarks/ (à corriger en Phase 5)
-    # - too-many-locals : fonctions de rapport volumineuses
-    # - consider-using-with : open() sans context manager
-    # - consider-using-dict-items : itération dict optimisable
-    # - redefined-outer-name : scorer.py
-    # - import-error : 'solution' généré dynamiquement par les tests
-    # - exec-used : nécessaire pour exécuter du code dynamique
-    "too-many-locals",
-    "too-many-branches",
-    "too-many-statements",
 ]

@@ -270,7 +270,7 @@ def _run_pytest(
 # ---------------------------------------------------------------------------
 
 
-def run_code_sync(
+def run_code_sync(  # pylint: disable=too-many-locals
     code: str,
     tests: str,
     external_tests: str = "",

@@ -265,7 +265,7 @@ def _load_external_tests(task: dict[str, Any]) -> str:
         return ""
 
 
-async def run_workflow_orch(
+async def run_workflow_orch(  # pylint: disable=too-many-locals
     orchestrator: Any,
     task: dict[str, Any],
     *,

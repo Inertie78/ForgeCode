@@ -90,7 +90,9 @@ def _ratio(numerator: int, denominator: int) -> float:
     return numerator / denominator if denominator else 0.0
 
 
-def compute_alerts(cells: list[CellSummaryAgentic]) -> list[Alert]:
+def compute_alerts(  # pylint: disable=too-many-locals
+    cells: list[CellSummaryAgentic],
+) -> list[Alert]:
     """
     Calcule les 7 alertes à partir des cellules.
 

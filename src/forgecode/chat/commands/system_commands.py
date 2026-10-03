@@ -121,7 +121,7 @@ class SystemCommands:
     # /auto
     # ------------------------------------------------------------------
 
-    async def auto(
+    async def auto(  # pylint: disable=too-many-branches,too-many-statements
         self,
         prompt: str,
     ):
