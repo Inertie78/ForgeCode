@@ -5,8 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
-from cli.core.console import ForgeConsole
-from cli.ui.renderer import ChatRenderer
+from forgecode.chat.core.console import ForgeConsole
+from forgecode.chat.ui.renderer import ChatRenderer
 
 
 @dataclass

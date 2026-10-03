@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from forgecode.agents.autonomous.autonomous_agent import AutonomousAgent
 from forgecode.agents.orchestrator.base import AgentOrchestrator
-from cli.runtime.streaming import StreamRenderer
+from forgecode.chat.runtime.streaming import StreamRenderer
 
 
 async def handle_auto_mode(

@@ -1,7 +1,7 @@
 # tests/test_chat_modes.py
 
 import pytest
-from cli.core.chat_modes import handle_auto_mode, handle_normal_mode
+from forgecode.chat.core.chat_modes import handle_auto_mode, handle_normal_mode
 from forgecode.agents.core.base_agent import AgentContext
 
 
@@ -69,7 +69,7 @@ class DummyRenderer:
 
 @pytest.mark.asyncio
 async def test_handle_normal_mode(monkeypatch):
-    from cli.ui.state_factory import build_ui_state
+    from forgecode.chat.ui.state_factory import build_ui_state
 
     mm = DummyMM()
     ui = build_ui_state(mm)

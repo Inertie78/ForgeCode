@@ -4,7 +4,6 @@ from __future__ import annotations
 from pathlib import Path
 import json
 
-from forgecode.models.core.model_loader import BACKENDS
 from forgecode.models.selection.scoring.selector import ModelSelector
 from forgecode.models.selection.task_router import TaskRouter
 from forgecode.models.core.base import LLMConfig
@@ -107,7 +106,7 @@ class ModelCommands:
 
     async def load(self, name: str):
         config_path = Path("config/models.json")
-        data = json.loads(config_path.read_text())
+        data = json.loads(config_path.read_text(encoding="utf-8"))
 
         entry = next((m for m in data["models"] if m["name"] == name), None)
         if entry is None:
@@ -199,7 +198,7 @@ class ModelCommands:
             gc.collect()
 
             before = torch.cuda.memory_allocated() / (1024**2)
-            model = self.mm.get(name)
+            _model = self.mm.get(name)
             after = torch.cuda.memory_allocated() / (1024**2)
 
             used = after - before

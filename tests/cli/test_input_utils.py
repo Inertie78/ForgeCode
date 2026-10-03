@@ -1,7 +1,7 @@
 # tests/test_input_utils.py
 
 import asyncio
-from cli.core.input_utils import smart_input
+from forgecode.chat.core.input_utils import smart_input
 
 
 async def _fake_input(inputs):

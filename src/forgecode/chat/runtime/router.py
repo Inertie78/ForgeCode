@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Awaitable, Callable, Any
 
-from cli.core.console import ForgeConsole
+from forgecode.chat.core.console import ForgeConsole
 from ..commands.base import CLIContext
 from ..commands.model_commands import ModelCommands
 from ..commands.file_commands import FileCommands

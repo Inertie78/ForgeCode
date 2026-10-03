@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, List, Tuple, Optional
 import os
 import textwrap
@@ -25,7 +24,7 @@ from .panels import (
 )
 
 if TYPE_CHECKING:
-    from cli.core.console import ForgeConsole
+    from forgecode.chat.core.console import ForgeConsole
 
 class ChatRenderer:
     """

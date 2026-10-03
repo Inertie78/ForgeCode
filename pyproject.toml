@@ -116,4 +116,7 @@ disable = [
     "redefined-outer-name",
     "import-error",
     "exec-used",
+    "too-many-branches",
+    "too-many-statements",
+    "unspecified-encoding",
 ]

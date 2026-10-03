@@ -2,13 +2,12 @@
 
 from __future__ import annotations
 
-import asyncio
 
 from forgecode.core.logger import LoggerManager, UILogHandler
 from forgecode.models.core.bootstrap import load_models_from_config
-from cli.commands.base import CLIContext
-from cli.runtime.router import CommandRouter
-from cli.ui.renderer import ChatRenderer
+from forgecode.chat.commands.base import CLIContext
+from forgecode.chat.runtime.router import CommandRouter
+from forgecode.chat.ui.renderer import ChatRenderer
 from ..core.input_utils import smart_input
 from ..core.chat_modes import handle_auto_mode, handle_normal_mode
 from ..ui.state_factory import (

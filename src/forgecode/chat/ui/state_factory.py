@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from typing import Any, Callable
 
-from cli.ui.state import UIState
-from cli.ui.panels import (
+from forgecode.chat.ui.state import UIState
+from forgecode.chat.ui.panels import (
     ContextPanelData,
     MemoryPanelData,
     ModelPanelData,

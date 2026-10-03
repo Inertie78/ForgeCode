@@ -3,7 +3,7 @@
 import asyncio
 import typer
 
-from cli.runtime.chat_loop import interactive_chat
+from forgecode.chat.runtime.chat_loop import interactive_chat
 from forgecode.core.logger import LoggerManager
 from forgecode.core.config import get_settings
 
