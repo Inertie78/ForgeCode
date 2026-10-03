@@ -1,0 +1,65 @@
+"""
+Point d'entrée du CLI unifié ``forge``.
+
+Sous-commandes :
+    - forge chat        → chat interactif
+    - forge benchmark   → benchmark agentique (orch, llm, simple)
+    - forge rank        → classement pondéré
+    - forge config      → configuration active
+    - forge version     → version
+"""
+
+from __future__ import annotations
+
+import typer
+
+from forgecode.cli.commands import benchmark as cmd_benchmark
+from forgecode.cli.commands import chat as cmd_chat
+from forgecode.cli.commands import config as cmd_config
+from forgecode.cli.commands import rank as cmd_rank
+from forgecode.cli.commands import version as cmd_version
+
+app = typer.Typer(
+    name="forge",
+    help="ForgeCode — outils agentiques pour assistants IA locaux.",
+    no_args_is_help=True,
+    add_completion=False,
+    rich_markup_mode=None,
+)
+
+# Commandes
+app.command(name="chat", help="Lance le chat interactif ForgeCode.")(cmd_chat.chat)
+
+app.command(
+    name="benchmark",
+    help="Lance le benchmark agentique (orch, llm, simple).",
+    context_settings={
+        "allow_extra_args": True,
+        "ignore_unknown_options": True,
+        "help_option_names": [],
+    },
+)(cmd_benchmark.benchmark)
+
+app.command(
+    name="rank",
+    help="Génère le classement pondéré des modèles.",
+    context_settings={
+        "allow_extra_args": True,
+        "ignore_unknown_options": True,
+        "help_option_names": [],
+    },
+)(cmd_rank.rank)
+
+app.command(name="config", help="Affiche la configuration active.")(cmd_config.config)
+
+app.command(name="version", help="Affiche la version de ForgeCode.")(cmd_version.version)
+
+
+def main() -> int:
+    """Point d'entrée console (utilisé par ``[project.scripts]``)."""
+    app()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
