@@ -86,20 +86,35 @@ async def analyze_review_result(
 # ---------------------------------------------------------------------------
 
 def _deserialize_patch(ctx: Any) -> None:
+    """
+    Désérialise le patch s'il est stocké en string JSON.
+
+    Tolère None et "" : ce sont des cas normaux (pas de patch
+    à désérialiser — ex: write_file qui ne génère pas de diff).
+    """
     if not hasattr(ctx, "metadata"):
         return
     if not isinstance(ctx.metadata, dict):
         return
 
     patch = ctx.metadata.get("patch")
+
+    # Cas normaux : pas de patch → on normalise à None
+    if patch is None or patch == "":
+        ctx.metadata["patch"] = None
+        return
+
+    # Déjà un dict (ou autre) : rien à faire
     if not isinstance(patch, str):
         return
 
+    # Tenter de parser la string JSON
     try:
         ctx.metadata["patch"] = json.loads(patch)
         logger.info("🔍 [REVIEW] Deserialized patch")
     except (json.JSONDecodeError, TypeError) as e:
         logger.warning("⚠️ [REVIEW] Could not deserialize patch: %s", e)
+        ctx.metadata["patch"] = None  # ← forcé à None
 
 
 def _auto_approve_if_no_edits(ctx: Any, exec_ctx: Any) -> Any | None:

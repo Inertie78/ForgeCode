@@ -15,6 +15,7 @@ Contrat :
 
 from __future__ import annotations
 
+import json
 import os
 from typing import Any
 
@@ -54,7 +55,15 @@ def _pre_generate_patch(ctx: Any) -> None:
 
 
 def _resolve_file_path(ctx: Any) -> str | None:
-    """Résout le chemin du fichier à patcher."""
+    """
+    Résout le chemin du fichier à patcher.
+
+    Cascade :
+        1. ctx.last_step["path"]
+        2. ctx.metadata["last_write_file"]["path"]
+        3. ctx.metadata["patch"]["path"]
+        4. ctx.last_result["path"] (JSON)  ← NOUVEAU
+    """
     # 1. Depuis last_step
     last_step = getattr(ctx, "last_step", {})
 
@@ -67,7 +76,7 @@ def _resolve_file_path(ctx: Any) -> str | None:
             )
             return file_path
 
-    # 2. Depuis metadata.last_write_file
+    # 2-3. Depuis metadata
     metadata = getattr(ctx, "metadata", None)
 
     if isinstance(metadata, dict):
@@ -82,7 +91,6 @@ def _resolve_file_path(ctx: Any) -> str | None:
                 )
                 return file_path
 
-        # 3. Depuis metadata.patch
         patch = metadata.get(PATCH_KEY)
 
         if isinstance(patch, dict):
@@ -93,6 +101,47 @@ def _resolve_file_path(ctx: Any) -> str | None:
                     file_path,
                 )
                 return file_path
+
+    # 4. Depuis last_result (JSON)
+    file_path = _resolve_from_last_result(ctx)
+    if file_path:
+        return file_path
+
+    return None
+
+
+def _resolve_from_last_result(ctx: Any) -> str | None:
+    """
+    Cherche un file_path dans ctx.last_result.
+
+    Le dernier tool (write_file, read_file, edit_file) stocke son
+    résultat sous forme de JSON string dans ctx.last_result. On y
+    cherche une clé "path" (ou "file_path").
+
+    Retourne None si last_result n'est pas un JSON exploitable.
+    """
+    last_result = getattr(ctx, "last_result", None)
+
+    if not isinstance(last_result, str):
+        return None
+
+    try:
+        data = json.loads(last_result)
+    except (json.JSONDecodeError, TypeError):
+        return None
+
+    if not isinstance(data, dict):
+        return None
+
+    # Le tool write_file met la clé "path" dans son résultat
+    file_path = data.get("path") or data.get("file_path")
+
+    if file_path:
+        logger.info(
+            "🔍 [EXECUTOR] file_path from last_result: %s",
+            file_path,
+        )
+        return str(file_path)
 
     return None
 
@@ -149,5 +198,6 @@ def _generate_patch_from_file(
 __all__ = [
     "_pre_generate_patch",
     "_resolve_file_path",
+    "_resolve_from_last_result",
     "_generate_patch_from_file",
 ]

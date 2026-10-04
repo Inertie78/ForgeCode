@@ -4,7 +4,7 @@
 
 from __future__ import annotations
 
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 
@@ -149,32 +149,37 @@ class TestListStep:
 # ---------------------------------------------------------------------------
 
 class TestReviewStep:
+    """
+    Tests pour le step review.
+
+    Depuis Phase 5, le step 'review' est un no-op dans le post_handler :
+    il est déjà entièrement traité par handle_review_step (via le
+    dispatcher).
+    """
+
     @pytest.mark.asyncio
-    async def test_review_delegates(
+    async def test_review_is_noop(
         self,
         mock_orch,
         mock_ctx,
         mock_exec_ctx,
         mock_run_controlled,
     ):
-        with patch(
-            "forgecode.agents.orchestrator.executor.step.post_handler"
-            ".handle_review_result"
-        ) as mock_handler:
-            mock_handler.return_value = None
+        """
+        Le step review doit retourner None (pipeline continue)
+        et NE PAS déclencher d'analyse supplémentaire.
+        """
+        result = await handle_post_step(
+            "review",
+            {"approve": True},
+            mock_orch,
+            mock_ctx,
+            mock_exec_ctx,
+            mock_run_controlled,
+        )
 
-            result = await handle_post_step(
-                "review",
-                {"approve": True},
-                mock_orch,
-                mock_ctx,
-                mock_exec_ctx,
-                mock_run_controlled,
-            )
-
-            assert mock_handler.called
-            assert result is None
-
+        # No-op : le pipeline continue
+        assert result is None
 
 # ---------------------------------------------------------------------------
 # TEST STEP

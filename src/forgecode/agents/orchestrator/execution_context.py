@@ -32,7 +32,7 @@ class ExecutionContext:
 
         base_meta.update(
             {
-                "last_patch": "",
+                "last_patch": None,
                 "patch_diff": "",
                 "last_error": "",
                 "tools_used": [],

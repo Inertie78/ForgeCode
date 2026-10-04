@@ -20,7 +20,6 @@ from typing import Any, Awaitable, Callable, TypeVar
 from forgecode.core.logger import LoggerManager
 
 from ..logger import log_finish
-from ..review.handler import handle_review_result
 from ..test.handler import handle_test_step
 
 
@@ -71,13 +70,7 @@ async def handle_post_step(
         (result, meta) si le pipeline doit s'arrêter
     """
     if step_type == STEP_TYPE_REVIEW:
-        return await _handle_review(
-            result,
-            orch,
-            ctx,
-            exec_ctx,
-            run_controlled,
-        )
+        return None   # ← NO-OP
 
     if step_type == STEP_TYPE_TEST:
         return await _handle_test(
@@ -101,32 +94,6 @@ async def handle_post_step(
 # ---------------------------------------------------------------------------
 # HELPERS
 # ---------------------------------------------------------------------------
-
-async def _handle_review(
-    result: Any,
-    orch: Any,
-    ctx: Any,
-    exec_ctx: Any,
-    run_controlled: Callable[[Any, Awaitable[T]], Awaitable[T]],
-) -> tuple[Any, dict[str, Any]] | None:
-    """Route vers le handler review."""
-    logger.info(
-        "🔍 [EXECUTOR] REVIEW: result type = %s",
-        type(result),
-    )
-    logger.info(
-        "🔍 [EXECUTOR] REVIEW: result repr = %s",
-        repr(result)[:200],
-    )
-
-    return await handle_review_result(
-        result,
-        orch,
-        ctx,
-        exec_ctx,
-        run_controlled,
-    )
-
 
 async def _handle_test(
     result: Any,

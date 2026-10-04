@@ -102,7 +102,13 @@ def _resolve_invalid_json(is_edit_step: bool) -> Dict[str, Any]:
 # ---------------------------------------------------------
 
 def _log_context(ctx: Any) -> None:
-    """Log l'état du contexte à l'entrée du reviewer."""
+    """Log l'état du contexte à l'entrée du reviewer.
+
+    Note : les champs optionnels (last_step, patch, patch_diff)
+    peuvent être absents de manière légitime. On log en DEBUG
+    dans ce cas, pas en WARNING (évite le bruit dans les
+    benchmarks normaux).
+    """
     logger.info("🔍 [REVIEWER] RUN START")
 
     user_input = getattr(ctx, "user_input", None)
@@ -122,7 +128,12 @@ def _log_context(ctx: Any) -> None:
             last_step.get("tool", "NO_TOOL"),
         )
     else:
-        logger.warning("⚠️ [REVIEWER] ctx.last_step is MISSING")
+        # Cas légitime : le step review n'a pas de last_step
+        # (il est traité en premier par le dispatcher).
+        logger.debug(
+            "🔧 [REVIEWER] ctx.last_step is MISSING "
+            "(normal for review step)"
+        )
 
     metadata = getattr(ctx, "metadata", None)
     if isinstance(metadata, dict):
@@ -131,11 +142,23 @@ def _log_context(ctx: Any) -> None:
             list(metadata.keys()),
         )
         if "patch" not in metadata:
-            logger.warning("⚠️ [REVIEWER] NO 'patch' in ctx.metadata")
+            # Cas légitime : pas de patch pour ce step (ex:
+            # auto-approve control step sans diff).
+            logger.debug(
+                "🔧 [REVIEWER] No 'patch' in ctx.metadata "
+                "(normal for control step)"
+            )
         if "patch_diff" not in metadata:
-            logger.warning("⚠️ [REVIEWER] NO 'patch_diff' in ctx.metadata")
+            # Cas légitime : pas de diff pour ce step (ex:
+            # write_file qui ne génère pas de patch).
+            logger.debug(
+                "🔧 [REVIEWER] No 'patch_diff' in ctx.metadata "
+                "(normal for write_file + review)"
+            )
     else:
-        logger.warning("⚠️ [REVIEWER] ctx.metadata is MISSING or not a dict")
+        logger.warning(
+            "⚠️ [REVIEWER] ctx.metadata is MISSING or not a dict"
+        )
 
 
 # ---------------------------------------------------------
