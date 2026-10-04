@@ -16,11 +16,15 @@ repos:
         entry: bash -c 'pylint src/forgecode/core src/forgecode/agents src/forgecode/tools src/forgecode/sandbox src/forgecode/utils src/forgecode/models src/forgecode/memory src/forgecode/languages src/forgecode/benchmarks src/forgecode/chat --fail-under=10'
         language: system
         pass_filenames: false
-        always_run: true
+        # Ne tourne que si un fichier .py dans src/forgecode/ est modifié
+        files: ^src/forgecode/.*\.py$
+        always_run: false
 
       - id: pytest
         name: pytest
         entry: pytest -q --no-header
         language: system
         pass_filenames: false
-        always_run: true
+        # Ne tourne que si un fichier .py est modifié (src ou tests)
+        files: ^(src/forgecode|tests)/.*\.py$
+        always_run: false
