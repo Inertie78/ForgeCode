@@ -257,6 +257,56 @@ class ModelManager:
 
         return self.get(current)
 
+    def get_config_for_role(self, role: str) -> LLMConfig:
+        """
+        Retourne la LLMConfig associée à un rôle SANS charger le modèle.
+
+        Utilisé par LazyLLM.build_request() pour construire des requêtes
+        sans déclencher de chargement.
+
+        Même logique de sélection que get_by_role() :
+            1. rôle correspondant
+            2. tier le plus prioritaire
+            3. modèle courant en fallback
+        """
+        try:
+            current = self.registry.get_current_name()
+        except RuntimeError:
+            current = None
+
+        candidates: list[tuple[str, dict[str, Any]]] = []
+        for name in self.registry.list():
+            try:
+                entry = self.registry.get_entry(name)
+            except Exception:  # noqa: BLE001
+                continue
+            if entry.get("role") == role:
+                candidates.append((name, entry))
+
+        if candidates:
+            candidates.sort(
+                key=lambda item: TIER_ORDER.get(
+                    item[1].get("tier", "core"),
+                    99,
+                )
+            )
+            _name, entry = candidates[0]
+        elif current is not None:
+            entry = self.registry.get_entry(current)
+        else:
+            raise RuntimeError(
+                f"No model found for role '{role}' "
+                "and no current model is configured."
+            )
+
+        config = entry.get("config")
+        if config is None:
+            raise RuntimeError(
+                f"Entry for role '{role}' has no config"
+            )
+        # Copie pour éviter les mutations partagées
+        return config.model_copy()
+
     # ------------------------------------------------------------------
     # UNLOAD
     # ------------------------------------------------------------------

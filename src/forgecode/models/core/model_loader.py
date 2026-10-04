@@ -151,30 +151,48 @@ class ModelLoader:
         """
         Décharge un modèle.
 
-        Si c'est un modèle Ollama, force le déchargement côté serveur
-        via l'API (keep_alive=0) pour libérer la VRAM immédiatement.
+        - Ollama : force le déchargement côté serveur via l'API
+          (keep_alive=0) pour libérer la VRAM immédiatement.
+        - llama_cpp : appelle close() explicite pour libérer la VRAM
+          côté C (llama_free), puis gc.collect() + torch.empty_cache().
         """
         if entry["instance"] is None:
             return
 
         logger.info(f"🔍 [ModelLoader] Unloading model: {name}")
 
-        # Si Ollama : forcer le unload côté serveur
+        # 1. Si Ollama : forcer le unload côté serveur
         backend = entry.get("backend")
         if backend == "ollama":
             config = entry.get("config")
             if config is not None:
                 self._force_ollama_unload(config)
 
-        # Détruire l'instance Python
+        # 2. Récupérer l'instance AVANT de la nuller
         instance = entry["instance"]
+
+        # 3. Si l'instance expose close() (llama_cpp notamment),
+        #    l'appeler explicitement pour libérer la VRAM côté C.
+        close_fn = getattr(instance, "close", None)
+        if callable(close_fn):
+            try:
+                close_fn()
+            except Exception as exc:  # noqa: BLE001
+                logger.warning(
+                    f"⚠️ [ModelLoader] close() failed for {name}: {exc}"
+                )
+
+        # 4. Détruire l'instance Python
         entry["instance"] = None
+        del instance
 
-        try:
-            del instance
-        except Exception:  # noqa: BLE001
-            pass
-
-        # Garbage collector (utile pour llama_cpp)
+        # 5. Garbage collector + cache CUDA
         import gc
         gc.collect()
+
+        try:
+            import torch
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
+        except ImportError:
+            pass

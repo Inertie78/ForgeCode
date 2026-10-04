@@ -96,6 +96,11 @@ def build_orchestrator(
     """
     Construit un AgentOrchestrator prêt à l'emploi.
 
+    IMPORTANT : ne charge AUCUN LLM eager. Le `llm=` n'est
+    volontairement PAS passé au config, pour que l'orchestrateur
+    utilise des LazyLLM (chargement à la demande) et évite les
+    segfaults liés aux évictions mono-instance.
+
     Args:
         models_config_path : chemin de config/models.json
         workspace_root     : racine du workspace (None → "workspace")
@@ -116,15 +121,8 @@ def build_orchestrator(
             "Check the config file."
         )
 
-    current_llm = manager.get(current_name)
-    if current_llm is None:
-        raise RuntimeError(
-            f"Current model '{current_name}' could not be loaded "
-            f"from {models_config_path}."
-        )
-
     config = OrchestratorConfig(
-        llm=current_llm,
+        llm=None,   # ← NE PAS charger eager : LazyLLM le fera
         model_manager=manager,
         workspace_root=str(workspace_root) if workspace_root else "workspace",
     )

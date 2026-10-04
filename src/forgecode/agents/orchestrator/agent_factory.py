@@ -16,6 +16,7 @@ from forgecode.core.model_router import ModelRouter
 from forgecode.core.logger import LoggerManager
 from forgecode.agents.orchestrator.tool_registry import ToolRegistry
 
+from forgecode.models.core.lazy_llm import LazyLLM
 
 logger = LoggerManager.get_logger(__name__)
 
@@ -81,6 +82,8 @@ class AgentFactory:
             model_manager
         )
 
+        self._lazy_cache: dict[str, LazyLLM] = {}
+
         self._llm_cache: dict[str, Any] = {}
 
     # ------------------------------------------------------------------
@@ -112,46 +115,45 @@ class AgentFactory:
     ) -> Any:
         """
         Sélectionne le modèle correspondant au rôle.
-        """
 
+        Retourne un LazyLLM (proxy) qui ne charge le modèle réel
+        qu'à la première utilisation — évite de saturer la VRAM
+        au build_orchestrator.
+        """
+        # Fallback : pas de manager → LLM injecté (tests, usage direct)
         if self.model_manager is None:
             llm = self.llm
-        else:
-            llm = self.router.for_role(
-                role
-            )
+            if llm is None:
+                logger.warning(
+                    "⚠️ [AgentFactory] No LLM for role '%s'", role
+                )
+            return llm
 
-        if llm is None:
-            logger.warning(
-                "⚠️ [ModelRouter] No model found for role '%s'. "
-                "⚠️ Using current model instead.",
+        # Cache : 1 proxy par rôle, partagé entre tous les agents
+        if role not in self._lazy_cache:
+            try:
+                config = self.model_manager.get_config_for_role(role)
+            except Exception as exc:  # noqa: BLE001
+                logger.warning(
+                    "⚠️ [AgentFactory] Cannot resolve config for role "
+                    "'%s': %s — falling back to eager router",
+                    role,
+                    exc,
+                )
+                # Fallback dégradé : ancien comportement
+                return self.router.for_role(role)
+
+            self._lazy_cache[role] = LazyLLM(
+                role=role,
+                manager=self.model_manager,
+                config=config,
+            )
+            logger.info(
+                "🔍 [AgentFactory] Created LazyLLM proxy for role '%s'",
                 role,
             )
 
-            llm = self.llm
-
-        if llm is None:
-            return None
-
-        config = getattr(
-            llm,
-            "config",
-            None,
-        )
-
-        if (
-            config is not None
-            and getattr(
-                config,
-                "temperature",
-                None,
-            ) is None
-        ):
-            config.temperature = (
-                self.default_temperature
-            )
-
-        return llm
+        return self._lazy_cache[role]
 
     # ------------------------------------------------------------------
     # ANALYSIS

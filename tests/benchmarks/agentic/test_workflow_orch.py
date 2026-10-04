@@ -17,12 +17,19 @@ from forgecode.benchmarks.agentic.workflow_orch import (
 
 
 class TestBuildOrchestrator:
-    def test_uses_llm_instance_not_name(self):
-        """Le LLM passé doit être une instance, pas un str."""
+    def test_agents_use_lazy_llm_not_str(self):
+        """Les agents doivent utiliser des LazyLLM (proxy), pas un str."""
         orch = build_orchestrator()
-        assert orch.config.llm is not None
-        assert not isinstance(orch.config.llm, str)
-        assert hasattr(orch.config.llm, "build_request")
+
+        # config.llm peut être None (lazy loading)
+        assert orch.config.llm is None
+
+        # Mais chaque agent doit avoir un LazyLLM
+        from forgecode.models.core.lazy_llm import LazyLLM
+
+        planner_llm = orch.components.agents["planner"].llm
+        assert isinstance(planner_llm, LazyLLM)
+        assert not isinstance(planner_llm, str)
 
     def test_raises_if_no_current_model(self, monkeypatch):
         """build_orchestrator doit échouer clairement si pas de modèle courant."""
@@ -42,8 +49,14 @@ class TestBuildOrchestrator:
         with pytest.raises(RuntimeError, match="No current model configured"):
             build_orchestrator()
 
-    def test_raises_if_model_not_loadable(self, monkeypatch):
-        """build_orchestrator doit échouer si le modèle n'est pas chargeable."""
+    def test_graceful_fallback_if_model_not_loadable(self, monkeypatch):
+        """
+        Avec le lazy loading, build_orchestrator ne raise plus si le
+        modèle est introuvable — il crée l'orchestrateur avec des
+        agents sans LLM (fallback gracieux). L'erreur surviendrait
+        à l'usage réel, mais ici on vérifie qu'aucune exception
+        n'est levée au build.
+        """
         class FakeManager:
             def get_current(self):
                 return "missing-model"
@@ -55,9 +68,10 @@ class TestBuildOrchestrator:
             "forgecode.benchmarks.agentic.workflow_orch.load_models_from_config",
             lambda path: FakeManager(),
         )
-        with pytest.raises(RuntimeError, match="could not be loaded"):
-            build_orchestrator()
 
+        # Ne doit PAS lever — lazy loading + fallback gracieux
+        orch = build_orchestrator()
+        assert orch is not None
 
 # ---------------------------------------------------------------------------
 # EXTRACTION

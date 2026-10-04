@@ -24,6 +24,8 @@ from forgecode.models.core.metrics import CallMetrics
 from .call_adapter import LlamaCppCaller
 from .response_parser import LlamaCppParser
 
+from forgecode.core.logger import LoggerManager
+
 
 class LlamaCppLLM(BaseLLM):
     """
@@ -65,7 +67,7 @@ class LlamaCppLLM(BaseLLM):
         if n_ctx < 4096:
             n_ctx = 4096
 
-        self._llm = Llama(
+        self._llm: Llama = Llama(
             model_path=model_path,
             n_ctx=n_ctx,
             n_threads=n_threads,
@@ -76,9 +78,35 @@ class LlamaCppLLM(BaseLLM):
             use_mlock=False,
             verbose=False,
         )
+        self._closed: bool = False
 
         self.calls = LlamaCppCaller()
         self.parser = LlamaCppParser()
+
+        self.logger = LoggerManager.get_logger(__name__)
+
+    # ---------------------------------------------------------
+    # LIFECYCLE
+    # ---------------------------------------------------------
+
+    def close(self) -> None:
+        """
+        Libère explicitement la VRAM (llama_free côté C).
+
+        llama-cpp-python n'appelle pas llama_free() de manière
+        déterministe via __del__/gc.collect(). Sans close() explicite,
+        la VRAM reste allouée côté C et le chargement suivant échoue
+        (OOM).
+
+        Idempotent : peut être appelé plusieurs fois sans erreur.
+        """
+        if self._closed:
+            return
+        self._closed = True
+        try:
+            self._llm.close()
+        except Exception as exc:  # noqa: BLE001
+            self.logger.warning(f"⚠️ [LlamaCppLLM] close() failed: {exc}")
 
     # ---------------------------------------------------------
     # HELPERS

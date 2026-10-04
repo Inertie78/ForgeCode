@@ -81,32 +81,65 @@ class OrchestratorComponents:
         )
 
     def _resolve_default_llm(self) -> Any:
+        """
+        Résout le LLM par défaut pour les outils (ToolRegistry).
+
+        IMPORTANT : ne charge PAS le modèle eagerly. On retourne un
+        LazyLLM qui chargera à la première utilisation. Sans ça, le
+        LlamaCppLLM est chargé au build_orchestrator, puis évincé par
+        le planner → l'outil garde une référence dangling → segfault.
+        """
+        # Cas 1 : LLM injecté explicitement (tests, usage direct)
         if self.config.llm is not None:
             return self.config.llm
 
+        # Cas 2 : pas de manager → rien à faire
         if self.config.model_manager is None:
             return None
 
+        # Cas 3 : manager → LazyLLM pour le rôle des outils
+        # On utilise le rôle 'coding' car c'est celui qui produit du
+        # code (l'outil generate_patch appelle un LLM codeur).
         try:
-            name = self.config.model_manager.get_current()
-            if not name:
-                self._logger.warning(
-                    "⚠️ [ToolRegistry] get_current() returned None"
-                )
-                return None
-
-            self._logger.info(
-                "🔍 [ToolRegistry] Using default LLM from "
-                "model_manager: %s",
-                name,
-            )
-            return self.config.model_manager.get(name)
-
-        except Exception as exc:
+            return self._get_lazy_llm("coding")
+        except Exception as exc:  # noqa: BLE001
             self._logger.warning(
-                "⚠️ [ToolRegistry] Failed to get LLM: %s", exc
+                "⚠️ [ToolRegistry] Failed to build LazyLLM: %s", exc
             )
             return None
+
+    def _get_lazy_llm(self, role: str) -> Any:
+        """
+        Retourne un LazyLLM pour le rôle donné.
+
+        Note : _init_tools est appelé AVANT _build_agent_factory,
+        donc self.agent_factory n'existe pas encore à ce moment.
+        On utilise getattr() pour éviter l'AttributeError, et on
+        crée un proxy ad hoc. Le manager reste partagé, donc le
+        mono-instance fonctionne quand même (même modèle chargé).
+
+        Si la factory existe déjà (cas nominal hors init), on
+        utilise son cache pour partager le proxy.
+        """
+        # Essai 1 : factory déjà construite (partage du cache)
+        factory = getattr(self, "agent_factory", None)
+        if factory is not None and hasattr(factory, "_llm_for"):
+            return factory._llm_for(role)
+
+        # Essai 2 : création ad hoc (cas init avant factory)
+        from forgecode.models.core.lazy_llm import LazyLLM
+
+        config = self.config.model_manager.get_config_for_role(role)
+        self._logger.info(
+            "🔍 [ToolRegistry] Using ad-hoc LazyLLM proxy "
+            "for role '%s'",
+            role,
+        )
+        return LazyLLM(
+            role=role,
+            manager=self.config.model_manager,
+            config=config,
+        )
 
     # ------------------------------------------------------------------
     # PATCH PIPELINE

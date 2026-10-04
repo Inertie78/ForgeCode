@@ -42,7 +42,7 @@ class GeneratePatchFromInstructionsTool(Tool):
 
         if llm is not None:
             self.llm = llm
-            logger.info("🔍 [GeneratePatch] Using provided LLM")
+            logger.info("🔍 [GeneratePatch] Using provided LLM: %r", llm)
             return
 
         self.llm = get_best_model_from_context(context)
