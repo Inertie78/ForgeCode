@@ -81,7 +81,7 @@ class BaseAgent:
     # API PRINCIPALE
     # ------------------------------------------------------------------ #
 
-    async def run(self, ctx: AgentContext) -> str:
+    async def run(self, ctx: AgentContext) -> Dict[str, Any]:
         raise NotImplementedError
 
     # ------------------------------------------------------------------ #
