@@ -60,8 +60,13 @@ from forgecode.core.logger import LoggerManager
 
 # Désactive l'injection automatique du reviewer en mode benchmark.
 # Le reviewer est un mécanisme de sécurité pour le chat/autonome,
-# mais il bloque le benchmark (appel LLM long + prompt vide).
-os.environ.setdefault("FORGECODE_DISABLE_AUTO_REVIEW", "1")
+# mais il ralentit le benchmark (appel LLM supplémentaire).
+#
+# Override Phase 5 :
+#   FORGECODE_BENCH_WITH_REVIEW=1 forge benchmark --mode orch
+# → active le reviewer pour tester son déclenchement.
+if os.environ.get("FORGECODE_BENCH_WITH_REVIEW") != "1":
+    os.environ.setdefault("FORGECODE_DISABLE_AUTO_REVIEW", "1")
 
 
 logger = LoggerManager.get_logger(__name__)
@@ -332,7 +337,7 @@ async def run_workflow_orch(  # pylint: disable=too-many-locals
             ctx = orchestrator.context_factory.create(prompt)
 
             start = time.perf_counter()
-            result, _meta = await orchestrator.handle_with_meta(ctx)
+            result, meta = await orchestrator.handle_with_meta(ctx)
             _elapsed = time.perf_counter() - start
         except Exception as exc:  # noqa: BLE001
             error = f"{type(exc).__name__}: {exc}"
@@ -342,6 +347,20 @@ async def run_workflow_orch(  # pylint: disable=too-many-locals
                 steps=steps,
                 error=error,
             )
+
+        # Phase 5 — instrumentation : extraire les flags d'agents du meta
+        meta_agents = {
+            "architect_used": bool(meta.get("architect_used", False)),
+            "analysis_used": bool(meta.get("analysis_used", False)),
+            "debugger_used": meta.get("debug_result") is not None,
+            "reviewer_used": meta.get("review_result") is not None,
+            "timeline": list(meta.get("timeline", [])),
+        }
+        logger.info(
+            "🧪 [BENCH] task=%s agents_used=%s",
+            task_id,
+            {k: v for k, v in meta_agents.items() if k != "timeline"},
+        )
 
         # --- 4. Enregistrer l'étape orchestrateur ---
         orch_step = WorkflowStep(STEP_ORCH, code=str(result)[:500])
@@ -393,7 +412,18 @@ async def run_workflow_orch(  # pylint: disable=too-many-locals
         task_for_score = dict(task)
         task_for_score["_generated_tests"] = tests
         task_for_score["_reviewer_verdict"] = None
+        task_for_score["_meta_agents"] = meta_agents  # Phase 5
         score = score_workflow(steps, task_for_score)
+
+        # Phase 5 — audit run (utilise OrchRunContext, jusqu'ici mort)
+        run_ctx = OrchRunContext(
+            workspace=workspace,
+            prompt=prompt,
+            result=result,
+            meta=meta,
+            elapsed_s=_elapsed,
+        )
+        logger.debug("🧪 [BENCH] run_ctx=%s", run_ctx.to_dict())
 
     finally:
         # Nettoyer UNIQUEMENT les fichiers créés par cette tâche

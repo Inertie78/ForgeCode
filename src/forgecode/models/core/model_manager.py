@@ -4,11 +4,14 @@ from __future__ import annotations
 
 from typing import Any
 
+from forgecode.core.logger import LoggerManager
+
 from ..fallback.fallback_engine import FallbackEngine
 from .base import LLMConfig
 from .model_loader import ModelLoader
 from .model_registry import ModelRegistry
 
+logger = LoggerManager.get_logger(__name__)
 
 # ---------------------------------------------------------------------------
 # CONSTANTS
@@ -140,12 +143,30 @@ class ModelManager:
         Charge et retourne un modèle.
 
         Le modèle devient également le modèle courant.
+
+        Politique mono-instance :
+            Si un AUTRE modèle est actuellement chargé, il est
+            déchargé AVANT de charger le nouveau.
         """
 
         entry = self.registry.get_entry(name)
 
-        self.registry.set_current(name)
+        # Éviction du modèle précédent si différent
+        prev_name = self.registry.get_current_name()
+        if prev_name is not None and prev_name != name:
+            try:
+                prev_entry = self.registry.get_entry(prev_name)
+                logger.info(
+                    f"🔍 [ModelManager] Evicting '{prev_name}' "
+                    f"before loading '{name}'"
+                )
+                self.loader.unload(prev_entry, prev_name)
+            except Exception as exc:  # noqa: BLE001
+                logger.warning(
+                    f"⚠️ [ModelManager] Failed to evict '{prev_name}': {exc}"
+                )
 
+        self.registry.set_current(name)
         return self.loader.load(entry, name)
 
     def get_entry(self, name: str) -> dict[str, Any]:

@@ -14,35 +14,7 @@
         "response_format": "json",
         "tags": ["planner", "json"],
         "heavy": true,
-        "todo": "Phase 2 : migrer vers qwen2.5:7b-instruct pour libérer ~5 GB VRAM",
         "notes": "Partagé avec coding_deepseek et architect_qwen14b (dette technique assumée Phase 1)"
-      }
-    },
-
-    {
-      "name": "general_llama",
-      "backend": "llama_cpp",
-      "model_name": "llama3.1-8b-gguf",
-      "role": "general",
-      "tier": "core",
-      "temperature": 0.2,
-      "max_tokens": 512,
-      "extra": {
-        "description": "Llama 3.1 8B GGUF — modèle généraliste rapide et stable.",
-        "model_path": "/home/inertie/models/gguf/Llama-3.1-8B-Instruct-Q4_K_M.gguf",
-
-        "n_ctx": 32768,
-        "n_threads": 12,
-        "n_batch": 512,
-        "n_gpu_layers": 0,
-
-        "rope_freq_scale": 1.0,
-        "use_mmap": true,
-        "use_mlock": false,
-        "flash_attn": false,
-
-        "tags": ["chat", "general", "fast"],
-        "heavy": false
       }
     },
 
@@ -96,32 +68,19 @@
 
     {
       "name": "reviewer_llama",
-      "backend": "ollama",
-      "model_name": "llama3.1:8b",
+      "backend": "llama_cpp",
+      "model_name": "llama3.1-8b-gguf",
       "role": "reviewer",
       "tier": "core",
       "temperature": 0.2,
       "max_tokens": 512,
       "extra": {
-        "description": "Llama 3.1 8B — excellent pour la revue de code.",
-        "api_url": "http://localhost:11434",
-        "tags": ["review", "analysis"],
-        "heavy": false
-      }
-    },
-
-    {
-      "name": "reviewer_strict_llama",
-      "backend": "ollama",
-      "model_name": "llama3.1:8b",
-      "role": "reviewer_strict",
-      "tier": "core",
-      "temperature": 0.1,
-      "max_tokens": 512,
-      "extra": {
-        "description": "Llama 3.1 8B — version stricte pour ReviewerStrictAgent.",
-        "api_url": "http://localhost:11434",
-        "tags": ["review_strict", "analysis"],
+        "description": "Llama 3.1 8B GGUF — reviewer GPU, contexte 32K. Partagé avec reviewer_strict.",
+        "model_path": "/home/inertie/models/gguf/Llama-3.1-8B-Instruct-Q4_K_M.gguf",
+        "n_ctx": 8192,
+        "n_threads": 12,
+        "n_gpu_layers": -1,
+        "tags": ["review", "analysis", "review_strict"],
         "heavy": false
       }
     },
@@ -135,7 +94,7 @@
       "temperature": 0.2,
       "max_tokens": 2048,
       "extra": {
-        "description": "Qwen 2.5 Coder 14B — modèle optimal pour l’analyse de projet et l’architecture logicielle.",
+        "description": "Qwen 2.5 Coder 14B — modèle optimal pour l'analyse de projet et l'architecture logicielle.",
         "api_url": "http://localhost:11434",
         "tags": ["architect", "analysis", "code"],
         "heavy": true

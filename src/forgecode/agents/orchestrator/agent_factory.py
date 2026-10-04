@@ -81,6 +81,8 @@ class AgentFactory:
             model_manager
         )
 
+        self._llm_cache: dict[str, Any] = {}
+
     # ------------------------------------------------------------------
     # HELPERS
     # ------------------------------------------------------------------
@@ -252,9 +254,17 @@ class AgentFactory:
     def create_reviewer_strict(
         self,
     ) -> ReviewerStrictAgent:
+        """
+        Le ReviewerStrict partage le LLM du Reviewer.
+
+        Motivation (Phase 5) :
+        Sur GPU 12 GB, on ne peut pas charger 2 instances
+        llama_cpp simultanément. On réutilise donc la même
+        instance que le ReviewerAgent (même rôle 'reviewer').
+        """
         return ReviewerStrictAgent(
             llm=self._llm_for(
-                "reviewer_strict"
+                "reviewer"
             ),
             tools=self.tools,
             memory=self.memory,

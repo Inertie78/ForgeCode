@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from typing import Any, Callable
 
-
 EXPECTED_KEYS = {
     "timeline": list,
     "patches": list,
@@ -22,14 +21,14 @@ EXPECTED_KEYS = {
     # Agent results
     "debug_result": object,
     "review_result": object,
+
+    # Phase 5 — instrumentation agents (benchmark)
+    "architect_used": bool,
+    "analysis_used": bool,
+    "architect_plan": object,
 }
 
-
 def new_meta() -> dict[str, Any]:
-    """
-    Crée une nouvelle structure meta propre et validée.
-    """
-
     return {
         "timeline": [],
         "patches": [],
@@ -38,17 +37,19 @@ def new_meta() -> dict[str, Any]:
         "tools_used": [],
         "last_tool": None,
 
-        # Execution / rollback
         "rollback": False,
         "errors_detected": 0,
         "debugger_fix_applied": False,
         "retry_count": 0,
 
-        # Agent results
         "debug_result": None,
         "review_result": None,
-    }
 
+        # Phase 5
+        "architect_used": False,
+        "analysis_used": False,
+        "architect_plan": None,
+    }
 
 # ---------------------------------------------------------
 # Stratégies de merge (une par sémantique)
@@ -69,6 +70,9 @@ _MERGE_STRATEGIES: dict[str, Callable[[Any, Any], Any]] = {
     "debugger_fix_applied": _merge_bool_or,
     "errors_detected": _merge_int_sum,
     "retry_count": _merge_int_sum,
+    # Phase 5
+    "architect_used": _merge_bool_or,
+    "analysis_used": _merge_bool_or,
 }
 
 

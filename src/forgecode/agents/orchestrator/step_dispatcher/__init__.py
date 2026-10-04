@@ -12,7 +12,7 @@ from .dispatcher import StepDispatcher
 # Compat : les tests et monkeypatches historiques accèdent aux handlers
 # via `agents.orchestrator.step_dispatcher.<handler>`. On les ré-exporte
 # ici pour préserver cette API.
-from ..handlers.analysis import handle_analysis
+from ..handlers.analysis.handler import handle_analysis
 from ..handlers.edit import handle_edit
 from ..handlers.patch import handle_patch
 from ..handlers.read import handle_read

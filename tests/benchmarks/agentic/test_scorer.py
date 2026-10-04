@@ -13,7 +13,6 @@ from forgecode.benchmarks.agentic.scorer import (
     WEIGHT_SANDBOX,
     WEIGHT_TESTS_COUNT,
     WEIGHT_TYPES,
-    WorkflowScore,
     WorkflowStep,
     score_workflow,
 )
@@ -418,6 +417,11 @@ class TestToDict:
             "total_time_s",
             "total_tokens",
             "details",
+            # Phase 5 : instrumentation agents
+            "architect_used",
+            "analysis_used",
+            "debugger_used",
+            "reviewer_used",
         }
 
     def test_score_rounded_with_external(self):

@@ -34,6 +34,8 @@ async def _handle_architect_plan(
     if not arch_plan:
         return None
 
+    meta["architect_used"] = True  # Phase 5 — instrumentation
+
     meta["timeline"].append(
         _log(
             "PLANNER_ARCHITECT_DETECTED",
@@ -106,6 +108,16 @@ async def _execute_and_merge(
 # ---------------------------------------------------------------------------
 # Review auto-injection
 # ---------------------------------------------------------------------------
+
+def _plan_has_analysis_step(plan: dict[str, Any]) -> bool:
+    """Vérifie si le plan contient un step analysis."""
+    steps = plan.get("steps") or []
+    if not isinstance(steps, list):
+        return False
+    return any(
+        isinstance(s, dict) and s.get("type") == "analysis"
+        for s in steps
+    )
 
 def _plan_has_review_step(plan: dict[str, Any]) -> bool:
     """Vérifie si le plan contient déjà un step review."""
@@ -336,6 +348,7 @@ async def _maybe_run_architect(
         arch_plan = await architect.run(ctx)
         if isinstance(arch_plan, dict):
             ctx.metadata["architect_plan"] = arch_plan
+            meta["architect_used"] = True  # Phase 5 — instrumentation
             logger.info(
                 "🔍 [PLANNER_FLOW] Architect plan generated"
             )
@@ -392,6 +405,16 @@ async def _run_iteration(
                 "[Planner] Invalid step format",
                 invalid_plan_meta("[Planner] Plan non structuré"),
             ),
+        )
+
+    # Phase 5 — instrumentation : détecter si le plan contient analysis
+    if _plan_has_analysis_step(prepared_plan):
+        meta["analysis_used"] = True
+        meta["timeline"].append(
+            _log(
+                "PLANNER_ANALYSIS_DETECTED",
+                "[PlannerFlow] Step analysis détecté dans le plan",
+            )
         )
 
     # NOUVEAU : injecter un step review automatique

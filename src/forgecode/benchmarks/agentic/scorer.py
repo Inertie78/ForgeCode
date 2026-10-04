@@ -33,7 +33,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from typing import Any, Optional
+from typing import Any, Optional, TypedDict
 
 from forgecode.benchmarks.agentic.sandbox import SandboxResult
 
@@ -62,6 +62,29 @@ STEP_DEBUGGER = "debugger"
 _TYPE_HINT_RE = re.compile(r"def\s+\w+\s*\([^)]*:\s*\w+")
 _DOCSTRING_RE = re.compile(r'""".+?"""', re.DOTALL)
 _CLASS_NAME_RE_TEMPLATE = r"\bclass\s+{name}\b"
+
+
+# ---------------------------------------------------------------------------
+# TYPES AUXILIAIRES (pour le typage des **kwargs du return)
+# ---------------------------------------------------------------------------
+
+
+class _ReviewerSignals(TypedDict):
+    """Signaux reviewer calculés à partir du verdict brut."""
+
+    reviewer_verdict: Optional[str]
+    reviewer_agrees_with_sandbox: Optional[bool]
+    reviewer_false_positive: bool
+    reviewer_false_negative: bool
+
+
+class _AgentsUsed(TypedDict):
+    """Flags d'instrumentation des agents (Phase 5)."""
+
+    architect_used: bool
+    analysis_used: bool
+    debugger_used: bool
+    reviewer_used: bool
 
 
 # ---------------------------------------------------------------------------
@@ -124,6 +147,12 @@ class WorkflowScore:
     reviewer_false_positive: bool = False
     reviewer_false_negative: bool = False
 
+    # --- Phase 5 : instrumentation agents ---
+    architect_used: bool = False
+    analysis_used: bool = False
+    debugger_used: bool = False
+    reviewer_used: bool = False
+
     # --- Coût ---
     turns: int = 0
     total_time_s: float = 0.0
@@ -154,6 +183,10 @@ class WorkflowScore:
             "reviewer_agrees_with_sandbox": self.reviewer_agrees_with_sandbox,
             "reviewer_false_positive": self.reviewer_false_positive,
             "reviewer_false_negative": self.reviewer_false_negative,
+            "architect_used": self.architect_used,
+            "analysis_used": self.analysis_used,
+            "debugger_used": self.debugger_used,
+            "reviewer_used": self.reviewer_used,
             "turns": self.turns,
             "total_time_s": round(self.total_time_s, 3),
             "total_tokens": self.total_tokens,
@@ -328,6 +361,42 @@ def _compute_false_positives(steps: list[WorkflowStep]) -> int:
     return count
 
 
+def _compute_reviewer_signals(
+    reviewer_verdict: Any,
+    success_final: bool,
+    final_step: Optional[WorkflowStep],
+) -> _ReviewerSignals:
+    """Calcule les 4 signaux reviewer à partir du verdict brut."""
+    verdict_norm: Optional[str] = (
+        reviewer_verdict if reviewer_verdict in ("ok", "ko") else None
+    )
+    if verdict_norm is None or final_step is None:
+        return {
+            "reviewer_verdict": verdict_norm,
+            "reviewer_agrees_with_sandbox": None,
+            "reviewer_false_positive": False,
+            "reviewer_false_negative": False,
+        }
+    agrees = (verdict_norm == "ok") == success_final
+    return {
+        "reviewer_verdict": verdict_norm,
+        "reviewer_agrees_with_sandbox": agrees,
+        "reviewer_false_positive": verdict_norm == "ok" and not success_final,
+        "reviewer_false_negative": verdict_norm == "ko" and success_final,
+    }
+
+
+def _compute_agents_used(task: dict[str, Any]) -> _AgentsUsed:
+    """Extrait les 4 flags d'instrumentation agents de la tâche."""
+    meta_agents = task.get("_meta_agents", {}) or {}
+    return {
+        "architect_used": bool(meta_agents.get("architect_used", False)),
+        "analysis_used": bool(meta_agents.get("analysis_used", False)),
+        "debugger_used": bool(meta_agents.get("debugger_used", False)),
+        "reviewer_used": bool(meta_agents.get("reviewer_used", False)),
+    }
+
+
 # ---------------------------------------------------------------------------
 # API PUBLIQUE
 # ---------------------------------------------------------------------------
@@ -384,21 +453,14 @@ def score_workflow(
         details.append(entry)
 
     # Reviewer : verdict optionnel fourni par le workflow
-    reviewer_verdict = task.get("_reviewer_verdict")
-    reviewer_agrees: Optional[bool] = None
-    reviewer_false_positive = False
-    reviewer_false_negative = False
+    reviewer_signals = _compute_reviewer_signals(
+        task.get("_reviewer_verdict"),
+        success_final,
+        final_step,
+    )
 
-    if reviewer_verdict in ("ok", "ko") and final_step is not None:
-        reviewer_agrees = (reviewer_verdict == "ok") == success_final
-        # Faux positif : reviewer dit "ok" alors que sandbox échoue
-        reviewer_false_positive = (
-            reviewer_verdict == "ok" and not success_final
-        )
-        # Faux négatif : reviewer dit "ko" alors que sandbox passe
-        reviewer_false_negative = (
-            reviewer_verdict == "ko" and success_final
-        )
+    # Phase 5 : récupérer les flags agents depuis task_for_score
+    agents_used = _compute_agents_used(task)
 
     return WorkflowScore(
         success_final=success_final,
@@ -410,10 +472,8 @@ def score_workflow(
         total_time_s=total_time_s,
         total_tokens=total_tokens,
         details=details,
-        reviewer_verdict=reviewer_verdict if reviewer_verdict in ("ok", "ko") else None,
-        reviewer_false_positive=reviewer_false_positive,
-        reviewer_false_negative=reviewer_false_negative,
-        reviewer_agrees_with_sandbox=reviewer_agrees,
+        **reviewer_signals,
+        **agents_used,
     )
 
 
