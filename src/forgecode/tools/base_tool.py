@@ -201,7 +201,7 @@ class Tool(ABC):
     # ------------------------------------------------------------------
 
     @abstractmethod
-    async def run(self, **kwargs: Any) -> ToolResult:
+    async def run(self, *args: Any, **kwargs: Any) -> ToolResult:
         """
         Exécute le tool.
 

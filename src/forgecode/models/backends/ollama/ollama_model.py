@@ -1,5 +1,7 @@
 # models/backends/ollama/ollama_model.py
 
+# pylint: disable=no-member
+
 from __future__ import annotations
 
 from typing import Any, AsyncIterator, Optional
@@ -23,7 +25,6 @@ from forgecode.models.core.base import (
 )
 
 from .payload_builder import OllamaPayloadBuilder
-from .call_adapter import OllamaCallAdapter
 from .response_parser import OllamaResponseParser
 from .text_extractor import extract_text_from_response
 from .text_cleaner import clean_text
@@ -208,108 +209,128 @@ class OllamaLLM(BaseLLM):
     # STREAMING
     # ---------------------------------------------------------
 
-    async def stream_completion(
+    def stream_completion(
         self,
         request: CompletionRequest,
     ) -> AsyncIterator[str]:
+        """
+        Stream la réponse Ollama token par token.
 
-        payload = self.payloads.build_chat_payload(request, stream=True)
+        Retourne directement un ``AsyncIterator[str]`` (contrat
+        ``BaseLLM``) tout en conservant le pont
+        thread → asyncio via une queue interne.
 
-        loop = asyncio.get_running_loop()
-        queue: asyncio.Queue[tuple[str, Any]] = asyncio.Queue()
+        Un ``async def _impl()`` interne porte la logique
+        asynchrone (générateur), et la méthode publique reste
+        synchrone pour satisfaire le contrat de ``BaseLLM``
+        (pyright + pylint).
+        """
 
-        def _producer() -> None:
-            last_chunk = None
-            try:
-                for chunk in self.client.chat(**payload):
-                    if not isinstance(chunk, dict):
-                        continue
-                    last_chunk = chunk
+        async def _impl() -> AsyncIterator[str]:
+            payload = self.payloads.build_chat_payload(
+                request, stream=True
+            )
 
-                    message = chunk.get("message")
-                    if not isinstance(message, dict):
-                        continue
-                    content = message.get("content")
-                    if not isinstance(content, str):
-                        continue
+            loop = asyncio.get_running_loop()
+            queue: asyncio.Queue[tuple[str, Any]] = asyncio.Queue()
 
-                    content = clean_text(content)
-                    if not content:
-                        continue
+            def _producer() -> None:
+                last_chunk = None
+                try:
+                    for chunk in self.client.chat(**payload):
+                        if not isinstance(chunk, dict):
+                            continue
+                        last_chunk = chunk
 
+                        message = chunk.get("message")
+                        if not isinstance(message, dict):
+                            continue
+                        content = message.get("content")
+                        if not isinstance(content, str):
+                            continue
+
+                        content = clean_text(content)
+                        if not content:
+                            continue
+
+                        loop.call_soon_threadsafe(
+                            queue.put_nowait, ("token", content)
+                        )
+
+                except Exception as exc:
                     loop.call_soon_threadsafe(
-                        queue.put_nowait, ("token", content)
+                        queue.put_nowait, ("error", exc)
+                    )
+                finally:
+                    loop.call_soon_threadsafe(
+                        queue.put_nowait, ("done", last_chunk)
                     )
 
-            except Exception as exc:
-                loop.call_soon_threadsafe(
-                    queue.put_nowait, ("error", exc)
-                )
+            # ---------------------------------------------------------
+            # MÉTRIQUES : démarrage du collector + sampler
+            # ---------------------------------------------------------
+            collector = MetricsCollector()
+            sampler = VramSampler()
+            collector.start()
+            sampler.start()
+
+            producer_task = loop.run_in_executor(None, _producer)
+            final_chunk = None
+            first_token = True
+
+            try:
+                while True:
+                    event_type, value = await queue.get()
+
+                    if event_type == "token":
+                        if first_token:
+                            collector.mark_first_token()
+                            first_token = False
+                        yield value
+                        continue
+                    if event_type == "error":
+                        raise value
+                    if event_type == "done":
+                        final_chunk = value
+                        break
             finally:
-                loop.call_soon_threadsafe(
-                    queue.put_nowait, ("done", last_chunk)
+                await producer_task
+
+                # ---------------------------------------------------------
+                # MÉTRIQUES : arrêt sampler + injection dans le collector
+                # ---------------------------------------------------------
+                snapshot = sampler.stop()
+                collector.set_vram(
+                    snapshot.vram_baseline_mb,
+                    snapshot.vram_peak_mb,
+                )
+                collector.set_ram(
+                    snapshot.ram_baseline_mb,
+                    snapshot.ram_peak_mb,
                 )
 
-        # ---------------------------------------------------------
-        # MÉTRIQUES : démarrage du collector + sampler
-        # ---------------------------------------------------------
-        collector = MetricsCollector()
-        sampler = VramSampler()
-        collector.start()
-        sampler.start()
+            # Stats tokens (mise à jour du _stats comme avant)
+            if final_chunk is not None:
+                self.parser.update_stats(
+                    self._stats,
+                    final_chunk,
+                    getattr(request.config, "context_length", 0),
+                )
 
-        producer_task = loop.run_in_executor(None, _producer)
-        final_chunk = None
-        first_token = True
-
-        try:
-            while True:
-                event_type, value = await queue.get()
-
-                if event_type == "token":
-                    if first_token:
-                        collector.mark_first_token()
-                        first_token = False
-                    yield value
-                    continue
-                if event_type == "error":
-                    raise value
-                if event_type == "done":
-                    final_chunk = value
-                    break
-        finally:
-            await producer_task
+                # Tokens : ChatResponse → attributs, dict → clés
+                prompt_tokens, completion_tokens = _extract_tokens(
+                    final_chunk
+                )
+                collector.record_prompt_tokens(prompt_tokens)
+                collector.record_completion_tokens(completion_tokens)
 
             # ---------------------------------------------------------
-            # MÉTRIQUES : arrêt sampler + injection dans le collector
+            # MÉTRIQUES : publication
             # ---------------------------------------------------------
-            snapshot = sampler.stop()
-            collector.set_vram(
-                snapshot.vram_baseline_mb,
-                snapshot.vram_peak_mb,
-            )
-            collector.set_ram(
-                snapshot.ram_baseline_mb,
-                snapshot.ram_peak_mb,
-            )
+            self.set_metrics(collector.finish())
 
-        # Stats tokens (mise à jour du _stats comme avant)
-        if final_chunk is not None:
-            self.parser.update_stats(
-                self._stats,
-                final_chunk,
-                getattr(request.config, "context_length", 0),
-            )
+        return _impl()
 
-            # Tokens : ChatResponse → attributs, dict → clés
-            prompt_tokens, completion_tokens = _extract_tokens(final_chunk)
-            collector.record_prompt_tokens(prompt_tokens)
-            collector.record_completion_tokens(completion_tokens)
-
-        # ---------------------------------------------------------
-        # MÉTRIQUES : publication
-        # ---------------------------------------------------------
-        self.set_metrics(collector.finish())
     # ---------------------------------------------------------
     # EMBEDDINGS
     # ---------------------------------------------------------

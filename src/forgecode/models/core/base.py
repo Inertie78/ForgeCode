@@ -124,7 +124,7 @@ class BaseLLM(abc.ABC):
         raise NotImplementedError
 
     @abc.abstractmethod
-    async def stream_completion(
+    def stream_completion(
         self, request: CompletionRequest
     ) -> AsyncIterator[str]:
         raise NotImplementedError

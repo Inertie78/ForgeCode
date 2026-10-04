@@ -143,20 +143,38 @@ class LazyLLM(BaseLLM):
         real = self._ensure_loaded()
         return await real.complete(request)
 
-    async def stream_completion(
+    def stream_completion(
         self, request: CompletionRequest
     ) -> AsyncIterator[str]:
-        real = self._ensure_loaded()
-        result: Any = real.stream_completion(request)
-        # pyright voit `async def ... -> AsyncIterator` comme une coroutine.
-        # En pratique, `stream_completion` est un async generator qui
-        # retourne directement un AsyncIterator. On gère les deux cas
-        # pour satisfaire pyright ET fonctionner à l'exécution.
-        if hasattr(result, "__await__"):
-            result = await result
-        iterator: AsyncIterator[str] = cast(AsyncIterator[str], result)
-        async for chunk in iterator:
-            yield chunk
+        """
+        Délègue le streaming au backend réellement chargé.
+
+        Retourne directement un ``AsyncIterator[str]`` afin de
+        rester compatible avec le contrat de ``BaseLLM`` (qui n'est
+        pas une coroutine) tout en conservant la souplesse
+        nécessaire pour absorber les backends dont le
+        ``stream_completion`` est lui-même un async generator.
+        """
+
+        async def _impl() -> AsyncIterator[str]:
+            real = self._ensure_loaded()
+            result: Any = real.stream_completion(request)
+
+            # pyright voit `async def ... -> AsyncIterator` comme une
+            # coroutine. En pratique, `stream_completion` est un async
+            # generator qui retourne directement un AsyncIterator.
+            # On gère les deux cas pour satisfaire pyright ET
+            # fonctionner à l'exécution.
+            if hasattr(result, "__await__"):
+                result = await result
+
+            iterator: AsyncIterator[str] = cast(
+                AsyncIterator[str], result
+            )
+            async for chunk in iterator:
+                yield chunk
+
+        return _impl()
 
     async def embed(
         self, request: EmbeddingsRequest

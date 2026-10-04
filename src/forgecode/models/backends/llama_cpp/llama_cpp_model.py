@@ -1,5 +1,7 @@
 # models/backends/llama_cpp/llama_cpp_model.py
 
+# pylint: disable=no-name-in-module,import-error
+
 from __future__ import annotations
 
 from dataclasses import replace
@@ -64,8 +66,7 @@ class LlamaCppLLM(BaseLLM):
         # Contexte configurable par modèle
         n_ctx = int(config.extra.get("n_ctx", 32768))
 
-        if n_ctx < 4096:
-            n_ctx = 4096
+        n_ctx = max(n_ctx, 4096)
 
         self._llm: Llama = Llama(
             model_path=model_path,
@@ -236,51 +237,71 @@ class LlamaCppLLM(BaseLLM):
     # STREAMING
     # ---------------------------------------------------------
 
-    async def stream_completion(
+    def stream_completion(
         self, request: CompletionRequest
     ) -> AsyncIterator[str]:
-        cfg = request.config
-        messages = self._build_messages(request)
+        """
+        Stream la réponse llama.cpp token par token.
 
-        final_chunk: Optional[CreateChatCompletionStreamResponse] = None
+        Retourne directement un ``AsyncIterator[str]`` (contrat
+        ``BaseLLM``) tout en déléguant l'exécution bloquante à
+        ``self.calls.run_stream``.
 
-        def _iter() -> Any:
-            nonlocal final_chunk
-            stream = cast(
-                Any,
-                self._llm.create_chat_completion(
-                    messages=messages,
-                    max_tokens=cfg.max_tokens,
-                    temperature=cfg.temperature,
-                    top_p=cfg.top_p,
-                    stream=True,
-                ),
-            )
-            for chunk in stream:
-                final_chunk = cast(
-                    CreateChatCompletionStreamResponse, chunk
+        Un ``async def _impl()`` interne porte la logique
+        asynchrone (générateur), et la méthode publique reste
+        synchrone pour satisfaire le contrat de ``BaseLLM``
+        (pyright + pylint).
+        """
+
+        async def _impl() -> AsyncIterator[str]:
+            cfg = request.config
+            messages = self._build_messages(request)
+
+            final_chunk: Optional[
+                CreateChatCompletionStreamResponse
+            ] = None
+
+            def _iter() -> Any:
+                nonlocal final_chunk
+                stream = cast(
+                    Any,
+                    self._llm.create_chat_completion(
+                        messages=messages,
+                        max_tokens=cfg.max_tokens,
+                        temperature=cfg.temperature,
+                        top_p=cfg.top_p,
+                        stream=True,
+                    ),
                 )
-                token = self.parser.parse_stream_token(chunk)
-                if token:
-                    yield token
+                for chunk in stream:
+                    final_chunk = cast(
+                        CreateChatCompletionStreamResponse, chunk
+                    )
+                    token = self.parser.parse_stream_token(chunk)
+                    if token:
+                        yield token
 
-        chunks = self.calls.run_stream(_iter)
+            chunks = self.calls.run_stream(_iter)
 
-        async for c in chunks:
-            if c:
-                yield c
+            async for c in chunks:
+                if c:
+                    yield c
 
-        if final_chunk is not None:
-            self.parser.update_stats(
-                self._stats, final_chunk, cfg.max_tokens
-            )
-        else:
-            self.parser.update_stats(self._stats, {}, cfg.max_tokens)
+            if final_chunk is not None:
+                self.parser.update_stats(
+                    self._stats, final_chunk, cfg.max_tokens
+                )
+            else:
+                self.parser.update_stats(
+                    self._stats, {}, cfg.max_tokens
+                )
 
-        # -----------------------------
-        # Métriques (latence, TTFT, tokens, VRAM, RAM)
-        # -----------------------------
-        self._record_metrics_from_calls()
+            # -----------------------------
+            # Métriques (latence, TTFT, tokens, VRAM, RAM)
+            # -----------------------------
+            self._record_metrics_from_calls()
+
+        return _impl()
 
     # ---------------------------------------------------------
     # EMBEDDINGS
