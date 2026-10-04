@@ -56,6 +56,7 @@ from forgecode.benchmarks.agentic.workflow_llm import (
     WorkflowResult,
 )
 
+from forgecode.benchmarks.agentic.tasks import load_external_tests
 from forgecode.core.logger import LoggerManager
 
 # Désactive l'injection automatique du reviewer en mode benchmark.
@@ -246,34 +247,6 @@ class OrchRunContext:
             },
         }
 
-
-def _load_external_tests(task: dict[str, Any]) -> str:
-    """
-    Charge les tests externes depuis expected.external_tests.
-
-    Les tests externes (vérité terrain) sont stockés dans
-    benchmarks/agentic/tasks/external_tests/<task_id>.py et ne sont
-    PAS collectés par pytest (pas de préfixe test_).
-
-    Returns:
-        Contenu du fichier, ou "" si absent ou introuvable.
-    """
-    expected = task.get("expected", {}) or {}
-    rel_path = expected.get("external_tests")
-    if not rel_path:
-        return ""
-
-    full_path = TASKS_DIR / rel_path
-    if not full_path.exists():
-        logger.warning("External tests not found: %s", full_path)
-        return ""
-
-    try:
-        return full_path.read_text(encoding="utf-8")
-    except OSError as exc:
-        logger.warning("Cannot read external tests %s: %s", full_path, exc)
-        return ""
-
 def _write_initial_files(
     workspace: Path,
     task: dict[str, Any],
@@ -445,7 +418,7 @@ async def run_workflow_orch(  # pylint: disable=too-many-locals
         tests_step = WorkflowStep(STEP_TESTER, code=tests)
         steps.append(tests_step)
 
-        external_tests = _load_external_tests(task)
+        external_tests = load_external_tests(task)
 
         # --- 7. Sandbox (2 runs pytest : LLM + externes) ---
         sandbox: SandboxResult = await run_code(

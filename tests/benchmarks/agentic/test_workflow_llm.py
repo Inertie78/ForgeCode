@@ -174,6 +174,7 @@ async def test_reviewer_disagrees_with_sandbox():
 
 
 @pytest.mark.asyncio
+@pytest.mark.asyncio
 async def test_reviewer_receives_tests():
     """Le reviewer doit recevoir le code ET les tests."""
     llm = SmartFakeLLM()
@@ -182,7 +183,8 @@ async def test_reviewer_receives_tests():
     # Le dernier prompt est celui du reviewer
     reviewer_prompt = llm.prompts[-1]
     assert "Code :" in reviewer_prompt
-    assert "Tests :" in reviewer_prompt
+    assert "Tests LLM :" in reviewer_prompt
+    assert "Résultat tests externes :" in reviewer_prompt
 
 
 # ---------------------------------------------------------------------------

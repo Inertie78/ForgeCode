@@ -88,38 +88,31 @@ specs existantes, et l'utiliser dans le ranking.
 
 ### #4 — Régression llamacpp-gpu × fibonacci (mode llm)
 
-**Description** : en mode `llm`, le backend `llamacpp-gpu` échoue sur la
-tâche `fibonacci`. Bug révélé par le benchmark, probablement côté LLM
-(parsing ou prompt).
+**Statut** : ✅ **Résolu** (2026-10-04)
 
-**Impact** : ne peut pas utiliser llama.cpp en mode llm sur fibonacci.
+**Constat** : impossible de reproduire le bug. Le bench passe
+(`pass_rate = 1.0`, `n_errors = 0`) sur la spec
+`llama3.1-8b-q4km-llamacpp-gpu`.
 
-**Effort** : Moyen (1-2h).
+**Cause probable** : résolu par une session antérieure (fix parsing
+prompt v3, sandbox, etc.).
 
-**Priorité** : 🟢.
-
-**Comment** : reproduire avec
-`--mode llm --backend llamacpp-gpu --task fibonacci`, analyser le log,
-corriger le parsing ou le prompt.
+**Commit** : (aucun — bug introuvable)
 
 ---
 
 ### #5 — Prompts v4 (`tester_fix` invente des valeurs)
 
-**Description** : le LLM `tester_fix` hallucine des valeurs de test au
-lieu de lire le code produit. Ex : il génère `assert fibonacci(10) == 999`
-sans vérifier.
+**Statut** : ✅ **Résolu** (2026-10-04)
 
-**Impact** : les tests générés par le LLM sont faux → `c_sandbox` baisse
-artificiellement.
+**Solution** : `TESTER_FIX_SYSTEM_PROMPT` réécrit dans
+`benchmarks/agentic/roles.py` avec :
+- Méthode obligatoire en 4 étapes (lire, exécuter mentalement,
+  écrire la valeur calculée, ne pas inventer)
+- Few-shot avec `fibonacci` (exactement la tâche qui bug)
+- Interdiction explicite des valeurs « au hasard »
 
-**Effort** : Moyen (1-2h).
-
-**Priorité** : 🟡.
-
-**Comment** : revoir les prompts de `tester_fix` pour qu'il **lise**
-le code avant de générer des assertions. Le briefer sur le rôle exact
-(vérifier, pas inventer).
+**Commit** : (à compléter)
 
 ---
 
@@ -247,6 +240,23 @@ pas du logger.
 
 **Décision** : test supprimé, comportement conservé (désérialisation
 faite par le reviewer dans son handler).
+
+---
+
+### #25 — Mode `llm` n'utilise pas les tests externes
+
+**Statut** : ✅ **Résolu** (2026-10-04)
+
+**Solution** : `workflow_llm.py` charge et passe désormais
+`external_tests` aux 3 appels `run_code`. `run_reviewer` reçoit
+`external_passed` et juge en priorité la **vérité terrain**.
+
+**Résultat** :
+- `external_passed` évalué (au lieu de `null`)
+- `score_final` : 0.5 → **0.9**
+- Reviewer aligné sur les tests externes
+
+**Commit** : (à compléter)
 
 ---
 

@@ -42,6 +42,7 @@ from forgecode.benchmarks.agentic.roles import (
     run_tester_fix,
 )
 from forgecode.benchmarks.agentic.sandbox import SandboxResult, run_code
+from forgecode.benchmarks.agentic.tasks import load_external_tests
 from forgecode.benchmarks.agentic.scorer import (
     STEP_CODER,
     STEP_DEBUGGER,
@@ -97,6 +98,76 @@ class WorkflowResult:
 # WORKFLOW
 # ---------------------------------------------------------------------------
 
+async def _run_sandbox_with_retries(
+    llm: LLMProtocol,
+    code: str,
+    tests: str,
+    external_tests: str,
+    *,
+    max_tester_fix_attempts: int,
+    max_debug_attempts: int,
+    sandbox_timeout_s: float,
+    steps: list[WorkflowStep],
+) -> tuple[str, str, SandboxResult]:
+    """
+    Exécute la sandbox puis les retries (tester_fix → debugger).
+
+    Ordre :
+        1. Sandbox initiale (code + tests)
+        2. Tester_fix (si tests échouent) : corrige les TESTS
+        3. Debugger (si toujours échec) : corrige le CODE
+
+    Args:
+        llm                     : backend LLM
+        code                    : code initial
+        tests                   : tests initiaux
+        external_tests          : tests externes (vérité terrain)
+        max_tester_fix_attempts : itérations tester_fix
+        max_debug_attempts      : itérations debugger
+        sandbox_timeout_s       : timeout sandbox
+        steps                   : liste de steps à enrichir (in-place)
+
+    Returns:
+        (code_final, tests_finaux, sandbox_finale)
+    """
+    sandbox: SandboxResult = await run_code(
+        code, tests, external_tests,
+        timeout_s=sandbox_timeout_s,
+    )
+
+    # --- Tester_fix ---
+    for _ in range(max_tester_fix_attempts):
+        if sandbox.passed:
+            break
+        error_msg = (
+            sandbox.error or sandbox.stderr or sandbox.stdout or "unknown"
+        )
+        tests = await run_tester_fix(llm, code, tests, error_msg)
+        step = WorkflowStep(STEP_TESTER_FIX, code=tests)
+        steps.append(step)
+        sandbox = await run_code(
+            code, tests, external_tests,
+            timeout_s=sandbox_timeout_s,
+        )
+        step.sandbox = sandbox
+
+    # --- Debugger ---
+    for _ in range(max_debug_attempts):
+        if sandbox.passed:
+            break
+        error_msg = (
+            sandbox.error or sandbox.stderr or sandbox.stdout or "unknown"
+        )
+        code = await run_debugger(llm, code, tests, error_msg)
+        step = WorkflowStep(STEP_DEBUGGER, code=code)
+        steps.append(step)
+        sandbox = await run_code(
+            code, tests, external_tests,
+            timeout_s=sandbox_timeout_s,
+        )
+        step.sandbox = sandbox
+
+    return code, tests, sandbox
 
 async def run_workflow(
     llm: LLMProtocol,
@@ -122,6 +193,7 @@ async def run_workflow(
         WorkflowResult (jamais d'exception levée).
     """
     task_id = task.get("id", "unknown")
+    external_tests = load_external_tests(task)
     steps: list[WorkflowStep] = []
     error: Optional[str] = None
 
@@ -142,54 +214,31 @@ async def run_workflow(
         tests = await run_tester(llm, code)
         steps.append(WorkflowStep(STEP_TESTER, code=tests))
 
-# --- 4. Sandbox initial ---
-        sandbox: SandboxResult = await run_code(
-            code, tests, timeout_s=sandbox_timeout_s
+        # --- 4. Sandbox + retries (tester_fix, debugger) ---
+        code, tests, sandbox = await _run_sandbox_with_retries(
+            llm, code, tests, external_tests,
+            max_tester_fix_attempts=max_tester_fix_attempts,
+            max_debug_attempts=max_debug_attempts,
+            sandbox_timeout_s=sandbox_timeout_s,
+            steps=steps,
         )
-        steps[-2].sandbox = sandbox  # steps[-2] = coder
 
-        # --- 4b. Tester_fix si les tests échouent (1 seule fois) ---
-        # On suppose que le code peut être bon et les tests mauvais.
-        for _ in range(max_tester_fix_attempts):
-            if sandbox.passed:
-                break
-            error_msg = (
-                sandbox.error
-                or sandbox.stderr
-                or sandbox.stdout
-                or "unknown"
-            )
-            tests = await run_tester_fix(llm, code, tests, error_msg)
-            step = WorkflowStep(STEP_TESTER_FIX, code=tests)
-            steps.append(step)
-            sandbox = await run_code(
-                code, tests, timeout_s=sandbox_timeout_s
-            )
-            step.sandbox = sandbox
-
-        # --- 5. Boucle debugger (early stop) ---
-        # Le debugger reçoit code + tests + erreur, mais ne peut modifier
-        # QUE le code (les tests restent figés, cf. roles.run_debugger).
-        for _ in range(max_debug_attempts):
-            if sandbox.passed:
-                break
-            error_msg = (
-                sandbox.error
-                or sandbox.stderr
-                or sandbox.stdout
-                or "unknown"
-            )
-            code = await run_debugger(llm, code, tests, error_msg)
-            step = WorkflowStep(STEP_DEBUGGER, code=code)
-            steps.append(step)
-            sandbox = await run_code(
-                code, tests, timeout_s=sandbox_timeout_s
-            )
-            step.sandbox = sandbox
+        # Attache la sandbox au dernier step qui en a une
+        # (tester_fix, debugger, ou coder si pas de retry)
+        if steps and steps[-1].step_name in ("tester_fix", "debugger"):
+            steps[-1].sandbox = sandbox
+        else:
+            # Pas de retry → la sandbox va sur le coder
+            for step in reversed(steps):
+                if step.step_name == STEP_CODER:
+                    step.sandbox = sandbox
+                    break
 
         # --- 6. Reviewer (reçoit code + tests + statut sandbox) ---
         reviewer_result = await run_reviewer(
-            llm, code, tests, sandbox.passed
+            llm, code, tests,
+            sandbox.passed,
+            external_passed=sandbox.external_passed,
         )
         steps.append(
             WorkflowStep(STEP_REVIEWER, code=str(reviewer_result))

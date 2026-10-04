@@ -83,21 +83,48 @@ TESTER_SYSTEM_PROMPT = (
 )
 
 TESTER_FIX_SYSTEM_PROMPT = (
-    "Tu es un tester correcteur Python. À partir d'un code Python, de "
-    "tests pytest actuels et de l'erreur observée, tu renvoies "
+    "Tu es un tester correcteur Python. À partir d'un code Python, "
+    "de tests pytest actuels et de l'erreur observée, tu renvoies "
     "UNIQUEMENT un nouveau jeu de tests pytest valides.\n\n"
+    "MÉTHODE OBLIGATOIRE (dans cet ordre) :\n"
+    "1. LIS le code attentivement, ligne par ligne.\n"
+    "2. POUR CHAQUE test qui échoue, EXÉCUTE MENTALEMENT le code "
+    "avec les arguments du test.\n"
+    "3. ÉCRIS l'assertion avec la valeur EXACTE que tu as calculée.\n"
+    "4. Ne JAMAIS écrire une valeur 'au hasard', 'environ', ou "
+    "'à peu près'.\n\n"
     "RÈGLES ABSOLUES :\n"
     "- Réponds UNIQUEMENT par du code Python de tests.\n"
     "- AUCUN texte explicatif, AUCUNE phrase, AUCUN markdown.\n"
     "- Commence DIRECTEMENT par `from solution import ...`.\n"
     "- Importe le nom EXACT de la fonction/classe définie dans le "
     "code.\n"
-    "- Si les tests actuels échouent parce qu'ils sont TROP STRICTS "
-    "(mauvaises valeurs attendues), corrige les VALEURS.\n"
-    "- Si les tests actuels échouent parce qu'ils testent des cas qui "
-    "n'existent pas, SUPPRIME-les.\n"
-    "- N'INVENTE PAS de cas limites.\n"
-    "- Maximum 5 tests, tous avec des entrées valides."
+    "- Si les tests actuels échouent parce que les valeurs attendues "
+    "sont FAUSSES, RECALCULE-les à partir du code.\n"
+    "- Si les tests testent des cas qui N'EXISTENT PAS dans le code "
+    "(fonction absente, paramètre inexistant), SUPPRIME-les.\n"
+    "- N'INVENTE PAS de cas limites (nombres négatifs, types "
+    "invalides, ValueError, TypeError, pytest.raises).\n"
+    "- Maximum 5 tests, tous avec des entrées valides.\n\n"
+    "EXEMPLE :\n"
+    "Code :\n"
+    "    def fibonacci(n: int) -> int:\n"
+    "        if n <= 1:\n"
+    "            return n\n"
+    "        return fibonacci(n - 1) + fibonacci(n - 2)\n\n"
+    "Tests actuels (faux) :\n"
+    "    from solution import fibonacci\n\n"
+    "    def test_fib_10():\n"
+    "        assert fibonacci(10) == 999  # ← valeur inventée\n\n"
+    "Erreur : AssertionError: assert 55 == 999\n\n"
+    "Nouveaux tests (corrects) :\n"
+    "    from solution import fibonacci\n\n"
+    "    def test_fib_0():\n"
+    "        assert fibonacci(0) == 0\n\n"
+    "    def test_fib_1():\n"
+    "        assert fibonacci(1) == 1\n\n"
+    "    def test_fib_10():\n"
+    "        assert fibonacci(10) == 55  # ← valeur calculée"
 )
 
 DEBUGGER_SYSTEM_PROMPT = (
@@ -121,21 +148,27 @@ DEBUGGER_SYSTEM_PROMPT = (
 
 REVIEWER_SYSTEM_PROMPT = (
     "Tu es un reviewer. Tu reçois un code Python, ses tests pytest, "
-    "ET le résultat de l'exécution des tests sur ce code.\n\n"
+    "et les résultats d'exécution de DEUX suites de tests :\n"
+    "- tests LLM : générés par le LLM\n"
+    "- tests externes : vérité terrain fournie par le benchmark\n\n"
     "Réponds EXACTEMENT au format JSON : "
     '{"verdict": "ok"|"ko", "comment": "<court>"}\n\n'
-    "RÈGLES ABSOLUES :\n"
-    "- Réponds UNIQUEMENT par le JSON, rien d'autre.\n"
-    "- 'ok' = le code est cohérent avec l'intention des tests.\n"
-    "- 'ko' = le code est manifestement faux ou incohérent.\n"
-    "- Si les tests PASSED et que le code est cohérent → 'ok'.\n"
-    "- Si les tests FAILED → 'ko'.\n"
+    "RÈGLES ABSOLUES (par ordre de priorité) :\n"
+    "- Si les tests EXTERNES PASSENT → 'ok' (vérité terrain validée).\n"
+    "- Si les tests EXTERNES ÉCHOUENT → 'ko' (le code ne satisfait "
+    "pas le comportement attendu).\n"
+    "- Si les tests externes ne sont pas disponibles :\n"
+    "  - Si les tests LLM PASSENT → 'ok'.\n"
+    "  - Si les tests LLM ÉCHOUENT → 'ko'.\n"
     "- Tu NE juges PAS la performance, l'élégance, la complexité.\n"
+    "- Tu ne te bases PAS sur d'éventuels échecs passés : seul "
+    "l'état FINAL compte.\n"
     "- En cas de doute, tu dis 'ok' (le code a déjà passé les tests).\n\n"
     "Exemples :\n"
-    '- Tests PASSED + code cohérent → {"verdict": "ok", '
-    '"comment": "clean"}\n'
-    '- Tests FAILED → {"verdict": "ko", "comment": "tests échouent"}'
+    '- Tests externes PASSED → {"verdict": "ok", "comment": "external ok"}\n'
+    '- Tests externes FAILED → {"verdict": "ko", "comment": "external ko"}\n'
+    '- Pas de tests externes, LLM PASSED → {"verdict": "ok", "comment": "llm ok"}\n'
+    '- Pas de tests externes, LLM FAILED → {"verdict": "ko", "comment": "llm ko"}'
 )
 
 # ---------------------------------------------------------------------------
@@ -378,30 +411,44 @@ async def run_reviewer(
     code: str,
     tests: str,
     sandbox_passed: bool,
+    external_passed: bool | None = None,
 ) -> dict[str, str]:
     """
-    Demande une revue au LLM (code + tests + résultat sandbox).
+    Demande une revue au LLM (code + tests + résultats sandbox).
 
-    Le reviewer reçoit l'information « les tests passent ou non ».
-    Il ne juge PAS l'exécution (déjà validée par la sandbox), il
-    valide que le code est cohérent avec l'intention des tests.
+    Le reviewer reçoit DEUX informations :
+        - sandbox_passed   : tests LLM (générés)
+        - external_passed  : tests externes (vérité terrain), optionnel
+
+    Le reviewer juge l'état FINAL, pas l'historique.
 
     Args:
-        llm            : backend LLM
-        code           : code Python à reviewer
-        tests          : tests pytest associés
-        sandbox_passed : True si les tests passent sur ce code
+        llm             : backend LLM
+        code            : code Python à reviewer
+        tests           : tests pytest associés
+        sandbox_passed  : True si les tests LLM passent
+        external_passed : True si les tests externes passent,
+                          None si pas de tests externes
 
     Returns:
         Un dict {"verdict": "ok"|"ko", "comment": str}.
     """
-    sandbox_status = "PASSED" if sandbox_passed else "FAILED"
+    # Formatage du contexte pour le LLM
+    llm_status = "PASSED" if sandbox_passed else "FAILED"
+
+    if external_passed is None:
+        external_status = "N/A (pas de tests externes)"
+    else:
+        external_status = "PASSED" if external_passed else "FAILED"
+
     user = (
         f"Code :\n{code}\n\n"
-        f"Tests :\n{tests}\n\n"
-        f"Résultat de l'exécution des tests : {sandbox_status}\n\n"
+        f"Tests LLM :\n{tests}\n\n"
+        f"Résultat tests LLM : {llm_status}\n"
+        f"Résultat tests externes : {external_status}\n\n"
         f"JSON :"
     )
+
     request = _make_request(
         model_name=llm.config.model_name,
         system_prompt=REVIEWER_SYSTEM_PROMPT,

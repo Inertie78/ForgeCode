@@ -105,4 +105,42 @@ def load_tasks() -> list[dict[str, Any]]:
     return tasks
 
 
-__all__ = ["load_task", "load_tasks", "TASKS_DIR"]
+def load_external_tests(task: dict[str, Any]) -> str:
+    """
+    Charge les tests externes (vérité terrain) d'une tâche.
+
+    Les tests externes sont stockés dans
+    benchmarks/agentic/tasks/external_tests/<task_id>.py et
+    référencés via ``expected.external_tests``.
+
+    Contrairement à ``load_task``, cette fonction ne lève pas
+    d'exception : elle retourne "" si le fichier est absent ou
+    illisible. C'est le comportement attendu pour le benchmark
+    (une tâche sans tests externes est valide).
+
+    Args:
+        task: Dictionnaire de tâche (issu de ``load_task``).
+
+    Returns:
+        Contenu du fichier de tests, ou "" si absent.
+    """
+    expected = task.get("expected", {}) or {}
+    rel_path = expected.get("external_tests")
+    if not rel_path:
+        return ""
+
+    full_path = TASKS_DIR / rel_path
+    if not full_path.exists():
+        return ""
+
+    try:
+        return full_path.read_text(encoding="utf-8")
+    except OSError:
+        return ""
+
+__all__ = [
+    "load_task",
+    "load_tasks",
+    "load_external_tests",
+    "TASKS_DIR",
+]
