@@ -55,7 +55,6 @@ benchmarks/report.md
 
 workspace/
 logs/
-suivi.md
 
 # Packaging Python
 *.egg-info/
