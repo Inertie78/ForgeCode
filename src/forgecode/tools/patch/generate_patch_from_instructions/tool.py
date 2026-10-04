@@ -15,7 +15,7 @@ from forgecode.tools.base_tool import Tool, ToolResult
 from .constants import REJECT_TOKENS
 from .correctness import is_code_already_correct
 from .errors import error_result
-from .llm_output_cleaner import clean_llm_output
+from .llm_output_cleaner import clean_llm_output, looks_like_fragment
 from .model_selector import (
     get_best_model_from_context,
     get_model_name,
@@ -234,6 +234,21 @@ class GeneratePatchFromInstructionsTool(Tool):
             )
 
         new_code = clean_llm_output(response_text)
+
+        # Garde-fou : détecter les fragments (LLM qui ne suit pas le prompt)
+        if looks_like_fragment(new_code, old_code):
+            logger.warning(
+                "⚠️ [GeneratePatch] LLM produced a fragment instead of "
+                "the complete file. new_code=%d chars, old_code=%d chars",
+                len(new_code), len(old_code),
+            )
+            return error_result(
+                "LLM produced a fragment instead of the complete file. "
+                "Expected the full module with the modification applied. "
+                f"(new_code={len(new_code)} chars, old_code={len(old_code)} chars)"
+            )
+
+
 
         for token in REJECT_TOKENS:
             if token in new_code:

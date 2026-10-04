@@ -21,15 +21,15 @@
     {
       "name": "coding_deepseek",
       "backend": "ollama",
-      "model_name": "qwen2.5-coder:14b-instruct-q4_K_M",
+      "model_name": "deepseek-coder-v2:16b",
       "role": "coding",
       "tier": "heavy",
-      "temperature": 0.2,
+      "temperature": 0.0,
       "max_tokens": 2048,
       "extra": {
-        "description": "Qwen 2.5 Coder 14B — meilleur modèle pour écrire du code.",
+        "description": "DeepSeek Coder V2 16B — spécialisé code, bon en refactoring.",
         "api_url": "http://localhost:11434",
-        "tags": ["coding", "reasoning", "analysis"],
+        "tags": ["coding", "reasoning"],
         "heavy": true
       }
     },

@@ -198,6 +198,7 @@ def find_solution_in_workspace(
         "No solution found in workspace=%s for function=%r class=%r task=%r",
         workspace, function_name, class_name, task_id,
     )
+
     return ""
 
 

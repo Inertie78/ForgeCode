@@ -11,6 +11,40 @@ from .constants import CODE_FENCE, INVALID_TOKENS, PROMPT_MARKERS
 # Étapes de nettoyage (chacune reçoit et retourne str)
 # ---------------------------------------------------------
 
+def looks_like_fragment(code: str, old_code: str) -> bool:
+    """
+    Détecte si `code` est un fragment plutôt qu'un fichier complet.
+
+    Critères (conservateurs) :
+        - Le code est beaucoup plus court que l'original (< 50%) alors
+          que l'original était non trivial.
+
+    Note : les anciens critères "indentation orpheline" et "perte
+    d'entités top-level" ont été retirés — ils produisaient des faux
+    positifs sur des fichiers valides (ex : classe avec méthode
+    ajoutée, import déplacé dans une méthode).
+
+    Le cleaner a déjà validé la syntaxe Python avant d'appeler cette
+    fonction (via _is_valid_python), donc les fragments qui ne
+    parsent pas ont déjà été rejetés.
+
+    Args:
+        code     : sortie nettoyée du LLM
+        old_code : code original du fichier
+
+    Returns:
+        True si `code` ressemble à un fragment.
+    """
+    if not code or not old_code:
+        return False
+
+    # Seul critère conservé : longueur anormalement faible
+    # (vrai fragment = LLM qui n'a produit qu'une petite partie)
+    if len(old_code) > 100 and len(code) < len(old_code) * 0.5:
+        return True
+
+    return False
+
 def _remove_tokens(code: str) -> str:
     """Retire les tokens de transport."""
     for token in INVALID_TOKENS:
