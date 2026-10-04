@@ -2,14 +2,27 @@
 
 Documentation des bugs connus et de la dette technique restante.
 
-**Dernière mise à jour** : 3 octobre 2026 (v0.7.1-phase6).
+**Dernière mise à jour** : 4 octobre 2026 (v0.7.1-phase5-fixes).
+
+---
+
+## Bugs résolus (session 2026-10-04 — Phase 5 polish)
+
+| # | Bug | Statut | Commit |
+|---|---|---|---|
+| 13 | Deadlock `asyncio.Semaphore` non réentrant (reviewer) | ✅ Résolu | `16dd5c3` |
+| 14 | Config modèles manquants (debugger, analysis) | ✅ Résolu | `16dd5c3` |
+| 15 | Double traitement step review (post_handler) | ✅ Résolu | `9a5d0ea` |
+| 16 | `last_patch = ""` (JSONDecodeError) | ✅ Résolu | `9a5d0ea` |
+| 17 | `pre_generation` ne trouve pas de `file_path` | ✅ Résolu | `9a5d0ea` |
+| 18 | 4 warnings cosmétiques (logs bruités) | ✅ Résolu | `9a5d0ea` |
 
 ---
 
 ## Refonte CLI (v0.7.0)
 
 La refonte R0-R3 a migré tous les modules vers `src/forgecode/`, unifié le CLI
-sous `forge`, et nettoyé la dette accumulée. État : 2288 tests verts, 10.00/10 pylint.
+sous `forge`, et nettoyé la dette accumulée. État : 2284 tests verts, 10.00/10 pylint.
 
 ### Règles pylint désactivées **localement** (justifiées)
 
@@ -50,6 +63,7 @@ Voir `doc/DIAGNOSTIC_ORCH.md` pour les détails.
 |---|---|---|---|
 | 1 | Warning "patch LOST after dispatch" (faux positif) | ✅ Résolu | `v0.6.2` |
 | 2 | Warning "NO patch key" (faux positif) | ✅ Résolu | `v0.6.3` |
+| 12 | Newlines finaux manquants (5 fichiers v0.7.1) | ✅ Résolu | hook `end-of-file-fixer` |
 
 ---
 
@@ -166,6 +180,61 @@ non stagées.
 
 ---
 
+### #19 — Tâches complexes pour `agents_used` (Phase 5)
+
+**Description** : le benchmark affiche toujours `agents_used` avec
+`architect_used=False` et `analysis_used=False`. Les tâches actuelles
+sont trop simples (1 fonction) pour déclencher ces agents.
+
+**Impact** : impossible de valider l'instrumentation complète.
+
+**Effort** : Moyen (2-3h de conception de tâches).
+
+**Priorité** : 🟡.
+
+**Comment** : créer des tâches qui sollicitent explicitement :
+
+- `architect` : refactoring multi-fichiers (plan > 8 steps)
+- `analysis` : analyse de projet (workspace multi-modules)
+- `debugger` : bug subtil qui force un debug
+
+---
+
+### #20 — Rôles morts dans models.json
+
+**Description** : `reasoning` et `reasoning_light` sont configurés
+mais aucun agent ne les utilise.
+
+**Impact** : confusion, config inutile.
+
+**Effort** : Faible (30 min).
+
+**Priorité** : 🟢.
+
+**Comment** : soit les supprimer, soit les réaffecter à un usage futur.
+
+---
+
+### #21 — `write_file` + review : auto-approve systématique
+
+**Description** : le reviewer auto-approuve les `write_file` sans
+vraiment reviewer (il a un patch maintenant, mais auto-approuve
+par type).
+
+**Impact** : la review n'apporte rien pour les créations de fichiers.
+
+**Effort** : Moyen (1-2h).
+
+**Priorité** : 🟡.
+
+**Comment** : revoir `_auto_approve_control_step` dans
+`specialized/reviewer/runner.py` pour distinguer :
+
+- `write_file` créant un nouveau fichier → OK auto-approve
+- `write_file` écrasant un fichier → devrait être reviewé
+
+---
+
 ## Bugs mineurs / observations
 
 ### Test `test_deserializes_json_string` supprimé
@@ -243,13 +312,14 @@ habituelle est : **> 500 lignes = à scinder**, **300-500 = à surveiller**.
 | `agents/orchestrator/base.py` | 437 | 🟢 | à surveiller |
 
 ### Découpage proposé (exemple `report.py`)
-```
+
+```text
 benchmarks/agentic/report/
-├── init.py # Réexporte l'API publique
-├── alerts.py # Alert, helpers, compute_alerts
-├── aggregation.py # aggregate_by_spec, aggregate_by_task
-├── markdown.py # render_markdown
-└── persistence.py # save_report, _build_json_payload
+├── __init__.py         # Réexporte l'API publique
+├── alerts.py           # Alert, helpers, compute_alerts
+├── aggregation.py      # aggregate_by_spec, aggregate_by_task
+├── markdown.py         # render_markdown
+└── persistence.py      # save_report, _build_json_payload
 ```
 
 ### Effort
@@ -268,35 +338,27 @@ benchmarks/agentic/report/
 
 | Effort | Priorité | Dettes |
 |---|---|---|
-| Faible | 🟢 | #10 (pre-commit) |
-| Moyen | 🟡 | #5 (prompts v4), #9 (LLM fake), fichiers à scinder |
+| Faible | 🟢 | #10 (pre-commit), #20 (rôles morts) |
+| Moyen | 🟡 | #5 (prompts v4), #9 (LLM fake), #19 (tâches complexes), #21 (review write_file), fichiers à scinder |
 | Moyen | 🟢 | #3 (canonical_id), #4 (llamacpp), #8 (llm-prod) |
 
-**Recommandation** : attaquer #5 (prompts v4) en premier car c'est le
-plus impactant sur la qualité mesurée. Puis #9 (LLM fake) pour la
-robustesse. Le split des fichiers se fera en R4.
+**Recommandation** : attaquer **#19** (tâches complexes) en premier car
+c'est le seul qui valide l'instrumentation `agents_used` et qui débloque
+la Phase 5. Puis #5 (prompts v4). Le split des fichiers se fera en R4.
 
 ---
 
 ## Historique
 
+- **2026-10-04** : Phase 5 polish — deadlock reviewer, post_handler no-op,
+  normalisation patch, pre_generation cascade. 6 bugs résolus (#13-18).
+  5 tests anti-régression. Logs bench 100% propres. 2284 tests.
 - **2026-10-03** : audit Xenon complet (15 blocs), correction du F
   `compute_alerts`, correction des D/E `harness.finalize` et `auto`.
   Ajout de `docs/QUALITY.md`. Ajout de la section « Fichiers à scinder ».
 - **2026-10-03** : récap refonte v0.7.0 (R0-R3.5), 2288 tests, 10.00/10 pylint.
 
-### #12 — Newlines finaux manquants (5 fichiers v0.7.1)
-
-**Description** : lors du commit v0.7.1, 5 fichiers manquaient un newline
-final, bloquant le commit. Le hook `end-of-file-fixer` les a corrigés.
-
-**Impact** : cosmétique, mais bloque les commits sans `--no-verify`.
-
-**Effort** : Faible (activer le hook plus tôt dans le workflow).
-
-**Priorité** : 🟢.
-
-**Comment** : ajouter une vérification `pre-commit run --all-files` en CI.
+---
 
 ## Phase 6 — Qualité des agents (v0.7.1)
 
@@ -306,6 +368,7 @@ final, bloquant le commit. Le hook `end-of-file-fixer` les a corrigés.
 ### Constat initial
 
 4 agents non sollicités :
+
 - DebuggerAgent (0%)
 - ReviewerAgent (auto-approuve)
 - ArchitectAgent (jamais utilisé)

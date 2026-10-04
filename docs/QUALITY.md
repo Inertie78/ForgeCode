@@ -48,6 +48,12 @@ sans gain réel.
 | `benchmarks/simple/harness.py` | `CellSummary` | C | disparu | `finalize` raccourci |
 | `benchmarks/simple/harness.py` | `run_benchmark` | C | disparu | Helpers `_run_ollama_cells`, `_run_llama_cpp_cells` |
 
+### Blocs corrigés (v0.7.1-phase5-fixes, 2026-10-04)
+
+Aucun nouveau bloc hors seuil identifié cette session. Les fichiers
+touchés (deadlock reviewer, post_handler, normalisation patch,
+pre_generation) restent sous le seuil B.
+
 ## Règles
 
 1. **Aucune exclusion** de fichier pour raison de complexité.
@@ -60,8 +66,20 @@ sans gain réel.
 
 Voir `docs/BUGS.md` section « Fichiers à scinder » pour la liste complète.
 
+### Nouveaux fichiers > 400 lignes (session 2026-10-04)
+
+| Fichier | Lignes | Priorité |
+|---|---|---|
+| `agents/orchestrator/executor/step/logging.py` | ~280 | 🟢 OK |
+| `agents/orchestrator/executor/step/pre_generation.py` | ~160 | 🟢 OK |
+| `agents/orchestrator/executor/types.py` | ~25 | 🟢 OK |
+
 ## Historique
 
+- **2026-10-04** : Phase 5 polish. Les fichiers touchés cette session
+  restent **sous 400 lignes** (pas de nouveaux candidats à scinder).
+  Aucun nouveau bloc hors seuil identifié (deadlock reviewer,
+  post_handler no-op, normalisation patch, pre_generation cascade).
 - **2026-10-03** : audit initial post-v0.7.0. 15 blocs hors seuil identifiés
   (1 F + 14 C). Le F (`compute_alerts`) est corrigé → disparu. 2 blocs D/E
   corrigés. 14 C acceptés et documentés.

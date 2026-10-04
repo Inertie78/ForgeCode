@@ -107,6 +107,44 @@ python -m benchmarks.agentic.run --mode orch --runs 1
 
 ---
 
+### Mode `orch` avec reviewer (Phase 5)
+
+Par défaut, le reviewer est **désactivé** en mode benchmark
+pour éviter les appels LLM supplémentaires.
+
+Pour l'activer et tester le chemin reviewer :
+
+```bash
+FORGECODE_BENCH_WITH_REVIEW=1 forge benchmark --mode orch --task algo
+```
+
+**Résultat attendu** :
+
+```
+🧪 [BENCH] task=algo agents_used={
+    'architect_used': False,
+    'analysis_used': False,
+    'debugger_used': False,
+    'reviewer_used': True
+}
+```
+
+**Notes** :
+
+- Depuis v0.7.1-phase5-fixes, le reviewer ne deadlock plus
+  (fix `asyncio.Semaphore` non réentrant).
+- Le reviewer reçoit un **vrai patch** à reviewer (au lieu
+  d'auto-approuver sans contenu).
+
+**Désactiver** (défaut) :
+
+```bash
+forge benchmark --mode orch --task algo
+# → FORGECODE_DISABLE_AUTO_REVIEW=1 est posé automatiquement
+```
+
+---
+
 ## Installation
 
 Aucune. Le benchmark utilise le venv existant.

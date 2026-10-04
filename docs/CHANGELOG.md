@@ -6,6 +6,85 @@ Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
 ---
 
+## [Unreleased]
+
+### Planned
+- Extension du benchmark (20-30 tâches, 10+ specs).
+- **Créer des tâches complexes** pour déclencher `architect_used` et
+  `analysis_used` (dette #19, Phase 5).
+- **Nettoyer les rôles morts** `reasoning`/`reasoning_light`
+  (dette #20).
+- **Revoir l'auto-approve `write_file` + review** (dette #21).
+- Packaging final (PyPI, `install.sh`, wheel).
+- Robustesse (timeouts, reprise, parallélisation).
+
+---
+
+## [v0.7.1-phase5-fixes] — 2026-10-04
+
+**Polish reviewer : deadlock, post_handler, pre_generation.**
+
+### Fixed
+- **Deadlock `asyncio.Semaphore` non réentrant** dans le reviewer
+  - Cause : `handler.py` appelait `run_controlled` alors que le
+    dispatcher avait déjà acquis `parallel_semaphore`.
+  - Fix : type central `RunControlled` (Optional[Callable]) +
+    garde-fou anti-réentrance dans `base.run_controlled`.
+- **Config modèles** : `debugger` et `analysis` sans modèle dédié
+  - Fallback silencieux vers `reviewer_llama` (backend `llama_cpp`)
+  - Requêtes HTTP 404 vers Ollama avec `llama3.1-8b-gguf`
+  - Fix : `debugger_deepseek`, `analysis_deepseek` dans `models.json`
+  - + warning explicite dans `ModelManager.get_by_role`
+- **Double traitement du step `review`** (post_handler)
+  - `handle_review_step` (dispatcher) stocke le verdict.
+  - `handle_review_result` (post_handler) réanalysait et écrasait
+    le verdict par `None` → rejet artificiel → boucle.
+  - Fix : no-op pour step `review` dans `post_handler`.
+- **`execution_context.last_patch = ""`** (string vide)
+  - `json.loads("")` → JSONDecodeError + warnings bruyants.
+  - Fix : `last_patch = None` + normalisation.
+- **`pre_generation`** ne trouvait pas de `file_path`
+  - Warning à chaque review, reviewer auto-approuvé sans contenu.
+  - Fix : cascade `last_result` (JSON) en 4e position.
+- **4 warnings cosmétiques** → `debug` (logs propres)
+  - `No file_path found for pre-generation`
+  - `NO 'patch_diff' in ctx.metadata`
+  - `ctx.last_step is MISSING`
+  - `ctx.metadata has NO 'patch' key`
+
+### Added
+- `src/forgecode/agents/orchestrator/executor/types.py` :
+  type `RunControlled = Optional[Callable]`.
+- `tests/agents/orchestrator/test_run_controlled_no_deadlock.py` :
+  5 tests anti-régression.
+- `tests/agents/orchestrator/executor/step/test_post_handler.py::TestReviewStep` :
+  test `test_review_is_noop`.
+- `FORGECODE_BENCH_WITH_REVIEW=1` : active le reviewer en benchmark.
+
+### Changed
+- `post_handler.handle_post_step` : step `review` → no-op.
+- `execution_context` : `last_patch=None` (au lieu de `""`).
+- `analyzer._deserialize_patch` : tolère `None` et `""` → `None`.
+- `context_preparer.prepare_review_context` : normalise `""` → `None`.
+- `logging.py` : `None` → `debug`, type inattendu → `warning`.
+- `pre_generation._resolve_file_path` : cascade 4 niveaux.
+- `reviewer/runner._log_context` : warnings → `debug` pour les
+  cas légitimes.
+
+### Résultats
+- Benchmark : **1 seule itération** du planner (au lieu de 3).
+- `reviewer_used=True`, `debugger_used=False`.
+- **Logs propres** : plus aucun warning cosmétique.
+- Reviewer reçoit un **vrai patch** à reviewer.
+- Tests : **2284 passed** (2278 + 6).
+- pyright : 0 warnings.
+
+### Commits
+- `9a5d0ea` Phase 5 — Polish final : logs propres + normalisation patch
+- `16dd5c3` Phase 5 — Fix deadlock reviewer (asyncio.Semaphore non réentrant)
+
+---
+
 ## [v0.7.1-phase6] — 2026-10-03
 
 ### Added
@@ -79,13 +158,13 @@ Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
 ---
 
-## [Unreleased]
+## [v0.6.8] — 2026-10-02
 
-### Planned
-- Extension du benchmark (20-30 tâches, 10+ specs).
-- Qualité agents (debugger, reviewer, architect).
-- Packaging final (PyPI, `install.sh`, wheel).
-- Robustesse (timeouts, reprise, parallélisation).
+### Changed
+- Réorganisation de `doc/` : fichiers actifs séparés du suivi historique.
+  - `doc/` : BUGS.md, DIAGNOSTIC_ORCH.md, BENCHMARK_AGENTIC.md, BENCHMARK.md, CONFIG.md, CHANGELOG.md.
+  - `doc/suivi/` : `etape_*.md`, `terminer/`, `README.md`.
+  - `doc/archive/` : `general.md`, `ia_prompt.md`, `recap.md`, `refactor.txt`.
 
 ---
 
@@ -241,11 +320,3 @@ Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
 ### Changed
 - Restructuration de `benchmarks/` (`simple/`, `agentic/`, `ranking/`).
-
-## [v0.6.8] — 2026-10-02
-
-### Changed
-- Réorganisation de `doc/` : fichiers actifs séparés du suivi historique.
-  - `doc/` : BUGS.md, DIAGNOSTIC_ORCH.md, BENCHMARK_AGENTIC.md, BENCHMARK.md, CONFIG.md, CHANGELOG.md.
-  - `doc/suivi/` : `etape_*.md`, `terminer/`, `README.md`.
-  - `doc/archive/` : `general.md`, `ia_prompt.md`, `recap.md`, `refactor.txt`.

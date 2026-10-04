@@ -3,7 +3,7 @@
 Documentation des bugs corrigés, de l'architecture et des décisions
 techniques pour le mode `orch` (AgentOrchestrator) du benchmark agentique.
 
-**Dernière mise à jour** : 27 septembre 2026 (v0.6.5-executor-refactor).
+**Dernière mise à jour** : 4 octobre 2026 (v0.7.1-phase5-fixes).
 
 ---
 
@@ -18,7 +18,7 @@ Le mode `orch` teste le **système ForgeCode complet** :
 
 **État actuel** :
 
-- **2288 tests** (pytest)
+- **2284 tests** (pytest)
 - **pylint 10.00/10**
 - **6/6 tâches passent** en mode orch
 - **scores 0.908-0.925** (avec critère `external_tests`)
@@ -97,6 +97,78 @@ Résultat du dispatcher
 | `v0.6.4-external-tests` | `3c7409b` | External test cases (vérité terrain, 40% du score) + fallback 0.3 |
 | `v0.6.5-executor-refactor` | `7269192` | Découpage `executor.py` (464 → 91 LOC, 6 modules) |
 
+### Session v0.7.1-phase5-fixes (2026-10-04)
+
+| Tag | Commit | Fix |
+|---|---|---|
+| `phase5-deadlock` | `16dd5c3` | Deadlock `asyncio.Semaphore` non réentrant |
+| `phase5-config` | `16dd5c3` | Config modèles dédiés (debugger, analysis) |
+| `phase5-posthandler` | `9a5d0ea` | Double traitement step review (no-op) |
+| `phase5-patch` | `9a5d0ea` | `last_patch = None` + normalisation |
+| `phase5-pregen` | `9a5d0ea` | `pre_generation` cascade `last_result` |
+| `phase5-logs` | `9a5d0ea` | 4 warnings cosmétiques → debug |
+
+#### Bug critique : deadlock `asyncio.Semaphore`
+
+**Cause** : `handle_review_step` (via `handler.py`) appelait
+`run_controlled` alors que le dispatcher avait déjà acquis
+`parallel_semaphore`. `asyncio.Semaphore` n'étant pas réentrant,
+le second appel bloquait **définitivement**.
+
+**Preuve** :
+
+- py-spy : `MainThread` en `select()`, `asyncio_0` idle
+- Aucun `POST /api/chat` côté Ollama après `Running ReviewerAgent`
+- Le benchmark était **bloqué** à chaque run avec reviewer
+
+**Fix** : type central `RunControlled = Optional[Callable]` +
+garde-fou runtime anti-réentrance dans `base.run_controlled`.
+
+**Leçon** : la docstring de `run_controlled` **documentait déjà**
+la règle. Un développeur l'a enfreinte sans s'en rendre compte.
+→ **Ajouter un garde-fou runtime** (détection + log ERROR) pour
+que le bug ne revienne jamais silencieusement.
+
+#### Bug critique : double traitement step review
+
+**Cause** : le step `review` était traité **deux fois** :
+
+1. `handle_review_step` (dispatcher) → exécute le reviewer,
+   stocke `meta["review_result"] = {"approve": True, ...}`
+2. `handle_review_result` (post_handler) → relance l'analyse,
+   mais reçoit `result=None` et **écrase** le verdict par `None`
+   → rejet artificiel → debugger → boucle
+
+**Impact** : 3 itérations du planner (au lieu de 1), boucle infinie
+jusqu'à `MAX_ITERATIONS`.
+
+**Fix** : no-op pour step `review` dans `post_handler.handle_post_step`.
+
+#### Bug : `last_patch = ""`
+
+**Cause** : `ExecutionContext.__init__` initialisait `last_patch=""`
+(string vide). `analyzer._deserialize_patch` faisait
+`json.loads("")` → `JSONDecodeError`.
+
+**Impact** : warnings bruyants à chaque review, patch non exploité.
+
+**Fix** : `last_patch=None` + normalisation `""` → `None` dans
+`context_preparer` et `analyzer._deserialize_patch`.
+
+#### Bug : `pre_generation` sans `file_path`
+
+**Cause** : `_resolve_file_path` cherchait en 3 cascades
+(`last_step`, `last_write_file`, `patch`), toutes vides pour
+`write_file` + review.
+
+**Impact** : warning à chaque review, reviewer auto-approuvé
+sans contenu.
+
+**Fix** : 4e cascade `last_result` (JSON).
+
+**Bonus** : le reviewer reçoit maintenant un **vrai patch**
+à reviewer (au lieu d'auto-approuver sans contenu).
+
 ---
 
 ## Décisions techniques
@@ -153,9 +225,39 @@ plafonné à **0.3** (force la rigueur).
 - API publique inchangée (`execute_step` reste importable du même chemin)
 - Chaque module testable indépendamment
 
+### 4. `RunControlled = Optional[Callable]` (Phase 5)
+
+**Contexte** : le step `review` peut être exécuté par le dispatcher
+qui a **déjà** acquis `parallel_semaphore`. Le sous-appel
+`run_reviewer` ne doit donc **pas** réacquérir le sémaphore.
+
+**Décision** : type central `RunControlled` (alias `Optional[Callable]`)
+qui documente la sémantique :
+
+- `None` = sémaphore déjà tenu → exécution directe
+- `Callable` = sémaphore à acquérir → passage par `orch.run_controlled`
+
+**Garde-fou runtime** : `base.run_controlled` détecte la réentrance
+via `_semaphore_owner` (task courante) et log un ERROR au lieu de
+deadlocker silencieusement.
+
+### 5. Post-handler no-op pour `review` (Phase 5)
+
+**Contexte** : le step `review` était traité **deux fois** — une fois
+par le dispatcher (exécution + verdict), une fois par le post-handler
+(réanalyse). Le post-handler écrasait le verdict par `None`
+(convention approve → retour `None`).
+
+**Décision** : le post-handler est **no-op** pour le step `review`.
+Il est déjà entièrement traité par `handle_review_step`.
+
+**Justification** : un seul traitement, un seul propriétaire du verdict.
+
 ---
 
 ## Métriques de la session
+
+### Session v0.6.0 → v0.6.5
 
 | Métrique | Avant (v0.6.0) | Après (v0.6.5) |
 |---|---|---|
@@ -170,6 +272,18 @@ plafonné à **0.3** (force la rigueur).
 | Score `refactor` | 0.850 | **0.925** |
 | Variance (`--runs 3`) | inconnue | **0.0000** |
 | Warnings "patch LOST" | ~12/run | **0** |
+
+### Session v0.7.1-phase5-fixes (2026-10-04)
+
+| Métrique | Avant | Après |
+|---|---|---|
+| Tests | 2278 | **2284** |
+| pyright | 0 | **0** |
+| Bench avec reviewer | ❌ Deadlock | ✅ 15s |
+| Itérations planner | 3 | **1** |
+| `reviewer_used` | False (bloqué) | **True** |
+| `debugger_used` | True (rejet) | **False** |
+| Warnings bench | 5+ | **0** |
 
 ---
 
@@ -189,15 +303,18 @@ python -m benchmarks.agentic.run --mode llm --runs 1
 
 # Tâche spécifique
 python -m benchmarks.agentic.run --mode orch --task fibonacci
+
+# Avec reviewer (Phase 5)
+FORGECODE_BENCH_WITH_REVIEW=1 forge benchmark --mode orch --task algo
 ```
 
 ### Vérification rapide
 
 ```bash
 make lint 2>&1 | grep "rated at"     # → 10.00/10
-pytest -q 2>&1 | tail -1             # → 2288 passed
+pytest -q 2>&1 | tail -1             # → 2284 passed
 make complexity 2>&1 | tail -5       # → silencieux
-git log --oneline -5                 # → HEAD v0.6.5
+git log --oneline -5                 # → HEAD v0.7.1-phase5-fixes
 ```
 
 ### Analyse des runs
@@ -224,6 +341,10 @@ for c in data['cells']:
 5. **`git log --oneline -1` AVANT de tagger.**
 6. **`git add` échoue → ne pas tagger.**
 7. **Un test qui valide un effet de bord = test obsolète.**
+8. **Un sémaphore asyncio n'est PAS réentrant** → un seul niveau
+   d'acquisition (le dispatcher). Les sous-appels reçoivent `None`.
+9. **Un step ne doit être traité qu'une fois** → pas de double
+   analyse dispatcher + post_handler.
 
 ---
 
@@ -231,5 +352,6 @@ for c in data['cells']:
 
 - `doc/BENCHMARK_AGENTIC.md` — documentation du benchmark
 - `doc/BUGS.md` — dette technique restante
+- `doc/QUALITY.md` — politique de complexité
 - `agents/orchestrator/executor/step/` — modules du step
 - `benchmarks/agentic/tasks/external_tests/` — tests de vérité terrain
