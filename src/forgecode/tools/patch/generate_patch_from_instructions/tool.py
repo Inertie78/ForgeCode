@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import ast
 import hashlib
+import aiofiles
+
 from forgecode.core.logger import LoggerManager
 from pathlib import Path
 from typing import Any
-
-import aiofiles
 
 from forgecode.models.core.base import BaseLLM
 from forgecode.tools.base_tool import Tool, ToolResult
@@ -262,10 +263,19 @@ class GeneratePatchFromInstructionsTool(Tool):
                 "LLM returned empty file content after cleaning."
             )
 
-        if "def " not in new_code:
-            return error_result(
-                "LLM response does not contain valid Python code (no 'def' found)."
-            )
+        # ⚡ Validation syntaxique réelle (Python uniquement).
+        # Un fichier Python valide n'a PAS besoin de contenir de
+        # fonction ('def'). Un script avec des imports et des
+        # instructions, ou un module de constantes, sont valides.
+        if language == "python":
+            try:
+                ast.parse(new_code)
+            except SyntaxError as exc:
+                return error_result(
+                    "LLM response is not valid Python: "
+                    f"{exc.msg} (line {exc.lineno})",
+                    metadata={"path": path},
+                )
 
         return new_code
 

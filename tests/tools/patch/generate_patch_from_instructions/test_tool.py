@@ -129,7 +129,13 @@ class TestRunGeneratesPatch:
         assert r.success is False
 
     async def test_no_def_in_response(self, workspace, sandbox):
-        """Une réponse LLM vide/invalide est rejetée."""
+        """
+        Une réponse non-Python est rejetée.
+
+        Note : 'def' n'est plus un critère. Ce test vérifie qu'un
+        texte totalement invalide (pas du Python) est rejeté via
+        SyntaxError.
+        """
         target = workspace / "f.py"
         target.write_text("def f():\n    return 1\n")
 
@@ -140,11 +146,8 @@ class TestRunGeneratesPatch:
 
         assert r.success is False
         assert r.error is not None
-        # Accepte les deux messages possibles selon l'ordre des vérifications
-        assert (
-            "empty" in r.error.lower()
-            or "def" in r.error.lower()
-        )
+        # Le message doit mentionner l'invalidité Python
+        assert "valid Python" in r.error or "empty" in r.error.lower()
 
     async def test_no_change_response(self, workspace, sandbox):
         """
@@ -200,3 +203,87 @@ class TestRunLlmErrors:
         assert r.success is False
         assert r.error is not None
         assert "LLM error" in r.error
+
+@pytest.mark.asyncio
+class TestAcceptsPythonWithoutDef:
+    """
+    Un fichier Python valide n'a PAS besoin de contenir 'def'.
+    Scripts, modules d'imports et fichiers de constantes sont valides.
+    """
+
+    async def test_accepts_script_without_def(self, workspace, sandbox):
+        """
+        Un script Python (imports + instructions) sans 'def' doit
+        être accepté. Avant le fix, il était rejeté par 'no def'.
+        """
+        target = workspace / "main.py"
+        target.write_text(
+            "from solution import parse_int\n"
+            "print(parse_int('42'))\n",
+            encoding="utf-8",
+        )
+
+        new_code = (
+            "from solution import Parser\n"
+            "\n"
+            "if __name__ == '__main__':\n"
+            "    print(Parser().parse_int('42'))\n"
+        )
+
+        llm = FakeLLM(response_text=new_code)
+        tool = _make_tool(llm=llm, sandbox=sandbox)
+
+        r = await tool.run(
+            path="main.py",
+            instructions="Use Parser instead of parse_int",
+        )
+
+        assert r.success is True, (
+            f"Expected success, got: {r.error}"
+        )
+        assert r.output is not None
+        assert "Parser" in r.output
+
+    async def test_accepts_module_with_only_imports(
+        self, workspace, sandbox,
+    ):
+        """Un module avec uniquement des imports est valide."""
+        target = workspace / "init.py"
+        target.write_text("# old\n", encoding="utf-8")
+
+        new_code = (
+            "from .parser import Parser\n"
+            "from .utils import clean\n"
+        )
+
+        llm = FakeLLM(response_text=new_code)
+        tool = _make_tool(llm=llm, sandbox=sandbox)
+
+        r = await tool.run(
+            path="init.py",
+            instructions="Add imports",
+        )
+
+        assert r.success is True, (
+            f"Expected success, got: {r.error}"
+        )
+
+    async def test_rejects_syntactically_invalid_python(
+        self, workspace, sandbox,
+    ):
+        """Un code Python syntaxiquement invalide doit rester rejeté."""
+        target = workspace / "broken.py"
+        target.write_text("x = 1\n", encoding="utf-8")
+
+        # SyntaxError : parenthèse ouvrante sans fermeture
+        llm = FakeLLM(response_text="def foo(\n")
+        tool = _make_tool(llm=llm, sandbox=sandbox)
+
+        r = await tool.run(
+            path="broken.py",
+            instructions="Refactor",
+        )
+
+        assert r.success is False
+        assert r.error is not None
+        assert "valid Python" in r.error
