@@ -8,6 +8,26 @@ Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+- **Typage pyright** : 14 erreurs historiques corrigées.
+  - `BaseAgent.run` : `-> str` → `-> Dict[str, Any]`
+    (7 sous-classes retournaient déjà un `dict`).
+  - `BaseLLM.stream_completion` : base passée en `def` non-async
+    (`-> AsyncIterator[str]`) pour refléter le contrat async generator
+    des 3 impls (`lazy_llm`, `ollama`, `llama_cpp`). Résout aussi le
+    faux positif pylint `W0236` (`invalid-overridden-method`).
+  - `Tool.run` : base élargie à `*args, **kwargs` pour accepter les
+    signatures nommées des 3 tools patch (`apply_patch`,
+    `generate_diff`, `generate_patch_from_instructions`).
+  - `SearchArgs` : normalisation en `dict[str, Any]` dans
+    `handlers/search/handler.py` avant passage à `execute_search` et
+    `format_search_result`.
+- **Pylint** : faux positifs neutralisés localement sur les extensions
+  C — `no-member` (ollama), `no-name-in-module` + `import-error`
+  (llama_cpp). Correction des cosmétiques associés
+  (trailing whitespace, import dupliqué, `if` → `max()`,
+  indentation du séparateur).
+
 ### Planned
 - Extension du benchmark (20-30 tâches, 10+ specs).
 - **Créer des tâches complexes** pour déclencher `architect_used` et

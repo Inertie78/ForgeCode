@@ -76,6 +76,23 @@ Voir `docs/BUGS.md` section « Fichiers à scinder » pour la liste complète.
 
 ## Historique
 
+- **2026-10-04 (soir)** : **audit pyright**. 14 erreurs historiques de
+  typage détectées et corrigées. pyright passe de **14 errors** à
+  **0 errors, 0 warnings**. pylint reste à **10.00/10**. Aucun nouveau
+  bloc Xenon hors seuil (les fichiers touchés — `base_agent.py`,
+  `base.py`, `base_tool.py`, `lazy_llm.py`, `ollama_model.py`,
+  `llama_cpp_model.py`, `handler.py` — restent sous B).
+  Détail des 14 erreurs :
+  - 7 × `BaseAgent.run` : `-> str` incompatible avec les 7 sous-classes
+    retournant un `dict` → base corrigée en `-> Dict[str, Any]`.
+  - 3 × `BaseLLM.stream_completion` : `async def` sur la base alors que
+    les 3 impls sont des async generators → base passée en `def` +
+    `-> AsyncIterator[str]` (contrat correct).
+  - 3 × `Tool.run` : `**kwargs` only dans la base vs params nommés dans
+    les 3 tools patch → base élargie à `*args, **kwargs`.
+  - 1 × `SearchArgs` : dataclass/Pydantic passé à `execute_search` et
+    `format_search_result` attendant `dict[str, Any]` → normalisation
+    en amont dans `handler.py`.
 - **2026-10-04** : Phase 5 polish. Les fichiers touchés cette session
   restent **sous 400 lignes** (pas de nouveaux candidats à scinder).
   Aucun nouveau bloc hors seuil identifié (deadlock reviewer,
