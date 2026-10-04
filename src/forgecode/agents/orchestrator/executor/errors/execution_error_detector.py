@@ -13,7 +13,7 @@ from typing import Any
 
 from forgecode.tools.base_tool import ToolResult
 
-from ..constants import EXECUTION_ERROR_TYPES
+from ..constants import EXECUTION_ERROR_TYPES, STATUS_NO_TESTS
 
 
 # ---------------------------------------------------------------------------
@@ -71,6 +71,12 @@ def _check_tool_result(result: ToolResult) -> bool:
     """Vérifie un ToolResult."""
     metadata = result.metadata or {}
 
+    # ⚡ NO_TESTS n'est PAS une erreur technique
+    # (pytest retourne 5 lorsqu'aucun test n'est collecté)
+    status = str(metadata.get("status", "")).strip().upper()
+    if status == STATUS_NO_TESTS:
+        return False
+
     if metadata.get("execution_error") is True:
         return True
 
@@ -78,7 +84,6 @@ def _check_tool_result(result: ToolResult) -> bool:
         return True
 
     error = result.error
-
     if isinstance(error, str):
         if _string_is_execution_error(error):
             return True
