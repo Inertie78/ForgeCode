@@ -182,21 +182,22 @@ non stagées.
 
 ### #19 — Tâches complexes pour `agents_used` (Phase 5)
 
-**Description** : le benchmark affiche toujours `agents_used` avec
-`architect_used=False` et `analysis_used=False`. Les tâches actuelles
-sont trop simples (1 fonction) pour déclencher ces agents.
+**Description** : le benchmark affichait toujours `architect_used=False` et
+`analysis_used=False`. Les tâches étaient trop simples.
 
-**Impact** : impossible de valider l'instrumentation complète.
+**Statut** : ✅ **Résolu** (2026-10-04)
 
-**Effort** : Moyen (2-3h de conception de tâches).
+**Solution** :
+- Support `initial_files` dans `workflow_orch.py` (multi-fichiers)
+- 4 tâches complexes :
+  - `analysis_explore` → `analysis_used=True`
+  - `debug_complex` → `debugger_used=True` (mécanisme validé, à itérer pour cas légitime)
+  - `architect_complex` → `architect_used=True` (description décomposée, plan échoue)
+  - `architect_refactor` → refactoring multi-fichiers réussi
+- Fix `ast.parse` (patch accepte les scripts sans `def`)
+- Fix `NO_TESTS` (plus de faux positif du debugger)
 
-**Priorité** : 🟡.
-
-**Comment** : créer des tâches qui sollicitent explicitement :
-
-- `architect` : refactoring multi-fichiers (plan > 8 steps)
-- `analysis` : analyse de projet (workspace multi-modules)
-- `debugger` : bug subtil qui force un debug
+**Commits** : (à compléter)
 
 ---
 

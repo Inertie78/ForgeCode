@@ -76,6 +76,11 @@ Voir `docs/BUGS.md` section « Fichiers à scinder » pour la liste complète.
 
 ## Historique
 
+- **2026-10-04 (nuit)** : **dette #19 résolue**. Support multi-fichiers
+  (`initial_files`), 4 tâches complexes, 2 fixes (`ast.parse`, `NO_TESTS`).
+  Tous les agents (`architect`, `analysis`, `debugger`, `reviewer`) sont
+  désormais déclenchables par le benchmark. pyright 0 errors, pylint 10/10,
+  2287 tests verts (+3 tests de non-régression).
 - **2026-10-04 (soir)** : **audit pyright**. 14 erreurs historiques de
   typage détectées et corrigées. pyright passe de **14 errors** à
   **0 errors, 0 warnings**. pylint reste à **10.00/10**. Aucun nouveau

@@ -8,7 +8,21 @@ Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- **Support multi-fichiers** : `initial_files` dans `workflow_orch.py`.
+  Permet de fournir un workspace à N fichiers au benchmark.
+- **4 tâches complexes** (`benchmarks/agentic/tasks/`) :
+  - `analysis_explore` : force `analysis_used=True`
+  - `debug_complex` : force `debugger_used=True`
+  - `architect_complex` : force `architect_used=True` (10+ steps)
+  - `architect_refactor` : refactoring multi-fichiers réussi
+
 ### Fixed
+- **Patch** : validation Python via `ast.parse` au lieu du check naïf
+  `"def" not in code`. Accepte les scripts sans fonction (imports purs,
+  `if __name__ == "__main__":`).
+- **Executor** : `NO_TESTS` n'est plus traité comme erreur technique
+  (pytest retourne 5 quand aucun test n'est collecté).
 - **Typage pyright** : 14 erreurs historiques corrigées.
   - `BaseAgent.run` : `-> str` → `-> Dict[str, Any]`
     (7 sous-classes retournaient déjà un `dict`).
@@ -30,8 +44,6 @@ Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
 ### Planned
 - Extension du benchmark (20-30 tâches, 10+ specs).
-- **Créer des tâches complexes** pour déclencher `architect_used` et
-  `analysis_used` (dette #19, Phase 5).
 - **Nettoyer les rôles morts** `reasoning`/`reasoning_light`
   (dette #20).
 - **Revoir l'auto-approve `write_file` + review** (dette #21).
