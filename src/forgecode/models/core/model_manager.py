@@ -190,6 +190,7 @@ class ModelManager:
         3. ordre fourni par le registre.
 
         Si aucun modèle ne correspond :
+        - log un WARNING explicite (rôle non configuré) ;
         - utilise le modèle courant ;
         - lève une erreur si aucun modèle courant n'existe.
 
@@ -208,18 +209,10 @@ class ModelManager:
 
         candidates: list[tuple[str, dict[str, Any]]] = []
 
-        # --------------------------------------------------------------
-        # IMPORTANT :
-        # ModelRegistry ne possède pas forcément `items()`.
-        #
-        # On parcourt donc les noms exposés par list(), puis on récupère
-        # chaque entrée via get_entry().
-        # --------------------------------------------------------------
-
         for name in self.registry.list():
             try:
                 entry = self.registry.get_entry(name)
-            except Exception:
+            except Exception:  # noqa: BLE001
                 # Une entrée devenue invalide ne doit pas empêcher la
                 # sélection des autres modèles.
                 continue
@@ -244,7 +237,7 @@ class ModelManager:
             return self.get(selected_name)
 
         # --------------------------------------------------------------
-        # FALLBACK : MODÈLE COURANT
+        # FALLBACK : MODÈLE COURANT + WARNING EXPLICITE
         # --------------------------------------------------------------
 
         current = self.registry.get_current_name()
@@ -254,6 +247,14 @@ class ModelManager:
                 f"No model found for role '{role}' "
                 "and no current model is configured."
             )
+
+        logger.warning(
+            "⚠️ [ModelManager] No model configured for role '%s'. "
+            "Falling back to current model '%s'. "
+            "Ajouter un modèle dédié dans config/models.json pour ce rôle.",
+            role,
+            current,
+        )
 
         return self.get(current)
 
@@ -267,8 +268,13 @@ class ModelManager:
         Même logique de sélection que get_by_role() :
             1. rôle correspondant
             2. tier le plus prioritaire
-            3. modèle courant en fallback
+            3. modèle courant en fallback (avec WARNING)
         """
+        role = role.strip()
+
+        if not role:
+            raise ValueError("Model role cannot be empty.")
+
         try:
             current = self.registry.get_current_name()
         except RuntimeError:
@@ -292,6 +298,13 @@ class ModelManager:
             )
             _name, entry = candidates[0]
         elif current is not None:
+            logger.warning(
+                "⚠️ [ModelManager] No config found for role '%s'. "
+                "Falling back to current model '%s'. "
+                "Ajouter un modèle dédié dans config/models.json pour ce rôle.",
+                role,
+                current,
+            )
             entry = self.registry.get_entry(current)
         else:
             raise RuntimeError(

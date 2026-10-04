@@ -43,10 +43,11 @@
       "temperature": 0.2,
       "max_tokens": 2048,
       "extra": {
-        "description": "DeepSeek R1 14B — meilleur modèle reasoning.",
+        "description": "DeepSeek R1 14B — meilleur modèle reasoning. Réservé pour usage futur (aucun agent ne l'utilise actuellement).",
         "api_url": "http://localhost:11434",
         "tags": ["reasoning", "analysis", "architect"],
-        "heavy": true
+        "heavy": true,
+        "notes": "Rôle 'reasoning' non utilisé par les agents actuels — gardé pour extension future."
       }
     },
 
@@ -59,10 +60,45 @@
       "temperature": 0.2,
       "max_tokens": 1024,
       "extra": {
-        "description": "DeepSeek R1 7B — reasoning léger pour DebuggerAgent.",
+        "description": "DeepSeek R1 7B — reasoning léger. Réservé pour usage futur (aucun agent ne l'utilise actuellement).",
         "api_url": "http://localhost:11434",
         "tags": ["reasoning_light", "debug", "fast"],
-        "heavy": false
+        "heavy": false,
+        "notes": "Rôle 'reasoning_light' non utilisé par les agents actuels — gardé pour extension future."
+      }
+    },
+
+    {
+      "name": "debugger_deepseek",
+      "backend": "ollama",
+      "model_name": "deepseek-r1:14b",
+      "role": "debugger",
+      "tier": "heavy",
+      "temperature": 0.2,
+      "max_tokens": 2048,
+      "extra": {
+        "description": "DeepSeek R1 14B — debugger reasoning. Modèle dédié au DebuggerAgent.",
+        "api_url": "http://localhost:11434",
+        "tags": ["debugger", "reasoning"],
+        "heavy": true,
+        "notes": "Ajouté Phase 5 — corrige le fallback silencieux vers reviewer_llama (backend llama_cpp incompatible avec debugger ollama)."
+      }
+    },
+
+    {
+      "name": "analysis_deepseek",
+      "backend": "ollama",
+      "model_name": "deepseek-r1:14b",
+      "role": "analysis",
+      "tier": "heavy",
+      "temperature": 0.2,
+      "max_tokens": 2048,
+      "extra": {
+        "description": "DeepSeek R1 14B — analyse de code et exploration de projet.",
+        "api_url": "http://localhost:11434",
+        "tags": ["analysis", "reasoning"],
+        "heavy": true,
+        "notes": "Ajouté Phase 5 — corrige le fallback silencieux pour role='analysis'."
       }
     },
 

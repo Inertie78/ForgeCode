@@ -8,17 +8,23 @@ Deux APIs distinctes :
                              (exécute le reviewer puis analyse)
     - handle_review_result : appelé par le post_handler
                              (analyse un résultat déjà obtenu)
+
+⚠️ RÈGLE ARCHITECTURALE (voir base.AgentOrchestrator.run_controlled) :
+    Le dispatcher acquiert `parallel_semaphore` AVANT d'appeler
+    ce handler. Le sémaphore n'étant PAS réentrant, ce module
+    NE DOIT JAMAIS rappeler `run_controlled` — il doit passer
+    `run_controlled=None` aux sous-appels.
 """
 
 from __future__ import annotations
 
-from typing import Any, Awaitable, Callable, cast
+from typing import Any
 
 from forgecode.core.logger import LoggerManager
 
+from ..types import RunControlled
 from .analyzer import analyze_review_result
 from .runner import run_reviewer
-
 
 logger = LoggerManager.get_logger(__name__)
 
@@ -50,24 +56,22 @@ async def handle_review_step(
     """
     logger.info("🔍 [REVIEW] handle_review_step (dispatcher)")
 
-    # Créer un exec_ctx local pour l'analyse
     exec_ctx = _make_exec_ctx(meta)
-    run_controlled = _default_run_controlled(orch)
 
-    # Étape 1 : exécuter le reviewer
+    # Le dispatcher a déjà acquis le sémaphore. On passe None pour
+    # éviter la réentrance (deadlock, cf. base.run_controlled).
     await run_reviewer(
         orch=orch,
         ctx=ctx,
         exec_ctx=exec_ctx,
-        run_controlled=run_controlled,
+        run_controlled=None,
     )
 
-    # Étape 2 : analyser le résultat
     return await analyze_review_result(
         orch=orch,
         ctx=ctx,
         exec_ctx=exec_ctx,
-        run_controlled=run_controlled,
+        run_controlled=None,
     )
 
 
@@ -80,17 +84,20 @@ async def handle_review_result(
     orch: Any,
     ctx: Any,
     exec_ctx: Any,
-    run_controlled: Callable[[Any, Awaitable[Any]], Awaitable[Any]],
+    run_controlled: RunControlled,
 ) -> tuple[Any, dict[str, Any]] | None:
     """
     Point d'entrée pour le post_handler.
 
     Analyse un résultat de reviewer déjà obtenu.
     Écrit le résultat dans exec_ctx.meta["review_result"] avant analyse.
+
+    Note : `run_controlled` reste un paramètre (contrairement à
+    `handle_review_step`) car le post_handler peut être appelé
+    dans un contexte où le sémaphore n'est PAS tenu.
     """
     logger.info("🔍 [REVIEW] handle_review_result (post_handler)")
 
-    # Écrire le résultat brut dans exec_ctx.meta
     if exec_ctx is not None:
         meta = getattr(exec_ctx, "meta", None)
         if isinstance(meta, dict):
@@ -103,36 +110,20 @@ async def handle_review_result(
         run_controlled=run_controlled,
     )
 
+
 # ---------------------------------------------------------------------------
 # HELPERS
 # ---------------------------------------------------------------------------
 
 def _make_exec_ctx(meta: Any) -> Any:
     """Crée un exec_ctx minimal pour le mode dispatcher."""
+
     class _LocalExecCtx:
         def __init__(self, meta_dict: dict) -> None:
             self.meta = meta_dict if isinstance(meta_dict, dict) else {}
             self.plan = None
 
     return _LocalExecCtx(meta)
-
-
-def _default_run_controlled(
-    orch: Any,
-) -> Callable[[Any, Awaitable[Any]], Awaitable[Any]]:
-    """Retourne une fonction run_controlled par défaut."""
-    async def _run_controlled(_orch: Any, coro: Awaitable[Any]) -> Any:
-        if orch is None:
-            return await coro
-
-        run = getattr(orch, "run_controlled", None)
-
-        if callable(run):
-            return await cast(Awaitable[Any], run(coro))
-
-        return await coro
-
-    return _run_controlled
 
 
 __all__ = ["handle_review_step", "handle_review_result"]

@@ -5,12 +5,18 @@ Exécution du DebuggerAgent après une erreur technique.
 
 Responsabilité unique : incrémenter retry_count, invoquer
 le debugger, normaliser son résultat.
+
+⚠️ RÈGLE ARCHITECTURALE (voir base.AgentOrchestrator.run_controlled) :
+    `parallel_semaphore` est acquis par le dispatcher AVANT
+    d'appeler ce module. Le sémaphore n'étant PAS réentrant,
+    `run_controlled` peut être None (sémaphore déjà tenu).
+    Dans ce cas, on exécute la coroutine directement.
 """
 
 from __future__ import annotations
 
 import json
-from typing import Any, Awaitable, Callable, TypeVar
+from typing import Any
 
 from forgecode.core.logger import LoggerManager
 
@@ -20,6 +26,7 @@ from ..constants import (
     META_DEBUGGER_INVOKED_KEY,
     META_RETRY_COUNT_KEY,
 )
+from ..types import RunControlled
 from .normalizer import normalize_debug_result
 
 
@@ -28,8 +35,6 @@ from .normalizer import normalize_debug_result
 # ---------------------------------------------------------------------------
 
 logger = LoggerManager.get_logger(__name__)
-
-T = TypeVar("T")
 
 
 # ---------------------------------------------------------------------------
@@ -40,7 +45,7 @@ async def run_debugger_after_error(
     orch: Any,
     ctx: Any,
     exec_ctx: Any,
-    run_controlled: Callable[[Any, Awaitable[T]], Awaitable[T]],
+    run_controlled: RunControlled,
 ) -> tuple[Any, dict[str, Any]]:
     """
     Lance le DebuggerAgent après une erreur technique.
@@ -57,7 +62,8 @@ async def run_debugger_after_error(
         orch: Orchestrateur
         ctx: Contexte de l'agent
         exec_ctx: ExecutionContext
-        run_controlled: Fonction de contrôle du parallélisme
+        run_controlled: Contrôle du parallélisme (None si le
+            sémaphore est déjà tenu par l'appelant).
 
     Returns:
         (ctx.last_result, exec_ctx.meta)
@@ -70,7 +76,7 @@ async def run_debugger_after_error(
     # 1. Incrémenter retry_count
     _increment_retry_count(exec_ctx)
 
-    # 2. Récupérer le debugger
+    # 2. Récupérer le debugger AVANT toute utilisation
     debugger = _get_debugger(orch)
 
     # 3. Debugger indisponible
@@ -82,7 +88,6 @@ async def run_debugger_after_error(
 
     # 5. Exécuter
     debug_result = await _execute_debugger(
-        orch,
         debugger,
         ctx,
         run_controlled,
@@ -116,7 +121,6 @@ def _get_debugger(orch: Any) -> Any | None:
         return None
 
     agents = getattr(orch, "agents", None)
-
     if agents is None:
         return None
 
@@ -127,21 +131,24 @@ def _get_debugger(orch: Any) -> Any | None:
 
 
 async def _execute_debugger(
-    orch: Any,
     debugger: Any,
     ctx: Any,
-    run_controlled: Callable[[Any, Awaitable[T]], Awaitable[T]],
+    run_controlled: RunControlled,
 ) -> Any:
-    """Exécute le debugger et capture les exceptions."""
+    """
+    Exécute le debugger et capture les exceptions.
+
+    Si `run_controlled` est None, le sémaphore est déjà tenu
+    par l'appelant (dispatcher) → exécution directe.
+    """
     try:
-        return await run_controlled(
-            orch,
-            debugger.run(ctx),
-        )
-    except Exception as exc:
-        logger.exception(
-            "💥 [EXECUTOR] DebuggerAgent failed"
-        )
+        if run_controlled is None:
+            return await debugger.run(ctx)
+
+        return await run_controlled(None, debugger.run(ctx))
+
+    except Exception as exc:  # noqa: BLE001
+        logger.exception("💥 [EXECUTOR] DebuggerAgent failed")
         return exc
 
 
@@ -150,9 +157,7 @@ def _handle_debugger_unavailable(
     exec_ctx: Any,
 ) -> tuple[Any, dict[str, Any]]:
     """Gère le cas où le debugger est indisponible."""
-    logger.error(
-        "🚨 [EXECUTOR] DebuggerAgent unavailable"
-    )
+    logger.error("🚨 [EXECUTOR] DebuggerAgent unavailable")
 
     normalized = {
         "valid": False,
@@ -228,3 +233,6 @@ def _finalize_debugger_result(
     )
 
     return ctx.last_result, exec_ctx.meta
+
+
+__all__ = ["run_debugger_after_error"]

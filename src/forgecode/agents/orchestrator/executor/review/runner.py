@@ -10,10 +10,11 @@ son résultat, et écrire dans meta["review_result"].
 from __future__ import annotations
 
 import json
-from typing import Any, Awaitable, Callable, TypeVar
+from typing import Any
 
 from forgecode.core.logger import LoggerManager
 
+from ..types import RunControlled
 from .agent_provider import get_reviewer_agent
 from .constants import (
     META_REVIEW_RESULT_KEY,
@@ -22,10 +23,7 @@ from .constants import (
 )
 from .context_preparer import prepare_review_context
 
-
 logger = LoggerManager.get_logger(__name__)
-
-T = TypeVar("T")
 
 
 # ---------------------------------------------------------------------------
@@ -36,7 +34,7 @@ async def run_reviewer(
     orch: Any,
     ctx: Any,
     exec_ctx: Any,
-    run_controlled: Callable[[Any, Awaitable[T]], Awaitable[T]],
+    run_controlled: RunControlled,
 ) -> Any:
     """
     Lance le ReviewerAgent et stocke le résultat.
@@ -50,23 +48,19 @@ async def run_reviewer(
         orch: Orchestrateur
         ctx: Contexte de l'agent
         exec_ctx: ExecutionContext
-        run_controlled: Fonction de contrôle du parallélisme
+        run_controlled: Contrôle du parallélisme (None si le
+            sémaphore est déjà tenu par le dispatcher).
 
     Returns:
         Le résultat brut du reviewer (str ou dict)
     """
     logger.info("🔍 [REVIEW] Running ReviewerAgent")
 
-    # 1. Récupérer l'agent
     reviewer = get_reviewer_agent(orch)
-
-    # 2. Préparer le contexte
     prepare_review_context(ctx)
 
-    # 3. Exécuter
     result = await _execute_reviewer(reviewer, ctx, run_controlled)
 
-    # 4. Mettre à jour les métadonnées
     _update_meta(exec_ctx, result)
     _update_context(ctx, result)
 
@@ -80,14 +74,24 @@ async def run_reviewer(
 async def _execute_reviewer(
     reviewer: Any,
     ctx: Any,
-    run_controlled: Callable[[Any, Awaitable[T]], Awaitable[T]],
+    run_controlled: RunControlled,
 ) -> Any:
-    """Exécute le reviewer et capture les exceptions."""
+    """
+    Exécute le reviewer et capture les exceptions.
+
+    Si `run_controlled` est None, le sémaphore est déjà tenu
+    par l'appelant (dispatcher) → exécution directe.
+    """
     try:
-        result = await run_controlled(None, reviewer.run(ctx))
+        if run_controlled is None:
+            result = await reviewer.run(ctx)
+        else:
+            result = await run_controlled(None, reviewer.run(ctx))
+
         logger.debug("🔧 [REVIEW] Raw result: %r", result)
         return result
-    except Exception as exc:
+
+    except Exception as exc:  # noqa: BLE001
         logger.exception("💥 [REVIEW] ReviewerAgent failed")
         return json.dumps({
             "approve": False,
@@ -107,12 +111,10 @@ def _update_meta(exec_ctx: Any, result: Any) -> None:
     if meta is None:
         return
 
-    # Timeline
     meta.setdefault(META_TIMELINE_KEY, []).append(
         TIMELINE_REVIEWER_EXECUTED
     )
 
-    # Résultat parsé (pour flow.py)
     parsed = _parse_result(result)
     meta[META_REVIEW_RESULT_KEY] = parsed
 

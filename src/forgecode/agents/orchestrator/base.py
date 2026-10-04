@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from typing import Any
 
 from forgecode.core.config import RUNTIME_SETTINGS, get_settings
@@ -18,6 +19,12 @@ from .config import OrchestratorConfig
 from .meta import default_meta, normalize_meta
 from .patch_store import PatchStore
 from .state import AutonomousState
+
+
+# Logger module-level : utilisé par le garde-fou de run_controlled
+# (doit rester robuste même si l'orchestrateur est partiellement
+#  initialisé — cf. tests unitaires).
+_logger = logging.getLogger(__name__)
 
 
 class AgentOrchestrator:
@@ -51,6 +58,7 @@ class AgentOrchestrator:
         if config is None and kwargs:
             config = OrchestratorConfig(**kwargs)
 
+        # Logger d'instance (compat : utilisé par certains composants)
         self.logger = LoggerManager.get_logger(
             self.__class__.__name__
         )
@@ -80,6 +88,8 @@ class AgentOrchestrator:
         self.parallel_semaphore = asyncio.Semaphore(
             self._resolve_max_parallel()
         )
+        # Garde-fou anti-réentrance (voir run_controlled)
+        self._semaphore_owner: Any | None = None
 
         # Injection de l'orchestrateur dans le context factory
         self.components.context_factory.set_orchestrator(self)
@@ -194,7 +204,7 @@ class AgentOrchestrator:
         performance = self.runtime_settings.get("performance", {})
         return int(performance.get("max_parallel_agents", 1))
 
-        # ------------------------------------------------------------------
+    # ------------------------------------------------------------------
     # DEBUG HELPERS
     # ------------------------------------------------------------------
 
@@ -412,6 +422,7 @@ class AgentOrchestrator:
     # ------------------------------------------------------------------
     # PARALLÉLISME
     # ------------------------------------------------------------------
+
     async def run_controlled(self, coro: Any) -> Any:
         """
         Exécute une coroutine sous contrôle du parallélisme.
@@ -427,11 +438,49 @@ class AgentOrchestrator:
                 → step_dispatcher.runner.run_controlled
                     → orch.run_controlled(coro)   ← ICI
 
-        Les handlers (`handle_command`, etc.) et les tools en aval
-        NE DOIVENT JAMAIS rappeler cette méthode, sous peine de
-        DEADLOCK quand `max_parallel_agents == 1`.
+        Les handlers (`handle_command`, `handle_review_step`, etc.)
+        et les tools en aval NE DOIVENT JAMAIS rappeler cette méthode,
+        sous peine de DEADLOCK quand `max_parallel_agents == 1`.
 
-        Voir la docstring de `StepDispatcher` pour la règle complète.
+        GARDE-FOU RUNTIME
+        -----------------
+        Depuis Phase 5, une détection de réentrance est active :
+        si la tâche courante tient déjà le sémaphore, on log une
+        erreur et on exécute directement la coroutine (au lieu de
+        deadlocker silencieusement). Cela permet de :
+
+            - ne PAS bloquer la production en cas de bug d'appel
+            - tracer immédiatement les appelants fautifs (log ERROR)
+            - converger vers un fix propre sans downtime
+
+        Le log utilise un logger module-level (`_logger`) et non
+        `self.logger`, pour rester robuste même si l'orchestrateur
+        est partiellement initialisé (cas des tests unitaires).
+
+        Voir aussi la docstring de `StepDispatcher` pour la règle
+        complète côté dispatcher.
         """
-        async with self.parallel_semaphore:
+        if coro is None:
+            return None
+
+        current = asyncio.current_task()
+
+        # Détection de réentrance : le sémaphore a déjà été acquis
+        # par cette même tâche. C'est un BUG d'appel (cf. docstring).
+        if getattr(self, "_semaphore_owner", None) is current:
+            _logger.error(
+                "🚨 [ORCH] run_controlled réentrant détecté ! "
+                "La tâche %s tient déjà parallel_semaphore. "
+                "Exécution directe pour éviter le deadlock. "
+                "Corriger l'appelant (voir docstring de run_controlled).",
+                getattr(current, "get_name", lambda: "?")()
+                if current else "?",
+            )
             return await coro
+
+        async with self.parallel_semaphore:
+            self._semaphore_owner = current
+            try:
+                return await coro
+            finally:
+                self._semaphore_owner = None

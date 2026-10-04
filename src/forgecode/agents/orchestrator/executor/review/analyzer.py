@@ -11,12 +11,13 @@ si nécessaire.
 from __future__ import annotations
 
 import json
-from typing import Any, Awaitable, Callable, TypeVar
+from typing import Any
 
 from forgecode.core.logger import LoggerManager
 
 from ..constants import META_REVIEW_RESULT_KEY
 from ..debugger.runner import run_debugger
+from ..types import RunControlled
 from .constants import CTX_REVIEWER_VERDICT_KEY
 from .patch_recovery import (
     ensure_patch_from_workspace,
@@ -30,8 +31,6 @@ from .plan_analyzer import plan_has_edits
 
 logger = LoggerManager.get_logger(__name__)
 
-T = TypeVar("T")
-
 
 # ---------------------------------------------------------------------------
 # PUBLIC API
@@ -41,7 +40,7 @@ async def analyze_review_result(
     orch: Any,
     ctx: Any,
     exec_ctx: Any,
-    run_controlled: Callable[[Any, Awaitable[T]], Awaitable[T]],
+    run_controlled: RunControlled,
 ) -> tuple[Any, dict[str, Any]] | None:
     """
     Analyse le résultat du ReviewerAgent et décide de la suite.
@@ -50,48 +49,43 @@ async def analyze_review_result(
         orch: Orchestrateur
         ctx: Contexte de l'agent
         exec_ctx: ExecutionContext
-        run_controlled: Fonction de contrôle du parallélisme
+        run_controlled: Contrôle du parallélisme (None si le
+            sémaphore est déjà tenu).
 
     Returns:
         None si approuvé (continuer le plan)
         (result, meta) si rejeté (déclenche le debugger)
     """
-    # 1. Désérialiser le patch si nécessaire
     _deserialize_patch(ctx)
 
-    # 2. Auto-approuver si pas d'edits dans le plan
     auto_approve = _auto_approve_if_no_edits(ctx, exec_ctx)
     if auto_approve is not None:
         return None
 
-    # 3. Récupérer le résultat du reviewer
     review_result = _get_review_result(exec_ctx)
-
-    # 4. Récupération de patch si rejet pour "no changes"
     review_result = _try_recover_patch(review_result, ctx)
-
-    # 5. Stocker le verdict
     _store_review_result(review_result, ctx, exec_ctx)
 
-    # 6. Approuvé ?
     if bool(review_result.get("approve", False)):
         logger.info("🔍 [REVIEW] Approved")
         return None
 
-    # 7. Rejeté → enregistrer l'échec
     _record_failure(orch, ctx, review_result)
 
-    # 8. Lancer le debugger
     logger.info("🔍 [REVIEW] Rejected → running debugger")
-    return await run_debugger(orch, ctx, exec_ctx, run_controlled)
+
+    # Propagation de run_controlled (None si déjà tenu).
+    return await run_debugger(
+        orch, ctx, exec_ctx,
+        run_controlled=run_controlled,
+    )
 
 
 # ---------------------------------------------------------------------------
-# HELPERS
+# HELPERS (inchangés)
 # ---------------------------------------------------------------------------
 
 def _deserialize_patch(ctx: Any) -> None:
-    """Désérialise le patch s'il est stocké en string JSON."""
     if not hasattr(ctx, "metadata"):
         return
     if not isinstance(ctx.metadata, dict):
@@ -108,11 +102,7 @@ def _deserialize_patch(ctx: Any) -> None:
         logger.warning("⚠️ [REVIEW] Could not deserialize patch: %s", e)
 
 
-def _auto_approve_if_no_edits(
-    ctx: Any,
-    exec_ctx: Any,
-) -> Any | None:
-    """Auto-approuve si le plan ne contient pas d'edits."""
+def _auto_approve_if_no_edits(ctx: Any, exec_ctx: Any) -> Any | None:
     plan = getattr(exec_ctx, "plan", None)
 
     if plan_has_edits(plan):
@@ -127,7 +117,6 @@ def _auto_approve_if_no_edits(
 
 
 def _get_review_result(exec_ctx: Any) -> dict[str, Any]:
-    """Récupère le résultat du reviewer depuis meta."""
     meta = getattr(exec_ctx, "meta", None)
     if meta is None:
         return _invalid_result()
@@ -140,7 +129,6 @@ def _get_review_result(exec_ctx: Any) -> dict[str, Any]:
 
 
 def _parse_result(result: Any) -> dict[str, Any]:
-    """Parse le résultat en dict."""
     if isinstance(result, str):
         try:
             parsed = json.loads(result)
@@ -168,7 +156,6 @@ def _try_recover_patch(
     review_result: dict[str, Any],
     ctx: Any,
 ) -> dict[str, Any]:
-    """Tente de récupérer un patch si rejet 'no changes'."""
     issues = review_result.get("issues", [])
     if not isinstance(issues, list):
         issues = [str(issues)] if issues else []
@@ -203,7 +190,6 @@ def _store_review_result(
     ctx: Any,
     exec_ctx: Any,
 ) -> None:
-    """Stocke le verdict dans meta et ctx."""
     if exec_ctx is not None:
         meta = getattr(exec_ctx, "meta", None)
         if meta is not None:
@@ -220,7 +206,6 @@ def _record_failure(
     ctx: Any,
     review_result: dict[str, Any],
 ) -> None:
-    """Enregistre l'échec dans l'orchestrateur."""
     if orch is None:
         return
 
@@ -242,7 +227,7 @@ def _record_failure(
         if inject_state is not None and ctx is not None:
             inject_state(ctx)
 
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001
         logger.warning("⚠️ [REVIEW] Failed to record failure: %s", e)
 
 
