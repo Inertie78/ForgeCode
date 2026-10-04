@@ -274,6 +274,53 @@ def _load_external_tests(task: dict[str, Any]) -> str:
         logger.warning("Cannot read external tests %s: %s", full_path, exc)
         return ""
 
+def _write_initial_files(
+    workspace: Path,
+    task: dict[str, Any],
+) -> None:
+    """
+    Écrit les fichiers initiaux dans le workspace.
+
+    Deux modes supportés :
+        - initial_code : mono-fichier (rétrocompat) → solution.py
+        - initial_files : multi-fichiers → {rel_path: content}
+
+    Les chemins sont validés : refus des évasions hors workspace.
+    """
+    # --- 1a. initial_code (mono-fichier, rétrocompat) ---
+    initial_code = task.get("initial_code", "") or ""
+    if initial_code:
+        (workspace / "solution.py").write_text(
+            initial_code, encoding="utf-8"
+        )
+
+    # --- 1b. initial_files (multi-fichiers) ---
+    initial_files = task.get("initial_files") or {}
+    if not isinstance(initial_files, dict):
+        return
+
+    workspace_resolved = workspace.resolve()
+    for rel_path, content in initial_files.items():
+        if not isinstance(rel_path, str) or not isinstance(content, str):
+            logger.warning(
+                "Invalid initial_files entry: %r", rel_path
+            )
+            continue
+
+        target = (workspace / rel_path).resolve()
+        if not str(target).startswith(str(workspace_resolved)):
+            logger.warning(
+                "Rejecting path outside workspace: %s", rel_path
+            )
+            continue
+
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(content, encoding="utf-8")
+
+        logger.debug(
+            "Wrote initial file: %s (%d bytes)",
+            rel_path, len(content),
+        )
 
 async def run_workflow_orch(  # pylint: disable=too-many-locals
     orchestrator: Any,
@@ -316,16 +363,18 @@ async def run_workflow_orch(  # pylint: disable=too-many-locals
     # Snapshot des fichiers existants AVANT la tâche
     files_before = _snapshot_files(workspace)
 
-    # Nettoyer solution.py avant (au cas où)
+    # --- 0. Nettoyer solution.py avant (au cas où) ---
+    # Note : on ne supprime QUE solution.py pour préserver
+    # les éventuels fichiers préexistants du workspace.
+    # Les fichiers multi-fichiers (initial_files) écraseront
+    # les fichiers existants de toute façon.
     solution_path = workspace / "solution.py"
     if solution_path.exists():
         solution_path.unlink()
 
     try:
-        # --- 1. Écrire initial_code si présent ---
-        initial_code = task.get("initial_code", "") or ""
-        if initial_code:
-            solution_path.write_text(initial_code, encoding="utf-8")
+        # --- 1. Écrire les fichiers initiaux ---
+        _write_initial_files(workspace, task)
 
         # --- 2. Prompt ---
         description = task.get("description", "") or task.get("user_prompt", "")

@@ -1,0 +1,18 @@
+{
+  "id": "architect_refactor",
+  "description": "Le workspace contient 3 fichiers : solution.py (3 fonctions publiques parse_int, parse_float, parse_bool), utils.py (fonction clean), et main.py (utilise parse_int). Refactorise solution.py pour transformer les 3 fonctions en méthodes d'instance d'une classe Parser. La classe Parser doit aussi avoir un constructeur __init__(self, strict: bool = False) et une méthode privée _clean(text) qui délègue à la fonction clean de utils.py. Modifie main.py pour utiliser Parser au lieu de parse_int. Pour CHAQUE étape `edit`, l'instruction envoyée au tool generate_patch_from_instructions DOIT demander explicitement de RÉÉCRIRE LE FICHIER COMPLET (rewrite the complete file) avec la modification appliquée, en préservant INTÉGRALEMENT le code existant. Ne JAMAIS demander un fragment (classe seule, fonction seule, méthode seule) — toujours le fichier entier. Préserve le comportement par défaut (strict=False).",
+  "initial_files": {
+    "solution.py": "def parse_int(text: str) -> int:\n    return int(text.strip())\n\n\ndef parse_float(text: str) -> float:\n    return float(text.strip())\n\n\ndef parse_bool(text: str) -> bool:\n    return text.strip().lower() in (\"true\", \"1\", \"yes\")\n",
+    "utils.py": "def clean(text: str) -> str:\n    return text.strip()\n",
+    "main.py": "from solution import parse_int\n\n\nif __name__ == \"__main__\":\n    print(parse_int(\"42\"))\n"
+  },
+  "expected": {
+    "class_name": "Parser",
+    "external_tests": "external_tests/architect_refactor.py",
+    "min_tests": 4
+  },
+  "config": {
+    "temperature": 0.0,
+    "max_tokens": 2048
+  }
+}

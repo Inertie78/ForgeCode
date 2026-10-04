@@ -1,0 +1,14 @@
+{
+  "id": "analysis_explore",
+  "description": "Analyse la fonction normalize(data) ci-dessous. Identifie tous les cas limites non gérés (None, liste vide, valeurs toutes nulles, valeurs négatives). Produis une analyse détaillée des problèmes, puis propose un plan pour rendre la fonction robuste. Contrat final : normalize(data) doit retourner une liste vide pour None ou [], retourner [0.0] si toutes les valeurs sont nulles, et normaliser correctement les valeurs négatives en valeur absolue.",
+  "initial_code": "def normalize(data: list[int]) -> list[int]:\n    \"\"\"Normalise une liste en [0, 1].\"\"\"\n    max_val = max(data)\n    return [x / max_val for x in data]\n",
+  "expected": {
+    "function_name": "normalize",
+    "external_tests": "external_tests/analysis_explore.py",
+    "min_tests": 4
+  },
+  "config": {
+    "temperature": 0.0,
+    "max_tokens": 1536
+  }
+}
