@@ -43,11 +43,11 @@
       "temperature": 0.2,
       "max_tokens": 2048,
       "extra": {
-        "description": "DeepSeek R1 14B — meilleur modèle reasoning. Réservé pour usage futur (aucun agent ne l'utilise actuellement).",
+        "description": "DeepSeek R1 14B — meilleur modèle reasoning. Actif en scoring/fallback, non ciblé directement par un agent.",
         "api_url": "http://localhost:11434",
         "tags": ["reasoning", "analysis", "architect"],
         "heavy": true,
-        "notes": "Rôle 'reasoning' non utilisé par les agents actuels — gardé pour extension future."
+        "notes": "Rôle 'reasoning' sélectionné par scoring (task_score) et fallback (fallback_rules), non ciblé par un agent."
       }
     },
 
@@ -60,11 +60,11 @@
       "temperature": 0.2,
       "max_tokens": 1024,
       "extra": {
-        "description": "DeepSeek R1 7B — reasoning léger. Réservé pour usage futur (aucun agent ne l'utilise actuellement).",
+        "description": "DeepSeek R1 7B — reasoning léger. Actif en scoring/fallback, non ciblé directement par un agent.",
         "api_url": "http://localhost:11434",
         "tags": ["reasoning_light", "debug", "fast"],
         "heavy": false,
-        "notes": "Rôle 'reasoning_light' non utilisé par les agents actuels — gardé pour extension future."
+        "notes": "Rôle 'reasoning_light' cible du fallback reasoning (fallback_rules:39), actif en scoring."
       }
     },
 

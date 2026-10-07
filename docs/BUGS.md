@@ -194,18 +194,36 @@ non stagées.
 
 ---
 
-### #20 — Rôles morts dans models.json
+### #20 — Rôles `reasoning` / `reasoning_light` (description initiale inexacte)
 
-**Description** : `reasoning` et `reasoning_light` sont configurés
-mais aucun agent ne les utilise.
+**Statut** : ✅ **Non-dette** (2026-10-07)
 
-**Impact** : confusion, config inutile.
+**Description initiale** : « `reasoning` et `reasoning_light` sont
+configurés mais aucun agent ne les utilise. »
 
-**Effort** : Faible (30 min).
+**Constat après audit** : la description était **inexacte**. Les rôles
+sont bel et bien **câblés** :
 
-**Priorité** : 🟢.
+- `models/selection/scoring/task_score.py` : scores par tâche
+  (`analysis: reasoning=4`, `refactor: reasoning=2`, etc.)
+- `models/selection/task_rules.py:8` : mots-clés déclencheurs
+- `models/fallback/fallback_rules.py:35-39` : chaîne de fallback
+  `reasoning → reasoning_light`
+- `models/core/config_validator.py:17,20` : rôles whitelistés
+- `tools/patch/.../constants.py:34` : `reasoning` dans
+  `FALLBACK_MODEL_ROLES`
+- Tests dédiés : `test_fallback_reasoning_to_light`,
+  `test_task_score_reasoning`, `test_reasoning_fallback`
 
-**Comment** : soit les supprimer, soit les réaffecter à un usage futur.
+**Ce qui est vrai** : aucun agent ne **cible** ces rôles via un
+`select(role="reasoning")` explicite. Ils sont sélectionnés
+**automatiquement** par scoring et fallback.
+
+**Action** : notes de `config/models.json` corrigées pour refléter la
+réalité (elles disaient « non utilisé / gardé pour extension future »,
+ce qui était faux).
+
+**Commit** : (à compléter)
 
 ---
 
@@ -349,7 +367,7 @@ benchmarks/agentic/report/
 
 | Effort | Priorité | Dettes |
 |---|---|---|
-| Faible | 🟢 | #10 (pre-commit), #20 (rôles morts) |
+| Faible | 🟢 | #10 (pre-commit),|
 | Moyen | 🟡 | #5 (prompts v4), #9 (LLM fake), #19 (tâches complexes), #21 (review write_file), fichiers à scinder |
 | Moyen | 🟢 | #3 (canonical_id), #4 (llamacpp), #8 (llm-prod) |
 
@@ -361,6 +379,9 @@ la Phase 5. Puis #5 (prompts v4). Le split des fichiers se fera en R4.
 
 ## Historique
 
+- **2026-10-07** : audit #20 — description initiale inexacte, rôles
+  `reasoning`/`reasoning_light` actifs en scoring/fallback. Notes de
+  `config/models.json` corrigées. Dette fermée sans modification de code.
 - **2026-10-04** : Phase 5 polish — deadlock reviewer, post_handler no-op,
   normalisation patch, pre_generation cascade. 6 bugs résolus (#13-18).
   5 tests anti-régression. Logs bench 100% propres. 2284 tests.
