@@ -1,32 +1,54 @@
-# benchmarks/report.py
+# src/forgecode/benchmarks/simple/report.py
 
 """
-Rendu markdown du rapport de benchmark.
+Rendu markdown du rapport de benchmark + export JSON.
 
 Prend une liste de CellSummary et produit :
-    - un tableau récapitulatif par cellule
-    - un verdict par tâche (meilleur backend, meilleure variante)
-    - un verdict global (backend recommandé par rôle)
-    - les métadonnées (date, modèle, environnement)
+    - un rapport markdown lisible (tableau, verdicts)
+    - un JSON structuré (metadata + cells) pour le loader du ranking
+
+Responsabilités :
+    - render()      → string markdown
+    - render_json() → string JSON
+    - write()       → écrit le markdown
+    - write_runs()  → écrit l'archive JSON + symlink current.json
+
+Ne fait pas :
+    - l'exécution du benchmark (voir harness.py)
+    - le CLI (voir run.py)
+    - le classement (voir benchmarks/ranking/)
 
 Design :
     - markdown pur, lisible dans n'importe quel viewer
     - pas de dépendance externe (pas de tabulate, pas de pandas)
     - tri déterministe pour reproductibilité
+    - JSON stable : même format que ce que loader.py attend
+    - archive horodatée + symlink current.json (pattern agentic)
 """
 
 from __future__ import annotations
 
 import datetime as dt
+import json
 import platform
 from pathlib import Path
-from typing import Optional
+from typing import Any, Optional
 
 from forgecode.benchmarks.simple.harness import (
     CellSummary,
     LLAMA_CPP_MODEL_PATH,
     OLLAMA_MODEL_NAME,
 )
+
+
+# ---------------------------------------------------------------------------
+# CONSTANTES
+# ---------------------------------------------------------------------------
+
+SIMPLE_DIR = Path(__file__).parent
+DEFAULT_REPORT_PATH = SIMPLE_DIR / "report.md"
+RUNS_DIR = SIMPLE_DIR / "runs"
+CURRENT_JSON = RUNS_DIR / "current.json"
 
 
 # ---------------------------------------------------------------------------
@@ -269,7 +291,7 @@ def _render_global_verdict(cells: list[CellSummary]) -> str:
 
 
 # ---------------------------------------------------------------------------
-# API PUBLIQUE
+# RENDU MARKDOWN
 # ---------------------------------------------------------------------------
 
 
@@ -298,6 +320,72 @@ def render(
     return "".join(parts)
 
 
+# ---------------------------------------------------------------------------
+# RENDU JSON
+# ---------------------------------------------------------------------------
+
+
+def _build_metadata(runs: int, warmup: int) -> dict[str, Any]:
+    """
+    Métadonnées du run, pour le JSON.
+
+    Doit rester compatible avec ce que loader.py lit.
+    """
+    return {
+        "generated_at": dt.datetime.now().isoformat(timespec="seconds"),
+        "runs": runs,
+        "warmup": warmup,
+        "os": f"{platform.system()} {platform.release()}",
+        "python": platform.python_version(),
+    }
+
+
+def render_json(
+    cells: list[CellSummary],
+    runs: int = 5,
+    warmup: int = 1,
+) -> str:
+    """
+    Produit le JSON structuré du rapport.
+
+    Structure :
+        {
+          "metadata": {
+            "generated_at": "2026-10-07T22:15:00",
+            "runs": 5,
+            "warmup": 1,
+            "os": "...",
+            "python": "3.11.x"
+          },
+          "cells": [
+            {
+              "spec_id": "llama3.1-8b-q4km-ollama",
+              "canonical_id": "llama3.1-8b-q4km",
+              "backend": "ollama",
+              "model_name": "llama3.1:8b",
+              "device": "auto",
+              "n_gpu_layers": null,
+              "task_id": "plan",
+              "score_mean": 0.85,
+              ...
+            }
+          ]
+        }
+
+    Ce format est celui attendu par loader.load_simple_cells().
+    """
+    payload = {
+        "metadata": _build_metadata(runs, warmup),
+        "cells": [c.to_dict() for c in cells],
+    }
+    return json.dumps(payload, indent=2, ensure_ascii=False)
+
+
+# ---------------------------------------------------------------------------
+# ÉCRITURE
+# ---------------------------------------------------------------------------
+
+
 def write(
     cells: list[CellSummary],
     output_path: Path,
@@ -310,8 +398,52 @@ def write(
     Retourne le chemin du fichier écrit.
     """
     content = render(cells, runs=runs, warmup=warmup)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
     output_path.write_text(content, encoding="utf-8")
     return output_path
 
 
-__all__ = ["render", "write"]
+def write_runs(
+    cells: list[CellSummary],
+    runs_dir: Optional[Path] = None,
+    runs: int = 5,
+    warmup: int = 1,
+) -> Path:
+    """
+    Écrit l'archive JSON dans runs/<timestamp>.json + symlink current.json.
+
+    Pattern identique à agentic/report.py :
+        - runs/<timestamp>.json  (archive permanente)
+        - runs/current.json      (symlink vers le dernier)
+
+    Returns:
+        Le chemin du fichier horodaté écrit.
+    """
+    target_dir = runs_dir or RUNS_DIR
+    target_dir.mkdir(parents=True, exist_ok=True)
+
+    ts = dt.datetime.now().strftime("%Y-%m-%d_%H%M%S")
+    json_path = target_dir / f"{ts}.json"
+    json_path.write_text(
+        render_json(cells, runs=runs, warmup=warmup),
+        encoding="utf-8",
+    )
+
+    # Symlink current.json (remplace l'ancien si présent)
+    current = target_dir / "current.json"
+    if current.exists() or current.is_symlink():
+        current.unlink()
+    current.symlink_to(json_path.name)
+
+    return json_path
+
+
+__all__ = [
+    "render",
+    "render_json",
+    "write",
+    "write_runs",
+    "RUNS_DIR",
+    "CURRENT_JSON",
+    "DEFAULT_REPORT_PATH",
+]

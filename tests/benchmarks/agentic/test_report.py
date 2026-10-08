@@ -244,8 +244,8 @@ class TestRender:
         md = render_markdown(
             cells,
             specs=[
-                LLMSpec(spec_id="a", backend="ollama", model_id="m"),
-                LLMSpec(spec_id="b", backend="ollama", model_id="m"),
+                LLMSpec(spec_id="a", canonical_id="test-canonical", backend="ollama", model_id="m"),
+                LLMSpec(spec_id="b", canonical_id="test-canonical", backend="ollama", model_id="m"),
             ],
             runs=1,
         )
@@ -270,7 +270,7 @@ class TestRender:
     def test_render_with_specs_table(self):
         cells = [_make_cell()]
         specs = [
-            LLMSpec(spec_id="s", backend="ollama", model_id="m1"),
+            LLMSpec(spec_id="s", canonical_id="test-canonical", backend="ollama", model_id="m1"),
         ]
         md = render_markdown(cells, specs=specs)
         assert "| spec_id | backend | model_id" in md

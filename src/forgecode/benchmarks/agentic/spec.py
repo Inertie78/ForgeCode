@@ -1,4 +1,4 @@
-# benchmarks/agentic/spec.py
+# src/forgecode/benchmarks/agentic/spec.py
 
 """
 Spécifications déclaratives des LLMs à benchmarker.
@@ -24,6 +24,9 @@ Design :
       en n_gpu_layers).
     - aucune liste DEFAULT_SPECS en dur : les specs viennent de specs.json
     - spec_id stable = identité de la config dans les rapports
+    - canonical_id = identité sémantique du modèle (modèle + quant),
+      indépendante du backend et du device. Sert à la jointure avec
+      le benchmark simple (ranking cross-benchmark).
     - unload_llm best-effort : ne lève jamais, libère VRAM si possible
 """
 
@@ -60,9 +63,14 @@ class LLMSpec:
 
     Toute la connaissance matérielle est portée par la spec. Le harness
     ne fait que l'exécuter.
+
+    Le champ canonical_id est l'identité sémantique du modèle
+    (modèle + quantization), partagée entre backends. Il permet la
+    jointure avec les cellules du benchmark simple.
     """
 
     spec_id: str
+    canonical_id: str
     backend: str
     model_id: str
 
@@ -86,6 +94,13 @@ class LLMSpec:
     extra: dict[str, Any] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
+        if not self.spec_id:
+            raise ValueError("spec_id required")
+        if not self.canonical_id:
+            raise ValueError(
+                f"canonical_id required for spec '{self.spec_id}'. "
+                f"Example: 'llama3.1-8b-q4km' (sans suffixe backend)."
+            )
         if self.backend not in VALID_BACKENDS:
             raise ValueError(
                 f"Unknown backend '{self.backend}' for spec '{self.spec_id}'. "
@@ -119,7 +134,7 @@ def load_specs(path: Optional[Path] = None) -> list[LLMSpec]:
     Charge les specs depuis un fichier JSON.
 
     Format attendu :
-        {"specs": [ {spec_id, backend, model_id, ...}, ... ]}
+        {"specs": [ {spec_id, canonical_id, backend, model_id, ...}, ... ]}
 
     Args:
         path : chemin du fichier (défaut : benchmarks/agentic/specs.json)

@@ -192,7 +192,8 @@ class TestSerialization:
         result = rank(cells)
         d = result[0].to_dict()
         assert set(d.keys()) == {
-            "rank", "spec_id", "composite", "contributions", "raw",
+            "rank", "spec_id", "canonical_id", "composite",
+            "contributions", "raw",
         }
         assert d["rank"] == 1
         assert d["spec_id"] == "a"
@@ -253,7 +254,9 @@ class TestRecommend:
         cells = [_cell("a", score_agentic=0.9)]
         rec = recommend(cells, profiles=["quality"])[0]
         d = rec.to_dict()
-        assert set(d.keys()) == {"profile", "label", "spec_id", "composite"}
+        assert set(d.keys()) == {
+            "profile", "label", "spec_id", "canonical_id", "composite",
+        }
         assert d["profile"] == "quality"
         assert d["spec_id"] == "a"
 

@@ -196,7 +196,7 @@ async def test_run_benchmark_one_spec_one_task():
     ):
         specs = [
             LLMSpec(
-                spec_id="test-spec",
+                spec_id="test-spec", canonical_id="test-canonical",
                 backend="ollama",
                 model_id="fake-model",
             )
@@ -228,8 +228,8 @@ async def test_run_benchmark_two_specs():
         "forgecode.benchmarks.agentic.harness.unload_llm"
     ) as mock_unload:
         specs = [
-            LLMSpec(spec_id="s1", backend="ollama", model_id="m"),
-            LLMSpec(spec_id="s2", backend="ollama", model_id="m"),
+            LLMSpec(spec_id="s1", canonical_id="test-canonical", backend="ollama", model_id="m"),
+            LLMSpec(spec_id="s2", canonical_id="test-canonical", backend="ollama", model_id="m"),
         ]
         cells = await run_benchmark_agentic(
             specs=specs,
@@ -271,8 +271,8 @@ async def test_run_benchmark_build_failure_continues():
     with patch("forgecode.benchmarks.agentic.harness.build_llm", side_effect=_build), \
          patch("forgecode.benchmarks.agentic.harness.unload_llm"):
         specs = [
-            LLMSpec(spec_id="broken", backend="ollama", model_id="m"),
-            LLMSpec(spec_id="ok", backend="ollama", model_id="m"),
+            LLMSpec(spec_id="broken", canonical_id="test-canonical", backend="ollama", model_id="m"),
+            LLMSpec(spec_id="ok", canonical_id="test-canonical", backend="ollama", model_id="m"),
         ]
         cells = await run_benchmark_agentic(
             specs=specs,
@@ -296,7 +296,7 @@ async def test_run_benchmark_warmup_not_measured():
     ), patch(
         "forgecode.benchmarks.agentic.harness.unload_llm"
     ):
-        specs = [LLMSpec(spec_id="s", backend="ollama", model_id="m")]
+        specs = [LLMSpec(spec_id="s", canonical_id="test-canonical", backend="ollama", model_id="m")]
         cells = await run_benchmark_agentic(
             specs=specs,
             task_ids=["fibonacci"],

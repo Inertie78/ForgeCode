@@ -29,6 +29,8 @@ Design :
     - fichier unique (report.md) + archives horodatées
     - les classements par profil sont calculés UNE FOIS en amont,
       puis passés au rendu et au dump JSON
+    - identité affichée : canonical_id (backend, device) — lisible
+      et suffisant pour distinguer deux configs du même modèle
 """
 
 from __future__ import annotations
@@ -81,7 +83,7 @@ def _compute_all_rankings(
 
 
 # ---------------------------------------------------------------------------
-# RENDU MARKDOWN
+# HELPERS D'AFFICHAGE
 # ---------------------------------------------------------------------------
 
 
@@ -94,6 +96,26 @@ def _metric_columns(profile: str) -> list[str]:
     return sorted(PROFILES[profile].keys())
 
 
+def _fmt_model_label(r: RankedModel) -> str:
+    """
+    Identité lisible d'un modèle classé :
+        canonical_id (backend, device)
+
+    Fallback sur spec_id si canonical_id absent (données anciennes).
+    """
+    raw = r.raw
+    canonical = r.canonical_id or r.spec_id
+    if raw and (raw.backend or raw.device):
+        parts = [p for p in (raw.backend, raw.device) if p]
+        return f"`{canonical}` ({', '.join(parts)})"
+    return f"`{canonical}`"
+
+
+# ---------------------------------------------------------------------------
+# RENDU MARKDOWN
+# ---------------------------------------------------------------------------
+
+
 def _render_ranking_table(
     ranked: list[RankedModel],
     profile: str,
@@ -101,7 +123,7 @@ def _render_ranking_table(
     """Rend le tableau de classement pour un profil donné."""
     metrics = _metric_columns(profile)
     header = (
-        "| Rang | Spec | Composite | " + " | ".join(metrics) + " |"
+        "| Rang | Modèle | Composite | " + " | ".join(metrics) + " |"
     )
     separator = "|---|---|---|" + "|".join(["---"] * len(metrics)) + "|"
 
@@ -110,8 +132,9 @@ def _render_ranking_table(
         contributions = " | ".join(
             _fmt_score(r.contributions.get(m, 0.0)) for m in metrics
         )
+        label = _fmt_model_label(r)
         lines.append(
-            f"| {r.rank} | {r.spec_id} | {_fmt_score(r.composite)} | "
+            f"| {r.rank} | {label} | {_fmt_score(r.composite)} | "
             f"{contributions} |"
         )
     return lines
@@ -129,8 +152,9 @@ def _render_recommendations(
         "|---|---|---|",
     ]
     for rec in recommendations:
+        label = rec.canonical_id or rec.spec_id
         lines.append(
-            f"| {rec.label} | `{rec.spec_id}` | "
+            f"| {rec.label} | `{label}` | "
             f"{_fmt_score(rec.composite)} |"
         )
     return lines

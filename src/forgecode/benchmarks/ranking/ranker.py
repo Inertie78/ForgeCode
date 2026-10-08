@@ -1,4 +1,4 @@
-# benchmarks/ranking/ranker.py
+# src/forgecode/benchmarks/ranking/ranker.py
 
 """
 Calcul du classement pondéré + recommandations par profil.
@@ -19,7 +19,8 @@ Design :
     - RankedModel = output de rank() (rang + composite + contributions)
     - Recommendation = output de recommend() (top par profil)
     - ranker PUR : il ne charge rien depuis le disque, il reçoit tout
-    - jointure simple/agentique : à la charge de l'appelant
+    - jointure simple/agentique : à la charge de l'appelant (loader)
+    - canonical_id : identité sémantique du modèle (cross-benchmark)
 """
 
 from __future__ import annotations
@@ -48,9 +49,20 @@ class RankedCell:
 
     Toutes les métriques sont optionnelles : le ranker gère les
     manquantes (→ 0.0 avant normalisation).
+
+    Identité :
+        - spec_id      : identifiant complet de la config
+        - canonical_id : identité modèle+quant (cross-benchmark)
+        - backend      : moteur d'inférence (ollama, llama_cpp, ...)
+        - device       : gpu / cpu / auto
     """
 
     spec_id: str
+
+    # Identité canonique (pour jointure cross-benchmark)
+    canonical_id: str = ""
+    backend: str = ""
+    device: str = ""
 
     # --- Simple ---
     score_simple: float = 0.0
@@ -67,6 +79,9 @@ class RankedCell:
     def to_dict(self) -> dict[str, Any]:
         return {
             "spec_id": self.spec_id,
+            "canonical_id": self.canonical_id,
+            "backend": self.backend,
+            "device": self.device,
             "score_simple": self.score_simple,
             "latency_s": self.latency_s,
             "tok_per_s": self.tok_per_s,
@@ -96,7 +111,8 @@ class RankedModel:
 
     rank: int
     spec_id: str
-    composite: float
+    canonical_id: str = ""
+    composite: float = 0.0
     contributions: dict[str, float] = field(default_factory=dict)
     raw: Optional[RankedCell] = None
 
@@ -104,6 +120,7 @@ class RankedModel:
         return {
             "rank": self.rank,
             "spec_id": self.spec_id,
+            "canonical_id": self.canonical_id,
             "composite": round(self.composite, 4),
             "contributions": {
                 k: round(v, 4) for k, v in self.contributions.items()
@@ -123,13 +140,15 @@ class Recommendation:
     profile: str
     label: str
     spec_id: str
-    composite: float
+    canonical_id: str = ""
+    composite: float = 0.0
 
     def to_dict(self) -> dict[str, Any]:
         return {
             "profile": self.profile,
             "label": self.label,
             "spec_id": self.spec_id,
+            "canonical_id": self.canonical_id,
             "composite": round(self.composite, 4),
         }
 
@@ -243,6 +262,7 @@ def rank(
             RankedModel(
                 rank=rank_idx,
                 spec_id=cell.spec_id,
+                canonical_id=cell.canonical_id,
                 composite=composite,
                 contributions=contributions,
                 raw=cell,
@@ -284,6 +304,7 @@ def recommend(
                 profile=profile,
                 label=PROFILE_LABELS.get(profile, profile),
                 spec_id=top.spec_id,
+                canonical_id=top.canonical_id,
                 composite=top.composite,
             )
         )

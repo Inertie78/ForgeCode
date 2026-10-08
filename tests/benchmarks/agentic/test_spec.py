@@ -30,14 +30,14 @@ from forgecode.benchmarks.agentic.spec import (
 class TestLLMSpecValidation:
     def test_minimal_ollama(self):
         spec = LLMSpec(
-            spec_id="s1", backend="ollama", model_id="llama3.1:8b"
+            spec_id="s1", canonical_id="test-canonical", backend="ollama", model_id="llama3.1:8b"
         )
         assert spec.device == "auto"
         assert spec.n_gpu_layers == 0
 
     def test_minimal_llama_cpp(self):
         spec = LLMSpec(
-            spec_id="s2",
+            spec_id="s2", canonical_id="test-canonical",
             backend="llama_cpp",
             model_id="m",
             model_path="/tmp/x.gguf",
@@ -46,12 +46,12 @@ class TestLLMSpecValidation:
 
     def test_invalid_backend(self):
         with pytest.raises(ValueError, match="Unknown backend"):
-            LLMSpec(spec_id="s", backend="vllm", model_id="m")
+            LLMSpec(spec_id="s", canonical_id="test-canonical", backend="vllm", model_id="m")
 
     def test_invalid_device(self):
         with pytest.raises(ValueError, match="Unknown device"):
             LLMSpec(
-                spec_id="s",
+                spec_id="s", canonical_id="test-canonical",
                 backend="ollama",
                 model_id="m",
                 device="tpu",
@@ -59,7 +59,7 @@ class TestLLMSpecValidation:
 
     def test_llama_cpp_requires_model_path(self):
         with pytest.raises(ValueError, match="no model_path"):
-            LLMSpec(spec_id="s", backend="llama_cpp", model_id="m")
+            LLMSpec(spec_id="s", canonical_id="test-canonical", backend="llama_cpp", model_id="m")
 
 
 # ---------------------------------------------------------------------------
@@ -70,7 +70,7 @@ class TestLLMSpecValidation:
 class TestLLMSpecSerialization:
     def test_to_dict_roundtrip(self):
         spec = LLMSpec(
-            spec_id="s",
+            spec_id="s", canonical_id="test-canonical",
             backend="llama_cpp",
             model_id="m",
             model_path="/tmp/x.gguf",
@@ -82,7 +82,7 @@ class TestLLMSpecSerialization:
         assert spec == spec2
 
     def test_frozen(self):
-        spec = LLMSpec(spec_id="s", backend="ollama", model_id="m")
+        spec = LLMSpec(spec_id="s", canonical_id="test-canonical", backend="ollama", model_id="m")
         with pytest.raises(Exception):  # FrozenInstanceError
             spec.spec_id = "other"  # type: ignore[misc]
 
@@ -102,8 +102,18 @@ class TestLoadSpecs:
     def test_load_from_custom_file(self):
         data = {
             "specs": [
-                {"spec_id": "a", "backend": "ollama", "model_id": "m1"},
-                {"spec_id": "b", "backend": "ollama", "model_id": "m2"},
+                {
+                    "spec_id": "a",
+                    "canonical_id": "test-canonical",
+                    "backend": "ollama",
+                    "model_id": "m1",
+                },
+                {
+                    "spec_id": "b",
+                    "canonical_id": "test-canonical",
+                    "backend": "ollama",
+                    "model_id": "m2",
+                },
             ]
         }
         with tempfile.NamedTemporaryFile(
@@ -116,6 +126,7 @@ class TestLoadSpecs:
             specs = load_specs(path)
             assert len(specs) == 2
             assert specs[0].spec_id == "a"
+            assert specs[0].canonical_id == "test-canonical"
         finally:
             path.unlink()
 
@@ -158,13 +169,13 @@ class TestLoadSpecs:
 class TestFindSpec:
     def test_found(self):
         specs = [
-            LLMSpec(spec_id="a", backend="ollama", model_id="m"),
-            LLMSpec(spec_id="b", backend="ollama", model_id="m"),
+            LLMSpec(spec_id="a", canonical_id="test-canonical", backend="ollama", model_id="m"),
+            LLMSpec(spec_id="b", canonical_id="test-canonical", backend="ollama", model_id="m"),
         ]
         assert find_spec(specs, "b").spec_id == "b"
 
     def test_not_found(self):
-        specs = [LLMSpec(spec_id="a", backend="ollama", model_id="m")]
+        specs = [LLMSpec(spec_id="a", canonical_id="test-canonical", backend="ollama", model_id="m")]
         with pytest.raises(ValueError, match="not found"):
             find_spec(specs, "z")
 
@@ -177,7 +188,7 @@ class TestFindSpec:
 class TestBuildLLMResolution:
     def test_device_cpu_resolves_to_0(self):
         spec = LLMSpec(
-            spec_id="s",
+            spec_id="s", canonical_id="test-canonical",
             backend="llama_cpp",
             model_id="m",
             model_path="/tmp/x.gguf",
@@ -193,7 +204,7 @@ class TestBuildLLMResolution:
         from forgecode.benchmarks.agentic.spec import _resolve_gpu_layers
 
         spec = LLMSpec(
-            spec_id="s",
+            spec_id="s", canonical_id="test-canonical",
             backend="llama_cpp",
             model_id="m",
             model_path="/tmp/x.gguf",
@@ -205,7 +216,7 @@ class TestBuildLLMResolution:
         from forgecode.benchmarks.agentic.spec import _resolve_gpu_layers
 
         spec = LLMSpec(
-            spec_id="s",
+            spec_id="s", canonical_id="test-canonical",
             backend="llama_cpp",
             model_id="m",
             model_path="/tmp/x.gguf",
@@ -217,7 +228,7 @@ class TestBuildLLMResolution:
         from forgecode.benchmarks.agentic.spec import _resolve_gpu_layers
 
         spec = LLMSpec(
-            spec_id="s",
+            spec_id="s", canonical_id="test-canonical",
             backend="llama_cpp",
             model_id="m",
             model_path="/tmp/x.gguf",

@@ -31,6 +31,7 @@ def _spec(spec_id: str = "s1", backend: str = "ollama") -> LLMSpec:
     """Construit une spec valide (model_path requis pour llama_cpp)."""
     kwargs: dict = {
         "spec_id": spec_id,
+        "canonical_id": "test-canonical",
         "backend": backend,
         "model_id": "m",
     }
@@ -128,6 +129,7 @@ class TestPrintSpecs:
     def test_print_specs_shows_model_path_basename(self, capsys):
         spec = LLMSpec(
             spec_id="x",
+            canonical_id="test-canonical",
             backend="llama_cpp",
             model_id="m",
             model_path="/home/user/models/foo.gguf",

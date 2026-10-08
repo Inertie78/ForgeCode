@@ -21,6 +21,7 @@ Design :
     - warmup jeté, puis N runs mesurés
     - une erreur sur un run ne casse pas le benchmark
     - métriques extraites de BaseLLM.get_metrics()
+    - canonical_id = identité modèle+quant, partagée entre backends
 """
 
 from __future__ import annotations
@@ -58,6 +59,20 @@ LLAMA_CPP_MODEL_PATH = (
 # Variantes n_gpu_layers pour llama.cpp
 LLAMA_CPP_GPU_VARIANTS: list[int] = [0, 20, -1]
 
+# ---------------------------------------------------------------------------
+# IDENTITÉ CANONIQUE (pour jointure cross-benchmark)
+# ---------------------------------------------------------------------------
+
+# canonical_id : identité sémantique du modèle (modèle + quantization),
+# indépendante du backend et du device. Doit correspondre à la valeur
+# de canonical_id dans les specs agentic équivalentes.
+CANONICAL_ID = "llama3.1-8b-q4km"
+
+# spec_id stables, alignés sur le format agentic (suffixe backend).
+# Le suffixe -gpu / -cpu est porté par le champ `device`, pas par spec_id.
+OLLAMA_SPEC_ID = "llama3.1-8b-q4km-ollama"
+LLAMA_CPP_SPEC_ID = "llama3.1-8b-q4km-llamacpp"
+
 
 # ---------------------------------------------------------------------------
 # HELPERS STATISTIQUES
@@ -81,6 +96,22 @@ def _mean_or_zero(values: list[float]) -> float:
 def _stdev_or_zero(values: list[float]) -> float:
     """Écart-type ou 0.0 si moins de 2 valeurs."""
     return statistics.stdev(values) if len(values) > 1 else 0.0
+
+
+def _device_from_gpu_layers(n_gpu_layers: Optional[int]) -> str:
+    """
+    Traduit n_gpu_layers en label de device normalisé.
+
+    - None (Ollama) → "auto"
+    - 0             → "cpu"
+    - -1            → "gpu"
+    - > 0           → "gpu" (offload partiel, traité comme gpu)
+    """
+    if n_gpu_layers is None:
+        return "auto"
+    if n_gpu_layers == 0:
+        return "cpu"
+    return "gpu"
 
 
 # ---------------------------------------------------------------------------
@@ -118,11 +149,23 @@ class RunResult:
 
 @dataclass
 class CellSummary:
-    """Résumé statistique d'une cellule (backend, n_gpu_layers, task)."""
+    """
+    Résumé statistique d'une cellule (backend, n_gpu_layers, task).
 
+    Porte l'identité canonique (spec_id, canonical_id, model_name,
+    device) pour permettre la jointure cross-benchmark avec l'agentic.
+    """
+
+    # Identité de la cellule
     backend: str
     n_gpu_layers: Optional[int]
     task_id: str
+
+    # Identité canonique (pour jointure cross-benchmark)
+    spec_id: str = ""
+    canonical_id: str = ""
+    model_name: str = ""
+    device: str = "auto"
 
     runs: list[RunResult] = field(default_factory=list)
 
@@ -172,9 +215,15 @@ class CellSummary:
 
     def to_dict(self) -> dict[str, Any]:
         return {
+            # Identité canonique (pour jointure cross-benchmark)
+            "spec_id": self.spec_id,
+            "canonical_id": self.canonical_id,
             "backend": self.backend,
+            "model_name": self.model_name,
+            "device": self.device,
             "n_gpu_layers": self.n_gpu_layers,
             "task_id": self.task_id,
+            # Stats
             "n_runs": self.n_runs,
             "n_errors": self.n_errors,
             "latency_mean_s": round(self.latency_mean_s, 3),
@@ -283,6 +332,11 @@ async def _run_once(
 # ---------------------------------------------------------------------------
 
 
+def _spec_id_for(backend: str) -> str:
+    """Retourne le spec_id stable pour un backend donné."""
+    return OLLAMA_SPEC_ID if backend == "ollama" else LLAMA_CPP_SPEC_ID
+
+
 async def _run_cell(
     llm: BaseLLM,
     task: dict[str, Any],
@@ -302,6 +356,10 @@ async def _run_cell(
         backend=backend,
         n_gpu_layers=n_gpu_layers,
         task_id=task.get("id", "unknown"),
+        spec_id=_spec_id_for(backend),
+        canonical_id=CANONICAL_ID,
+        model_name=llm.config.model_name,
+        device=_device_from_gpu_layers(n_gpu_layers),
     )
 
     # Warmup (jeté)
@@ -425,4 +483,7 @@ __all__ = [
     "OLLAMA_MODEL_NAME",
     "LLAMA_CPP_MODEL_PATH",
     "LLAMA_CPP_GPU_VARIANTS",
+    "CANONICAL_ID",
+    "OLLAMA_SPEC_ID",
+    "LLAMA_CPP_SPEC_ID",
 ]
