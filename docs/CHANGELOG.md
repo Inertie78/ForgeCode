@@ -9,6 +9,23 @@ Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- **`canonical_id` obligatoire** dans `LLMSpec` : identité sémantique
+  du modèle (modèle + quantization), indépendante du backend et du
+  device. Ex. `llama3.1-8b-q4km`. Validation `__post_init__`.
+- **Sortie JSON du benchmark simple** : `runs/<ts>.json` +
+  symlink `runs/current.json`. Format aligné sur l'agentic
+  (`{"metadata": {...}, "cells": [...]}`). Nouvelle API
+  `report.render_json()`, `report.write_runs()`.
+- **Jointure cross-benchmark** : `loader.merge_cells` joint désormais
+  sur `(canonical_id, backend, device)` au lieu de `spec_id` brut.
+  Fallback `spec_id` + dérivation best-effort + `log.info` pour les
+  données historiques.
+- **Options CLI simple** : `--runs-dir` (dossier d'archivage) et
+  `--no-save` (désactive markdown + JSON).
+- **Affichage ranking** : `canonical_id (backend, device)` au lieu du
+  seul `spec_id`.
+- **`test_canonical.py`** : 5 tests (dérivation suffixe, jointure 1↔1,
+  distinction device).
 - **Support multi-fichiers** : `initial_files` dans `workflow_orch.py`.
   Permet de fournir un workspace à N fichiers au benchmark.
 - **4 tâches complexes** (`benchmarks/agentic/tasks/`) :
@@ -18,6 +35,10 @@ Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
   - `architect_refactor` : refactoring multi-fichiers réussi
 
 ### Fixed
+- **`loader.load_simple_cells`** : ne retournait jamais rien (le
+  benchmark simple ne produisait pas de JSON `cells[]`). Code mort
+  fonctionnel rendu vivant par la sortie JSON du simple.
+- **Ligne trop longue** `ranking/report.py:114` (102 chars).
 - **Patch** : validation Python via `ast.parse` au lieu du check naïf
   `"def" not in code`. Accepte les scripts sans fonction (imports purs,
   `if __name__ == "__main__":`).
@@ -42,13 +63,49 @@ Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
   (trailing whitespace, import dupliqué, `if` → `max()`,
   indentation du séparateur).
 
+### Changed
+- **`LLMSpec`** : `canonical_id` est désormais un argument obligatoire.
+  Toutes les instanciations doivent le fournir.
+- **25 fixtures de tests** mises à jour (`canonical_id="test-canonical"`).
+- **`RankedCell` / `RankedModel` / `Recommendation`** : 3 nouveaux
+  champs (`canonical_id`, `backend`, `device`).
+
 ### Planned
 - Extension du benchmark (20-30 tâches, 10+ specs).
-- **Nettoyer les rôles morts** `reasoning`/`reasoning_light`
-  (dette #20).
 - **Revoir l'auto-approve `write_file` + review** (dette #21).
 - Packaging final (PyPI, `install.sh`, wheel).
 - Robustesse (timeouts, reprise, parallélisation).
+
+
+### Résultats #3
+- Tests : 2287 → **2292** (+5).
+- pylint : 10.00/10.
+- pyright : 0 erreur.
+- Commit : `4bf7fbe`.
+
+---
+
+## [v0.7.2-canonical] — 2026-10-08
+
+### Added
+- `canonical_id` obligatoire dans `LLMSpec`
+- Sortie JSON du benchmark simple (`runs/current.json`)
+- Jointure `(canonical_id, backend, device)` dans le ranking
+- `test_canonical.py` (5 tests)
+
+### Fixed
+- `loader.load_simple_cells` ne retournait jamais rien
+- Ligne trop longue `ranking/report.py:114`
+
+### Changed
+- `LLMSpec.canonical_id` : argument obligatoire
+- 25 fixtures mises à jour
+
+### Résultats
+- Tests : 2287 → 2292 (+5)
+- pylint : 10.00/10
+- pyright : 0 erreur
+- Commit : `4bf7fbe`
 
 ---
 

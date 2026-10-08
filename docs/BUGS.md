@@ -2,9 +2,15 @@
 
 Documentation des bugs connus et de la dette technique restante.
 
-**Dernière mise à jour** : 4 octobre 2026 (v0.7.1-phase5-fixes).
+**Dernière mise à jour** : 8 octobre 2026 (v0.7.2-canonical).
 
 ---
+## Bugs résolus (session 2026-10-07 — dette #3)
+
+| # | Bug | Statut | Commit |
+|---|---|---|---|
+| #3 | `canonical_id` manquant + jointure cassée | ✅ Résolu | `4bf7fbe` |
+| #20 | Rôles `reasoning`/`reasoning_light` (non-dette) | ✅ Fermée | `897607f` |
 
 ## Bugs résolus (session 2026-10-04 — Phase 5 polish)
 
@@ -67,22 +73,56 @@ Voir `doc/DIAGNOSTIC_ORCH.md` pour les détails.
 
 ---
 
-## Dette technique restante
-
 ### #3 — `canonical_id` dans `LLMSpec`
 
-**Description** : les specs `simple` et `agentic` n'ont pas d'identifiant
-commun, ce qui empêche la jointure entre les deux benchmarks.
+**Statut** : ✅ **Résolu** (2026-10-07) — commit `4bf7fbe`
 
-**Impact** : impossible de comparer un modèle sur les deux benchmarks
-sans mapping manuel.
+**Description initiale** : les specs `simple` et `agentic` n'ont pas
+d'identifiant commun, ce qui empêche la jointure entre les deux
+benchmarks.
 
-**Effort** : Moyen (2-3h).
+**Constat après audit** : le problème était plus profond que prévu. Le
+benchmark simple **ne produisait aucun JSON** exploitable (seulement du
+markdown). `loader.load_simple_cells` était du **code mort fonctionnel** :
+prêt à lire un format qui n'existait pas. La jointure n'avait donc
+**jamais** fonctionné, indépendamment des `spec_id`.
 
-**Priorité** : 🟢 (pas bloquant).
+**Solution** (prérequis 3a + cœur 3b) :
 
-**Comment** : ajouter un champ `canonical_id` dans `LLMSpec`, migrer les
-specs existantes, et l'utiliser dans le ranking.
+*3a — Sortie JSON du benchmark simple*
+- `simple/harness.py` : `CellSummary` porte désormais `spec_id`,
+  `canonical_id`, `model_name`, `device`. Helper
+  `_device_from_gpu_layers()` (None → auto, 0 → cpu, >0 → gpu).
+- `simple/report.py` : `render_json()` + `write_runs()` (archive
+  horodatée + symlink `current.json`, pattern aligné sur l'agentic).
+- `simple/run.py` : écrit l'archive JSON après le rapport markdown
+  (options `--runs-dir`, `--no-save`).
+
+*3b — `canonical_id` obligatoire + jointure*
+
+- `LLMSpec.canonical_id` : champ **obligatoire** (validation
+  `__post_init__`). Valeur = identité sémantique du modèle
+  (modèle + quantization), ex. `llama3.1-8b-q4km`.
+- `specs.json` : `canonical_id` ajouté aux 4 specs.
+- `RankedCell` / `RankedModel` / `Recommendation` : portent
+  `canonical_id`, `backend`, `device`.
+- `loader.merge_cells` : joint sur `(canonical_id, backend, device)` au
+  lieu de `spec_id` brut. Fallback `spec_id` + dérivation
+  best-effort + `log.info` pour les données historiques.
+- `ranking/report.py` : affiche `canonical_id (backend, device)`.
+
+**Décision clé — device dans la clé de jointure** : la distinction
+GPU vs CPU est **sémantiquement significative** pour la qualité du code
+produit. La jointure à 3 clés permet de mesurer si le device affecte
+la pertinence (question de recherche), au lieu de l'écraser.
+
+**Effort réel** : ~4h (estimation initiale : 2-3h — sous-évaluait le
+prérequis 3a).
+
+**Tests ajoutés** : `test_canonical.py` (5 tests — dérivation, jointure
+1↔1, distinction device). +25 fixtures `LLMSpec(...)` mises à jour.
+
+**Bilan** : 2287 → **2292 tests**, pylint 10/10, pyright 0 erreur.
 
 ---
 
@@ -367,18 +407,21 @@ benchmarks/agentic/report/
 
 | Effort | Priorité | Dettes |
 |---|---|---|
-| Faible | 🟢 | #10 (pre-commit),|
-| Moyen | 🟡 | #5 (prompts v4), #9 (LLM fake), #19 (tâches complexes), #21 (review write_file), fichiers à scinder |
-| Moyen | 🟢 | #3 (canonical_id), #4 (llamacpp), #8 (llm-prod) |
+| Faible | 🟢 | #10 (pre-commit) |
+| Moyen | 🟡 | #9 (LLM fake), #21 (review write_file), fichiers à scinder |
+| Moyen | 🟢 | #8 (llm-prod) |
 
-**Recommandation** : attaquer **#19** (tâches complexes) en premier car
-c'est le seul qui valide l'instrumentation `agents_used` et qui débloque
-la Phase 5. Puis #5 (prompts v4). Le split des fichiers se fera en R4.
+**Recommandation** : #21 (reviewer write_file) avant #9, car #9 va
+écrire des tests sur le comportement cible du reviewer — autant le
+corriger d'abord.
 
 ---
 
 ## Historique
 
+- **2026-10-08** : #3 résolue — `canonical_id` + jointure
+  `(canonical_id, backend, device)`. Sortie JSON du benchmark simple
+  (prérequis). 2292 tests, pylint 10/10, pyright 0. Commit `4bf7fbe`.
 - **2026-10-07** : audit #20 — description initiale inexacte, rôles
   `reasoning`/`reasoning_light` actifs en scoring/fallback. Notes de
   `config/models.json` corrigées. Dette fermée sans modification de code.
