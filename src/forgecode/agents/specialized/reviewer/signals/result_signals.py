@@ -76,11 +76,21 @@ def _signal_project_tools(data: dict[str, Any]) -> str | None:
 
 
 def _signal_file_creation(data: dict[str, Any]) -> str | None:
+    # write_file : auto-approve seulement si le fichier n'existait
+    # pas avant (création). Si le fichier existait déjà (écrasement),
+    # on laisse passer pour une review LLM réelle (dette #21).
     if (
         data.get("success") is True
         and "File written" in str(data.get("message", ""))
     ):
-        return "Auto-approving write_file"
+        existed_before = bool(data.get("existed_before", False))
+        if existed_before:
+            logger.info(
+                "🔍 [REVIEWER] write_file overwrote existing file — "
+                "no auto-approve, LLM review required"
+            )
+            return None
+        return "Auto-approving write_file (new file)"
 
     if (
         data.get("success") is True

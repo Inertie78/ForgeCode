@@ -14,10 +14,14 @@ AUTO_APPROVE_TOOLS = frozenset({
     "read_file", "list_files", "search_in_files", "file_exists",
     "git_status", "git_diff", "summarize_project", "analyze_dependencies",
     "generate_architecture", "find_symbol", "code_mapper",
-    "create_directory", "write_file", "delete_file",
+    "create_directory", "delete_file",
     "generate_patch_from_instructions", "apply_patch", "ast_edit",
     "search_web", "scrape_url",
 })
+# NOTE (dette #21) : "write_file" a été retiré de cette liste.
+# La décision d'auto-approve est désormais prise par signal
+# (_signal_file_creation) qui distingue création (auto-approve)
+# et écrasement (review LLM).
 
 # Types de steps qui éditent réellement du contenu
 EDIT_STEP_TYPES = frozenset({

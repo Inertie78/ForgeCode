@@ -126,6 +126,10 @@ class WriteFileTool(Tool):
         # ECRITURE
         # ------------------------------------------------------------------
 
+        # Capturé AVANT write_text : le fichier existait-il déjà ?
+        # Utilisé par le reviewer pour décider d'auto-approuver ou non.
+        existed_before = target.exists()
+
         try:
             target.write_text(
                 content,
@@ -167,5 +171,6 @@ class WriteFileTool(Tool):
                 "path": display_path,
                 "bytes": content_bytes,
                 "characters": len(content),
+                "existed_before": existed_before,
             },
         )

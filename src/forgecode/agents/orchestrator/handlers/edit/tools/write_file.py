@@ -60,11 +60,19 @@ class WriteFileHandler(BaseEditTool):
         step: dict[str, Any],
     ) -> str:
         path = step.get(PATH_KEY, "")
+
+        # Le tool write_file expose existed_before dans son metadata.
+        # S'il est absent (ancien tool ou test), on considère False
+        # (comportement historique : auto-approve).
+        metadata = getattr(result, "metadata", None) or {}
+        existed_before = bool(metadata.get("existed_before", False))
+
         return json.dumps(
             {
                 "success": True,
                 "message": f"File written: {path}",
                 "path": path,
+                "existed_before": existed_before,
             },
             ensure_ascii=False,
         )
@@ -89,11 +97,16 @@ class WriteFileHandler(BaseEditTool):
         step: dict[str, Any],
     ) -> str:
         path = step.get(PATH_KEY, "")
+
+        metadata = getattr(result, "metadata", None) or {}
+        existed_before = bool(metadata.get("existed_before", False))
+
         return json.dumps(
             {
                 "success": True,
                 "message": f"File written: {path}",
                 "path": path,
+                "existed_before": existed_before,
             },
             ensure_ascii=False,
         )
