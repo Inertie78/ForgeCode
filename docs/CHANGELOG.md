@@ -9,6 +9,11 @@ Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- **Tests orchestrateur avec LLM factice** (`tests/benchmarks/orchestrator/`) :
+  7 tests déterministes <1s, sans Ollama. `OrchFakeLLM` +
+  `FakeModelManager` injectés via `OrchestratorConfig.model_manager`.
+  Permet de tester le pipeline complet (planner → executor → review →
+  finish) en CI.
 - **`canonical_id` obligatoire** dans `LLMSpec` : identité sémantique
   du modèle (modèle + quantization), indépendante du backend et du
   device. Ex. `llama3.1-8b-q4km`. Validation `__post_init__`.
@@ -72,7 +77,6 @@ Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
 ### Planned
 - Extension du benchmark (20-30 tâches, 10+ specs).
-- **Revoir l'auto-approve `write_file` + review** (dette #21).
 - Packaging final (PyPI, `install.sh`, wheel).
 - Robustesse (timeouts, reprise, parallélisation).
 
@@ -82,6 +86,56 @@ Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 - pylint : 10.00/10.
 - pyright : 0 erreur.
 - Commit : `4bf7fbe`.
+
+---
+
+## [v0.7.4-orch-fake] — 2026-10-09
+
+### Added
+- **Tests orchestrateur avec LLM factice** :
+  `tests/benchmarks/orchestrator/` (7 tests, <1s, sans Ollama).
+- **`OrchFakeLLM`** : LLM factice par rôle (réponse unique configurable).
+- **`FakeModelManager`** : `ModelManager` factice injecté via
+  `OrchestratorConfig.model_manager`.
+
+### Changed
+- Aucune modification du code de production.
+
+### Résultats
+- 2314 → 2321 tests (+7).
+- Exécution : <0.2s pour 7 tests (vs minutes avec Ollama).
+- Commit : (à compléter).
+
+---
+
+## [v0.7.3-llm-prod] — 2026-10-09
+
+### Added
+- **Mode `llm-prod`** : workflow séquentiel identique à `llm` avec les
+  prompts de prod (`prompts/autonomous/*.md`).
+- **`prompt_sources.py`** : abstraction `PromptSource` avec
+  `BenchPromptSource` (v4) et `ProdPromptSource` (prod + fallback bench
+  pour `tester`/`tester_fix`).
+- **`--mode llm-prod`** dans le CLI benchmark.
+
+### Changed
+- `roles.py` : les 6 `run_*` acceptent un `system_prompt` injectable.
+- `workflow_llm.py` : `run_workflow` accepte `prompt_source`.
+- `harness.py` : propage `prompt_source`.
+
+### Fixed
+- **Reviewer `write_file`** : les écrasements déclenchent désormais une
+  review LLM réelle (avant : auto-approve systématique).
+  - `tools/system/write_file.py` : capture `existed_before`.
+  - `handlers/edit/tools/write_file.py` : propage `existed_before`.
+  - `reviewer/signals/result_signals.py` : condition sur `existed_before`.
+  - `reviewer/constants.py` : retire `write_file` de `AUTO_APPROVE_TOOLS`.
+
+### Résultats
+- **Triangulation** : `llm` ✅ vs `llm-prod` ❌ → les prompts prod ne
+  sont pas autonomes, ils requièrent l'orchestrateur.
+- 2299 → 2314 tests (+15).
+- Commits : `92d371a`, `24a09b0`.
 
 ---
 

@@ -2,7 +2,7 @@
 
 Documentation des bugs connus et de la dette technique restante.
 
-**Dernière mise à jour** : 9 octobre 2026 (v0.7.3-llm-prod).
+**Dernière mise à jour** : 9 octobre 2026 (v0.7.4-orch-fake).
 
 ---
 ## Bugs résolus (session 2026-10-09 — dette #3)
@@ -11,6 +11,7 @@ Documentation des bugs connus et de la dette technique restante.
 |---|---|---|---|
 | 21 | `write_file` sur fichier existant → review LLM | ✅ Résolu | `92d371a` |
 | 8 | Mode `llm-prod` (triangulation) | ✅ Résolu | `24a09b0` |
+| 9 | LLM factice pour tester l'orchestrateur en CI | ✅ Résolu | (à compléter) |
 | #3 | `canonical_id` manquant + jointure cassée | ✅ Résolu | `4bf7fbe` |
 | #20 | Rôles `reasoning`/`reasoning_light` (non-dette) | ✅ Fermée | `897607f` |
 
@@ -198,22 +199,33 @@ sont **liés à l'orchestrateur** par contrat.
 
 ### #9 — `benchmarks/orchestrator/` avec LLM factice
 
-**Description** : le mode `orch` dépend d'Ollama, ce qui rend les tests
-lents et non déterministes. Impossible de tester l'orchestrateur en CI.
+**Statut** : ✅ **Résolu** (2026-10-09) — commit (à compléter)
 
-**Impact** : pas de tests automatisés de l'orchestrateur.
+**Solution** : dossier `tests/benchmarks/orchestrator/` créé.
 
-**Effort** : Moyen (2-3h).
+**Architecture** (aucune modification du code de prod) :
+- `fake_llm.py` : `OrchFakeLLM` (une réponse par rôle, sans détection
+  par marqueurs de prompt) + `FakeModelManager` (interface
+  ModelManager : `get_current`, `get_config_for_role`, `get_by_role`)
+- `responses.py` : réponses JSON par défaut (plan `write_file`, verdict
+  `approve`)
+- `conftest.py` : fixtures `workspace`, `fake_manager`, `fake_orch`
+- `test_orch_smoke.py` (4 tests) : démarrage, agents avec LazyLLM
+  pointant sur le fake, `handle_with_meta` sans crash
+- `test_orch_pipeline.py` (1 test) : pipeline complet s'exécute
+- `test_orch_reviewer.py` (2 tests) : décisions approve/reject
 
-**Priorité** : 🟡.
+**Principe clé** : l'`AgentOrchestrator` utilise déjà des `LazyLLM` qui
+chargent le modèle à la demande via `ModelManager`. On injecte un
+`FakeModelManager` dans `OrchestratorConfig.model_manager` → tous les
+agents reçoivent un LLM factice **sans toucher au code prod**.
 
-**Comment** : créer un `benchmarks/orchestrator/` qui utilise un **LLM
-factice** (réponses pré-enregistrées). Permet de tester :
+**Vérifié dans les logs** : plan complet exécuté
+(`Plan terminé via l'étape *finish*`) sans Ollama, en <0.2s.
 
-- L'orchestrateur seul (sans LLM)
-- Le pipeline de patch
-- Les décisions du reviewer
-- En CI, en quelques secondes
+**Effort réel** : ~2h30 (conforme à l'estimation 2-3h).
+
+**Tests** : 7 tests, exécution <1s (CI-friendly).
 
 ---
 
@@ -441,15 +453,23 @@ benchmarks/agentic/report/
 | Effort | Priorité | Dettes |
 |---|---|---|
 | Faible | 🟢 | #10 (pre-commit) |
-| Moyen | 🟡 | #9 (LLM fake), fichiers à scinder |
+| Moyen | 🟡 | fichiers à scinder (>500 lignes) |
 
-**Recommandation** : attaquer #9 (LLM factice CI) — dernière dette
-benchmark. #21 et #8 sont résolues.
+**Recommandation** : toutes les dettes benchmark (#3, #8, #9, #20, #21)
+sont fermées. Reste :
+- **Phase B** : lint/xenon dans l'orchestrateur (voir
+  `docs/suivi/etape_extra.md`)
+- **Fichiers à scinder** (6 fichiers >500 lignes, ~6h)
+- **#10** (pre-commit cosmétique)
 
 ---
 
 ## Historique
 
+- **2026-10-09 (suite)** : #9 résolue — LLM factice pour tester
+  l'orchestrateur en CI. 7 nouveaux tests <1s, aucune modification
+  du code prod (injection via `OrchestratorConfig.model_manager`).
+  2321 tests au total. Commit (à compléter).
 - **2026-10-09** : #21 (write_file écrasement → review LLM) et #8
   (mode llm-prod + triangulation). Triangulation : `llm` ✅ vs
   `llm-prod` ❌ → les prompts prod ne sont pas autonomes. 2314 tests,
