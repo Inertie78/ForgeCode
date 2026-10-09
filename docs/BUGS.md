@@ -2,13 +2,15 @@
 
 Documentation des bugs connus et de la dette technique restante.
 
-**Dernière mise à jour** : 8 octobre 2026 (v0.7.2-canonical).
+**Dernière mise à jour** : 9 octobre 2026 (v0.7.3-llm-prod).
 
 ---
-## Bugs résolus (session 2026-10-07 — dette #3)
+## Bugs résolus (session 2026-10-09 — dette #3)
 
 | # | Bug | Statut | Commit |
 |---|---|---|---|
+| 21 | `write_file` sur fichier existant → review LLM | ✅ Résolu | `92d371a` |
+| 8 | Mode `llm-prod` (triangulation) | ✅ Résolu | `24a09b0` |
 | #3 | `canonical_id` manquant + jointure cassée | ✅ Résolu | `4bf7fbe` |
 | #20 | Rôles `reasoning`/`reasoning_light` (non-dette) | ✅ Fermée | `897607f` |
 
@@ -158,19 +160,39 @@ prompt v3, sandbox, etc.).
 
 ### #8 — Mode `llm-prod` (triangulation)
 
-**Description** : impossible de distinguer la cause d'une régression
-(modèle, prompt, ou système) car le mode `orch` utilise les 3 en même
-temps.
+**Statut** : ✅ **Résolu** (2026-10-09) — commit `24a09b0`
 
-**Impact** : diagnostic difficile en cas de régression.
+**Solution** : mode `llm-prod` ajouté.
+- `prompt_sources.py` : abstraction `PromptSource` avec
+  `BenchPromptSource` (v4) et `ProdPromptSource`
+  (`prompts/autonomous/*.md` + fallback bench pour
+  `tester`/`tester_fix`, absents en prod)
+- `roles.py` : les 6 `run_*` acceptent un `system_prompt` injectable
+- `workflow_llm.py` : `run_workflow` accepte `prompt_source`
+- `harness.py` : propage `prompt_source`
+- `run.py` : `--mode llm-prod`
 
-**Effort** : Moyen (3-4h).
+**Résultat de triangulation** (test `fibonacci`,
+`llama3.1-8b-q4km-llamacpp-gpu`, 1 run) :
 
-**Priorité** : 🟢.
+| Mode | Prompts | Orchestrateur | Résultat |
+|---|---|---|---|
+| `llm` | bench v4 | ❌ | ✅ Aucune alerte |
+| `llm-prod` | prod | ❌ | ⚠️ Score < 0.5, debugger 100%, échec |
 
-**Comment** : créer un mode `llm-prod` qui utilise les prompts de prod
-mais appelle les LLMs directement (pas via orchestrateur). Permet de
-tester : modèle seul vs prompt seul vs système complet.
+**Conclusion** : les prompts de production **ne sont pas autonomes**.
+Ils produisent des sorties structurées pour l'orchestrateur (plan JSON
+`{agent, action, input}`, format ReAct avec `Thought:`/`Action:`).
+Utilisés dans un workflow séquentiel direct, ils génèrent du code mal
+parsé → boucle debugger → échec.
+
+**Conséquence pratique** : toute évolution du workflow direct (mode
+`llm`) doit utiliser les prompts bench (`roles.py`). Les prompts prod
+sont **liés à l'orchestrateur** par contrat.
+
+**Effort réel** : ~4h (design paramétrable plus lourd qu'estimé).
+
+**Tests** : `test_prompt_sources.py` (15 tests).
 
 ---
 
@@ -269,21 +291,32 @@ ce qui était faux).
 
 ### #21 — `write_file` + review : auto-approve systématique
 
-**Description** : le reviewer auto-approuve les `write_file` sans
-vraiment reviewer (il a un patch maintenant, mais auto-approuve
-par type).
+**Statut** : ✅ **Résolu** (2026-10-09) — commit `92d371a`
 
-**Impact** : la review n'apporte rien pour les créations de fichiers.
+**Constat après audit** : le reviewer auto-approuvait **tous** les
+`write_file` via 2 triggers indépendants :
+1. `AUTO_APPROVE_TOOLS` dans `reviewer/constants.py` (le tool
+   `write_file` était whitelisté)
+2. `_signal_file_creation` dans `reviewer/signals/result_signals.py`
+   (signal `"File written"`)
 
-**Effort** : Moyen (1-2h).
+**Solution** : distinction création vs écrasement.
+- `tools/system/write_file.py` : capture `existed_before` **avant**
+  `write_text()`, l'expose dans le `ToolResult.metadata`
+- `handlers/edit/tools/write_file.py` : propage `existed_before`
+  dans le JSON `last_result` (`build_success` + `build_legacy`)
+- `reviewer/signals/result_signals.py` : `_signal_file_creation`
+  n'auto-approuve plus si `existed_before=True`
+- `reviewer/constants.py` : retire `"write_file"` de
+  `AUTO_APPROVE_TOOLS`
 
-**Priorité** : 🟡.
+**Comportement final** :
+- `write_file` créant un nouveau fichier → auto-approve (rapide)
+- `write_file` écrasant un fichier → review LLM réelle
 
-**Comment** : revoir `_auto_approve_control_step` dans
-`specialized/reviewer/runner.py` pour distinguer :
-
-- `write_file` créant un nouveau fichier → OK auto-approve
-- `write_file` écrasant un fichier → devrait être reviewé
+**Tests** : `test_auto_approve_write_file.py` (7 tests).
+Chaîne complète validée : création → auto, écrasement → review,
+legacy (pas de flag) → auto (compatibilité).
 
 ---
 
@@ -408,17 +441,19 @@ benchmarks/agentic/report/
 | Effort | Priorité | Dettes |
 |---|---|---|
 | Faible | 🟢 | #10 (pre-commit) |
-| Moyen | 🟡 | #9 (LLM fake), #21 (review write_file), fichiers à scinder |
-| Moyen | 🟢 | #8 (llm-prod) |
+| Moyen | 🟡 | #9 (LLM fake), fichiers à scinder |
 
-**Recommandation** : #21 (reviewer write_file) avant #9, car #9 va
-écrire des tests sur le comportement cible du reviewer — autant le
-corriger d'abord.
+**Recommandation** : attaquer #9 (LLM factice CI) — dernière dette
+benchmark. #21 et #8 sont résolues.
 
 ---
 
 ## Historique
 
+- **2026-10-09** : #21 (write_file écrasement → review LLM) et #8
+  (mode llm-prod + triangulation). Triangulation : `llm` ✅ vs
+  `llm-prod` ❌ → les prompts prod ne sont pas autonomes. 2314 tests,
+  pylint 10/10, pyright 0. Commits `92d371a`, `24a09b0`.
 - **2026-10-08** : #3 résolue — `canonical_id` + jointure
   `(canonical_id, backend, device)`. Sortie JSON du benchmark simple
   (prérequis). 2292 tests, pylint 10/10, pyright 0. Commit `4bf7fbe`.
