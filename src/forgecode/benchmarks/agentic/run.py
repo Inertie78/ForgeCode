@@ -42,6 +42,12 @@ import sys
 from pathlib import Path
 from typing import Optional, Sequence
 
+from forgecode.benchmarks.agentic.prompt_sources import (
+    BenchPromptSource,
+    ProdPromptSource,
+    PromptSource,
+)
+
 from forgecode.benchmarks.agentic.harness import (
     DEFAULT_MAX_DEBUG_ATTEMPTS,
     DEFAULT_RUNS,
@@ -265,7 +271,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--mode",
-        choices=["llm", "orch"],
+        choices=["llm", "llm-prod", "orch"],
         default="llm",
         help="Mode : llm (défaut) ou orch (via AgentOrchestrator)",
     )
@@ -399,7 +405,11 @@ def _run_list_tasks(args: argparse.Namespace) -> int:
 # ---------------------------------------------------------------------------
 
 
-def _execute(args: argparse.Namespace) -> int:
+def _execute(
+    args: argparse.Namespace,
+    *,
+    prompt_source: Optional[PromptSource] = None,
+) -> int:
     """
     Exécute le benchmark (hors modes spéciaux).
 
@@ -423,6 +433,7 @@ def _execute(args: argparse.Namespace) -> int:
             max_debug_attempts=args.max_debug,
             sandbox_timeout_s=args.timeout,
             verbose=not args.quiet,
+            prompt_source=prompt_source,
         )
     )
 
@@ -533,7 +544,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         _validate_args(args)
         if args.mode == "orch":
             return _execute_orch(args)
-        return _execute(args)
+        if args.mode == "llm-prod":
+            return _execute(args, prompt_source=ProdPromptSource())
+        return _execute(args, prompt_source=BenchPromptSource())
     except CLIError as exc:
         print(f"❌ {exc}", file=sys.stderr)
         return 1

@@ -243,18 +243,10 @@ async def run_planner(
     llm: LLMProtocol,
     task: str,
     initial_code: str = "",
+    *,
+    system_prompt: str | None = None,
 ) -> str:
-    """
-    Demande un plan au LLM.
-
-    Args:
-        llm          : backend LLM
-        task         : description textuelle de la tâche
-        initial_code : code existant à corriger (optionnel)
-
-    Returns:
-        Le plan brut renvoyé par le LLM (str).
-    """
+    # ... docstring inchangée ...
     if initial_code:
         user = (
             f"Tâche :\n{task}\n\n"
@@ -266,30 +258,21 @@ async def run_planner(
 
     request = _make_request(
         model_name=llm.config.model_name,
-        system_prompt=PLANNER_SYSTEM_PROMPT,
+        system_prompt=system_prompt or PLANNER_SYSTEM_PROMPT,
         user_content=user,
         max_tokens=512,
     )
     response = await llm.complete(request)
     return response.text
 
-
 async def run_coder(
     llm: LLMProtocol,
     plan: str,
     initial_code: str = "",
+    *,
+    system_prompt: str | None = None,
 ) -> str:
-    """
-    Demande du code au LLM à partir d'un plan.
-
-    Args:
-        llm          : backend LLM
-        plan         : plan produit par run_planner
-        initial_code : code existant à modifier (optionnel)
-
-    Returns:
-        Le code Python brut (str).
-    """
+    # ... docstring inchangée ...
     if initial_code:
         user = (
             f"Code existant :\n{initial_code}\n\n"
@@ -301,30 +284,25 @@ async def run_coder(
 
     request = _make_request(
         model_name=llm.config.model_name,
-        system_prompt=CODER_SYSTEM_PROMPT,
+        system_prompt=system_prompt or CODER_SYSTEM_PROMPT,
         user_content=user,
         max_tokens=1536,
     )
     response = await llm.complete(request)
     return response.text
 
-async def run_tester(llm: LLMProtocol, code: str) -> str:
-    """
-    Demande des tests pytest au LLM à partir d'un code.
-
-    Args:
-        llm  : backend LLM
-        code : code Python à tester
-
-    Returns:
-        Les tests pytest bruts (str).
-    """
+async def run_tester(
+    llm: LLMProtocol,
+    code: str,
+    *,
+    system_prompt: str | None = None,
+) -> str:
     user = f"Code :\n{code}\n\nTests :"
     request = _make_request(
         model_name=llm.config.model_name,
-        system_prompt=TESTER_SYSTEM_PROMPT,
+        system_prompt=system_prompt or TESTER_SYSTEM_PROMPT,
         user_content=user,
-        max_tokens=1536,   # ← augmenté (avant 1024)
+        max_tokens=1536,
     )
     response = await llm.complete(request)
     return response.text
@@ -334,24 +312,10 @@ async def run_tester_fix(
     code: str,
     tests: str,
     error: str,
+    *,
+    system_prompt: str | None = None,
 ) -> str:
-    """
-    Corrige les tests pytest à partir d'un échec observé.
-
-    Étape dédiée : si la sandbox échoue alors que le code semble bon,
-    c'est probablement les tests qui sont en cause. Le tester_fix
-    re-génère des tests valides (contrairement au debugger qui ne
-    touche qu'au code).
-
-    Args:
-        llm   : backend LLM
-        code  : code Python (référence pour les noms de fonctions)
-        tests : tests pytest actuels (à corriger)
-        error : erreur observée (traceback ou assertion)
-
-    Returns:
-        Nouveaux tests pytest (str).
-    """
+    # ... docstring inchangée ...
     user = (
         f"Code :\n{code}\n\n"
         f"Tests actuels :\n{tests}\n\n"
@@ -360,36 +324,22 @@ async def run_tester_fix(
     )
     request = _make_request(
         model_name=llm.config.model_name,
-        system_prompt=TESTER_FIX_SYSTEM_PROMPT,
+        system_prompt=system_prompt or TESTER_FIX_SYSTEM_PROMPT,
         user_content=user,
-        max_tokens=1536,   # ← augmenté
+        max_tokens=1536,
     )
     response = await llm.complete(request)
     return response.text
-
 
 async def run_debugger(
     llm: LLMProtocol,
     code: str,
     tests: str,
     error: str,
+    *,
+    system_prompt: str | None = None,
 ) -> str:
-    """
-    Demande une correction au LLM à partir d'un code et d'une erreur.
-
-    Le debugger VOIT les tests mais ne peut PAS les modifier : il ne
-    retourne que du code. C'est volontaire (anti-triche : pas de
-    suppression de tests pour faire passer le workflow).
-
-    Args:
-        llm   : backend LLM
-        code  : code Python qui échoue
-        tests : tests pytest (lecture seule)
-        error : message d'erreur (traceback ou assertion)
-
-    Returns:
-        Le code corrigé brut (str). Les tests ne sont jamais renvoyés.
-    """
+    # ... docstring inchangée ...
     user = (
         f"Code :\n{code}\n\n"
         f"Tests :\n{tests}\n\n"
@@ -398,13 +348,12 @@ async def run_debugger(
     )
     request = _make_request(
         model_name=llm.config.model_name,
-        system_prompt=DEBUGGER_SYSTEM_PROMPT,
+        system_prompt=system_prompt or DEBUGGER_SYSTEM_PROMPT,
         user_content=user,
         max_tokens=1536,
     )
     response = await llm.complete(request)
     return response.text
-
 
 async def run_reviewer(
     llm: LLMProtocol,
@@ -412,28 +361,10 @@ async def run_reviewer(
     tests: str,
     sandbox_passed: bool,
     external_passed: bool | None = None,
+    *,
+    system_prompt: str | None = None,
 ) -> dict[str, str]:
-    """
-    Demande une revue au LLM (code + tests + résultats sandbox).
-
-    Le reviewer reçoit DEUX informations :
-        - sandbox_passed   : tests LLM (générés)
-        - external_passed  : tests externes (vérité terrain), optionnel
-
-    Le reviewer juge l'état FINAL, pas l'historique.
-
-    Args:
-        llm             : backend LLM
-        code            : code Python à reviewer
-        tests           : tests pytest associés
-        sandbox_passed  : True si les tests LLM passent
-        external_passed : True si les tests externes passent,
-                          None si pas de tests externes
-
-    Returns:
-        Un dict {"verdict": "ok"|"ko", "comment": str}.
-    """
-    # Formatage du contexte pour le LLM
+    # ... docstring inchangée ...
     llm_status = "PASSED" if sandbox_passed else "FAILED"
 
     if external_passed is None:
@@ -451,7 +382,7 @@ async def run_reviewer(
 
     request = _make_request(
         model_name=llm.config.model_name,
-        system_prompt=REVIEWER_SYSTEM_PROMPT,
+        system_prompt=system_prompt or REVIEWER_SYSTEM_PROMPT,
         user_content=user,
         max_tokens=256,
     )

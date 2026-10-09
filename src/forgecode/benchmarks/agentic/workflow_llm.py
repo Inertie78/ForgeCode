@@ -33,6 +33,11 @@ from typing import Any, Optional
 
 from forgecode.benchmarks.agentic.protocols import LLMProtocol
 
+from forgecode.benchmarks.agentic.prompt_sources import (
+    BenchPromptSource,
+    PromptSource,
+)
+
 from forgecode.benchmarks.agentic.roles import (
     run_coder,
     run_debugger,
@@ -108,6 +113,8 @@ async def _run_sandbox_with_retries(
     max_debug_attempts: int,
     sandbox_timeout_s: float,
     steps: list[WorkflowStep],
+    tester_fix_prompt: str,
+    debugger_prompt: str,
 ) -> tuple[str, str, SandboxResult]:
     """
     Exécute la sandbox puis les retries (tester_fix → debugger).
@@ -142,7 +149,12 @@ async def _run_sandbox_with_retries(
         error_msg = (
             sandbox.error or sandbox.stderr or sandbox.stdout or "unknown"
         )
-        tests = await run_tester_fix(llm, code, tests, error_msg)
+
+        tests = await run_tester_fix(
+            llm, code, tests, error_msg,
+            system_prompt=tester_fix_prompt,
+        )
+
         step = WorkflowStep(STEP_TESTER_FIX, code=tests)
         steps.append(step)
         sandbox = await run_code(
@@ -158,7 +170,12 @@ async def _run_sandbox_with_retries(
         error_msg = (
             sandbox.error or sandbox.stderr or sandbox.stdout or "unknown"
         )
-        code = await run_debugger(llm, code, tests, error_msg)
+
+        code = await run_debugger(
+            llm, code, tests, error_msg,
+            system_prompt=debugger_prompt,
+        )
+
         step = WorkflowStep(STEP_DEBUGGER, code=code)
         steps.append(step)
         sandbox = await run_code(
@@ -169,13 +186,14 @@ async def _run_sandbox_with_retries(
 
     return code, tests, sandbox
 
-async def run_workflow(
+async def run_workflow(  # pylint: disable=too-many-locals
     llm: LLMProtocol,
     task: dict[str, Any],
     *,
     max_debug_attempts: int = DEFAULT_MAX_DEBUG_ATTEMPTS,
     max_tester_fix_attempts: int = DEFAULT_MAX_TESTER_FIX_ATTEMPTS,
     sandbox_timeout_s: float = DEFAULT_SANDBOX_TIMEOUT_S,
+    prompt_source: PromptSource | None = None,
 ) -> WorkflowResult:
     """
     Exécute un workflow agentique complet (mode LLM direct).
@@ -196,22 +214,32 @@ async def run_workflow(
     external_tests = load_external_tests(task)
     steps: list[WorkflowStep] = []
     error: Optional[str] = None
+    prompts = prompt_source or BenchPromptSource()
 
     try:
         # --- 1. Planner ---
         task_description = task.get("description", "") or task.get("user_prompt", "")
         initial_code = task.get("initial_code", "") or ""
         plan = await run_planner(
-            llm, task_description, initial_code=initial_code
+            llm, task_description, initial_code=initial_code,
+            system_prompt=prompts.planner(),
         )
+
         steps.append(WorkflowStep(STEP_PLANNER, code=plan))
 
         # --- 2. Coder ---
-        code = await run_coder(llm, plan, initial_code=initial_code)
+        code = await run_coder(
+            llm, plan, initial_code=initial_code,
+            system_prompt=prompts.coder(),
+        )
+
         steps.append(WorkflowStep(STEP_CODER, code=code))
 
         # --- 3. Tester ---
-        tests = await run_tester(llm, code)
+        tests = await run_tester(
+            llm, code,
+            system_prompt=prompts.tester(),
+        )
         steps.append(WorkflowStep(STEP_TESTER, code=tests))
 
         # --- 4. Sandbox + retries (tester_fix, debugger) ---
@@ -221,6 +249,8 @@ async def run_workflow(
             max_debug_attempts=max_debug_attempts,
             sandbox_timeout_s=sandbox_timeout_s,
             steps=steps,
+            tester_fix_prompt=prompts.tester_fix(),
+            debugger_prompt=prompts.debugger(),
         )
 
         # Attache la sandbox au dernier step qui en a une
@@ -239,6 +269,7 @@ async def run_workflow(
             llm, code, tests,
             sandbox.passed,
             external_passed=sandbox.external_passed,
+            system_prompt=prompts.reviewer(),
         )
         steps.append(
             WorkflowStep(STEP_REVIEWER, code=str(reviewer_result))

@@ -39,6 +39,8 @@ from pathlib import Path
 from dataclasses import dataclass, field
 from typing import Any, Callable, Optional
 
+from forgecode.benchmarks.agentic.prompt_sources import PromptSource
+
 from forgecode.benchmarks.agentic.spec import (
     LLMSpec,
     build_llm,
@@ -236,13 +238,12 @@ class CellSummaryAgentic:
 # ---------------------------------------------------------------------------
 # EXÉCUTION D'UN RUN
 # ---------------------------------------------------------------------------
-
-
 async def _run_once(
     llm: Any,
     task: dict[str, Any],
     max_debug_attempts: int,
     sandbox_timeout_s: float,
+    prompt_source: PromptSource | None = None,
 ) -> WorkflowResult:
     """
     Exécute un workflow unique.
@@ -255,6 +256,7 @@ async def _run_once(
             task,
             max_debug_attempts=max_debug_attempts,
             sandbox_timeout_s=sandbox_timeout_s,
+            prompt_source=prompt_source,
         )
     except Exception as exc:  # noqa: BLE001
         # run_workflow capture déjà, ceci est une ceinture+bretelles
@@ -271,8 +273,6 @@ async def _run_once(
 # ---------------------------------------------------------------------------
 # EXÉCUTION D'UNE CELLULE
 # ---------------------------------------------------------------------------
-
-
 async def _run_cell(
     llm: Any,
     spec: LLMSpec,
@@ -281,6 +281,7 @@ async def _run_cell(
     warmup: int,
     max_debug_attempts: int,
     sandbox_timeout_s: float,
+    prompt_source: PromptSource | None = None,
 ) -> CellSummaryAgentic:
     """
     Exécute une cellule (spec × task).
@@ -298,19 +299,20 @@ async def _run_cell(
     # Warmup (jeté)
     for _ in range(warmup):
         await _run_once(
-            llm, task, max_debug_attempts, sandbox_timeout_s
+            llm, task, max_debug_attempts, sandbox_timeout_s,
+            prompt_source=prompt_source,
         )
 
     # Runs mesurés
     for _ in range(runs):
         result = await _run_once(
-            llm, task, max_debug_attempts, sandbox_timeout_s
+            llm, task, max_debug_attempts, sandbox_timeout_s,
+            prompt_source=prompt_source,
         )
         cell.runs.append(result)
 
     cell.finalize()
     return cell
-
 
 async def _run_cell_orch(
     orchestrator: Any,
@@ -374,8 +376,6 @@ async def _run_once_orch(
 # ---------------------------------------------------------------------------
 # ORCHESTRATION
 # ---------------------------------------------------------------------------
-
-
 async def run_benchmark_agentic(
     specs: Optional[list[LLMSpec]] = None,
     task_ids: Optional[list[str]] = None,
@@ -384,10 +384,9 @@ async def run_benchmark_agentic(
     max_debug_attempts: int = DEFAULT_MAX_DEBUG_ATTEMPTS,
     sandbox_timeout_s: float = DEFAULT_SANDBOX_TIMEOUT_S,
     verbose: bool = True,
+    prompt_source: PromptSource | None = None,
 ) -> list[CellSummaryAgentic]:
     """
-    Lance le benchmark agentique complet.
-
     Args:
         specs              : specs à exécuter (None → toutes celles de specs.json)
         task_ids           : ids des tâches (None → toutes)
@@ -396,6 +395,8 @@ async def run_benchmark_agentic(
         max_debug_attempts : itérations debugger max par workflow
         sandbox_timeout_s  : timeout par exécution sandbox
         verbose            : afficher la progression
+        prompt_source      : source des prompts (None → BenchPromptSource).
+                             Passer ProdPromptSource pour le mode llm-prod.
 
     Returns:
         Liste de CellSummaryAgentic.
@@ -437,6 +438,7 @@ async def run_benchmark_agentic(
                     warmup=warmup,
                     max_debug_attempts=max_debug_attempts,
                     sandbox_timeout_s=sandbox_timeout_s,
+                    prompt_source=prompt_source,
                 )
                 cells.append(cell)
         finally:
