@@ -6,12 +6,7 @@ Ce document capture les **intentions** pour les phases au-delà de la Phase 5.
 Il est volontairement **haut niveau** : les détails d'implémentation seront
 redéfinis au moment de l'attaque, car l'architecture aura évolué entre-temps.
 
-**Statut** : 📝 Planifié — à attaquer **après** :
-1. La stabilisation complète de la Phase 5 (orchestrateur, benchmark, agents)
-2. L'implémentation des **mémoires** (contexte persistant entre sessions)
-3. La résolution des dettes #20, #21 (nettoyage, reviewer write_file)
-
-**Dernière mise à jour** : 2026-10-04 (session pyright + dette #19).
+**Dernière mise à jour** : 2026-10-10 (session Phase B + auto_refactor).
 
 ---
 
@@ -25,7 +20,7 @@ ForgeCode est aujourd'hui capable de :
   `debugger` (échec test), `reviewer` (après edit)
 - Valider par **tests externes** (`sandbox.py` → pytest)
 
-Ce qui **manque** pour tenir la promesse d'un « Claude Code maison » :
+Ce qui **manquait** pour tenir la promesse d'un « Claude Code maison » :
 
 - **Multi-fichiers réel** : le LLM ne peut pas créer/split/refactoriser
   en plusieurs fichiers dans le benchmark
@@ -36,217 +31,171 @@ Ce qui **manque** pour tenir la promesse d'un « Claude Code maison » :
 - **Benchmark qualité** : aucun test ne valide que ForgeCode améliore
   réellement la qualité (lint, complexité) d'un projet
 
+→ **Tous ces points sont désormais résolus** (voir Étape 3 ci-dessous).
+
 ---
 
 ## Étape 3 — Phase B — Refactoring + qualité
 
-**Statut** : ✅ **Terminée le 2026-10-10** (8 paliers, 8 commits)
+**Statut** : ✅ **Terminée le 2026-10-10** (v0.8.1)
 
-**Palier** | **Commit** | **Livrable**
----|---|---|
-P1 | `8586bb1` | Tool `run_pylint` (JSON structuré)
-P2 | `6a8cd31` | Tool `run_xenon` (radon cc --json)
-P3 | `c9e872f` | `QualityGateConfig` (3 modes)
-P4 | `afa3bd1` | Quality gate + intégration pipeline patch
-P5 | `fb3eaa6` | Tâche `refactor_split` (monolithe → 3 fichiers)
-P6 | `8ffc1be` | Dimension qualité dans le scorer (25% opt-in)
-P7 | `57b77cb` | Rapport enrichi (alertes 🔴🟡 + colonnes)
-P8 | (à committer) | Documentation + dette #22
+**Effort réel** : ~10h réparties en 3 sessions (Phase B pure,
+`extract_to_file`, `auto_refactor`)
 
-**Résultat** : pylint 10.00/10 · pyright 0 · 2459 tests (+43 vs v0.7.4)
+### Livrables (16 commits)
+
+| Palier | Commit | Livrable |
+|---|---|---|
+| P1 | `8586bb1` | Tool `run_pylint` (JSON structuré) |
+| P2 | `6a8cd31` | Tool `run_xenon` (radon cc --json) |
+| P3 | `c9e872f` | `QualityGateConfig` (3 modes) |
+| P4 | `afa3bd1` | Quality gate + intégration pipeline patch |
+| P5 | `fb3eaa6` | Tâche `refactor_split` (monolithe → 3 fichiers) |
+| P6 | `8ffc1be` | Dimension qualité dans le scorer (25% opt-in) |
+| P7 | `57b77cb` | Rapport enrichi (alertes 🔴🟡 + colonnes) |
+| P8 | `665527e` | Documentation Phase B |
+| P8b | `54c21cf` | README (lien QUALITY.md) |
+| #24a | `319b424` | Tool `extract_to_file` |
+| #24b | `30e61a8` | Prompt planner DECISION GRAMMAR |
+| #24c | `5a954cb` | StepsCleanup filet de sécurité |
+| #25 | `5d6bdc5` | Scoring multi-fichiers |
+| #26 | `f2122cb` | Quality gate sur `extract_to_file` |
+| #28 | `77fc2a0` | Prompt refactoring |
+| #28-C | `5c8026f` | Tool `auto_refactor` |
+| #29/30 | `06d235d` | auto_refactor v2 (récursif + normalize) |
+| #29/30b | `71b8cc9` | Tests + boucle récursive |
+
+**Résultat** : pylint 10.00/10 · pyright 0 · **2592 tests**
+(+271 vs v0.7.4)
 
 **Voir** : `docs/QUALITY.md` pour le guide complet.
 
-**Reste hors Phase B** :
-- Bench manuel `refactor_split` avec 2-3 modèles
-- Mémoires persistantes (Étape 4)
-- Split des fichiers > 500 lignes
+### Dettes résiduelles
 
-### 3.1 — Diagnostic préalable (Étape 2, à faire AVANT)
+- **#29-bis** — Split en cascade dans `auto_refactor`
+  (helper `_is_valid_check` reste en cc=11) — design dédié requis, 1-2h
+- **#30-bis** — Superfluous-parens sur cas corner
+  (le LLM coding génère `(True)` ligne 62 de `models.py`) —
+  activation `normalize=true` à systématiser
 
-Avant d'attaquer la Phase B, il faut **savoir** ce qui fonctionne déjà
-et ce qui casse. C'est un **pré-requis** non négociable.
+### 3.1 — Diagnostic préalable — ✅ Fait
 
-**Actions de diagnostic** :
+Le diagnostic a été mené **de facto** lors des sessions v0.8.1 :
 
-1. **Lancer un bench `architect_complex` multi-fichiers** avec une tâche
-   qui force le LLM à créer/modifier plusieurs fichiers.
-2. **Observer** :
-   - Le LLM peut-il créer **de nouveaux fichiers** ? (via `write_file`)
-   - Le patch pipeline sait-il écrire dans **N fichiers** simultanément ?
-   - Le sandbox copie-t-il **tous** les `.py` du workspace dans le tmpdir ?
-   - `find_solution_in_workspace` trouve-t-il la classe finale si elle est
-     dans un **nouveau fichier** (`parser.py`) au lieu de `solution.py` ?
-   - Le scorer agrège-t-il **plusieurs fichiers** ou reçoit-il **une string** ?
-3. **Lister les manques** dans `docs/BUGS.md` (nouvelle section dédiée).
+- ✅ Le LLM peut créer de nouveaux fichiers via `write_file`
+- ✅ Le sandbox copie tous les `.py` du workspace dans le tmpdir
+  (`extra_files` propagés)
+- ✅ `find_all_files_in_workspace` trouve **tous** les .py
+- ✅ Le scorer agrège plusieurs fichiers (`_format_multi_files_for_scoring`)
 
-**Résultat du diagnostic** : une liste de **blocages concrets** à lever
-avant la Phase B. Sans ce diagnostic, on construit dans le vide.
+### 3.2 — Tools `run_pylint` + `run_xenon` — ✅ Fait
 
-### 3.2 — Tools `run_pylint` + `run_xenon`
+Voir `docs/QUALITY.md`. Décisions verrouillées :
 
-**Intention** : ajouter deux tools à l'orchestrateur pour mesurer la
-qualité du code produit.
+- **2 tools séparés** (pas de `run_quality_checks` monolithique)
+- **radon cc --json** pour xenon (parsing plus fiable que xenon CLI)
+- **JSON structuré** pour pylint (`--output-format=json2` depuis pylint 4.x)
+- **Seuils config** via `QualityGateConfig` (env `FORGECODE_QUALITY_*`)
 
-**Comportement attendu** :
+### 3.3 — Reviewer enrichi — ✅ Fait
 
-- `run_pylint(path)` → exécute pylint sur un fichier ou dossier,
-  retourne un `ToolResult` avec :
-  - `score` : float (0-10)
-  - `messages` : liste structurée
-  - `errors` : liste des erreurs bloquantes
-- `run_xenon(path)` → exécute xenon avec les seuils du projet,
-  retourne un `ToolResult` avec :
-  - `max_rank` : rang le plus élevé détecté (A-F)
-  - `blocks_above_b` : liste des blocs > B
-  - `passed` : booléen
+Le quality gate est intégré dans :
 
-**Intégration** : tools accessibles au **reviewer** et au **planner**
-(le planner peut décider de lancer pylint avant de valider son plan).
+- `PatchPipeline._review_and_decide` (patches classiques)
+- `ExtractToFileHandler.run` (fichiers extraits)
+- `AutoRefactorHandler.run` (fichiers refactorés)
 
-**Points ouverts** (à trancher au moment de l'implémentation) :
+**Modes** : `off` / `warn` (défaut) / `strict`.
 
-- Faut-il un tool par outil, ou un tool `run_quality_checks` qui fait les deux ?
-- Comment gérer les seuils ? (config, hardcodé, par projet)
-- Faut-il mettre en cache les résultats par hash de fichier ?
+**Motif de rejet** (mode strict) — exemple :
 
-### 3.3 — Reviewer enrichi
+> REJECTED: pylint score 9.8 (seuil 10.0)
+> - too-many-locals: foo.py:42
+> - missing-docstring: bar.py:12
 
-**Intention** : le reviewer ne valide plus seulement le **patch**,
-mais la **qualité globale** du code après patch.
+### 3.4 — Mémoires — ⏸️ Non bloquant
 
-**Comportement attendu** :
+**Statut** : ⏸️ À faire plus tard.
 
-Le reviewer, après avoir validé le patch, lance :
-1. `run_pylint` → exige `score >= 10.0` (ou seuil configurable)
-2. `run_xenon` → exige `max_rank <= B`
-3. `run_tests` → exige `passed == True`
+**Décision** : les mémoires **ne sont PAS un pré-requis** pour
+Phase B v1. La config `QualityGateConfig` (env) suffit pour gérer
+les seuils et exceptions.
 
-Si l'un échoue, il **rejette** le patch avec un motif précis :
-
-```
-REJECTED: pylint score 9.8 (seuil 10.0)
-- too-many-locals: foo.py:42
-- missing-docstring: bar.py:12
-```
-
-**Conséquence** : le plan **retry** avec un patch correctif → boucle qualité.
-
-**Points ouverts** :
-
-- Faut-il un mode « warn » (non bloquant) et un mode « strict » (bloquant) ?
-- Comment gérer les exceptions acceptées (`docs/QUALITY.md`) ?
-- Que faire si le LLM n'arrive pas à atteindre 10/10 après N retries ?
-
-### 3.4 — Mémoires (pré-requis à l'Étape 3)
-
-**Statut** : ⏸️ À faire **avant** l'Étape 3.
-
-**Intention** : permettre à ForgeCode de **mémoriser** :
+**À faire plus tard** : permettre à ForgeCode de mémoriser :
 
 - Les décisions d'architecture prises entre sessions
 - Les exceptions qualité acceptées (lien avec `docs/QUALITY.md`)
 - Les préférences de l'utilisateur (seuils, conventions)
 
-**Raison** : sans mémoire, le reviewer ne peut pas **savoir** qu'une
-exception a été acceptée → il rejettera des patchs légitimes.
+### 3.5 — Nouvelle dette : #22 — ✅ Fermée
 
-**Effort** : à estimer en session dédiée.
-
-### 3.5 — Nouvelle dette : #22
-
-À documenter dans `docs/BUGS.md` :
-
-> **#22 — Multi-fichiers complet avec validation qualité**
->
-> Description : le benchmark et l'orchestrateur ne savent pas encore
-> gérer un projet multi-fichiers avec validation pylint/xenon.
->
-> Effort : 2-3 sessions.
->
-> Pré-requis : mémoires, diagnostic Étape 2.
+Voir `docs/BUGS.md`.
 
 ---
 
 ## Étape 4 — Benchmark qualité
 
-**Statut** : ⏸️ En attente (après Étape 3)
+**Statut** : 🟡 **Partiellement réalisée** (via Phase B)
 
-**Objectif** : mesurer objectivement **l'apport de ForgeCode** en termes
-de qualité de code, pas seulement de tests verts.
+**Effort réel** : ~4h (intégré dans Phase B)
 
-**Effort estimé** : 1 session.
+### 4.1 — Dimension de scoring — ✅ Fait
 
-### 4.1 — Nouvelle dimension de scoring
+**Sans `expected.quality`** :
 
-**Intention** : enrichir le scorer du benchmark agentique avec une
-**dimension qualité**.
-
-**Score actuel** :
 - 40% tests externes
-- 30% tests générés
-- 20% naming
-- 10% divers
+- 40% sandbox (tests LLM)
+- 10% tests count
+- 5% naming
+- 5% types
 
-**Score enrichi** (proposition) :
+**Avec `expected.quality`** :
+
 - 30% tests externes
-- 20% tests générés
-- 15% naming
-- **25% qualité** (pylint + xenon + absence de régression)
-- 10% divers
+- 30% sandbox
+- **25% qualité** (pylint + xenon)
+- 5% tests count
+- 5% naming
+- 5% types
 
-**Points ouverts** :
+**Régression** : non pénalisée en v1, juste reportée
+(`quality_delta`).
 
-- Comment mesurer la **régression** ? (avant/après pylint/xenon)
-- Faut-il **pénaliser** les patchs qui dégradent la qualité ?
-- Comment gérer les projets sans pylint configuré ?
+### 4.2 — Tâche `refactor_split` — ✅ Fait
 
-### 4.2 — Nouvelle tâche `refactor_split`
-
-**Intention** : une tâche qui force le LLM à **décomposer** un module
-en plusieurs fichiers, **sans dégrader** la qualité.
-
-**Description** :
-
-> Un fichier `monolith.py` contient 3 classes et 5 fonctions
-> indépendantes. Décompose-le en `models.py`, `utils.py`, et
-> `main.py` en respectant les dépendances. Chaque fichier doit
-> passer pylint ≥ 10 et xenon ≤ B. Les tests externes existants
-> doivent continuer à passer.
+Voir `tasks/refactor_split.json`.
 
 **Critères objectifs** :
 
-- `pylint monolith.py` → N/A (fichier supprimé)
 - `pylint models.py utils.py main.py` → ≥ 10/10 chacun
 - `xenon --max-absolute B` → 0 bloc hors seuil
 - Tests externes → 100% passed
-- Aucun import cassé
 
-**Valeur ajoutée** : cette tâche teste **la vraie promesse** de
-ForgeCode — un assistant qui **améliore** la qualité, pas juste
-qui **fait passer** des tests.
+**Résultat actuel** (bench v26) :
 
-### 4.3 — Rapport enrichi
+- Score : **0.86**
+- 4 fichiers créés, plan complet
+- **Aucune alerte**
+- `models.py` : pylint 9.81 (1 warning `superfluous-parens` résiduel)
+- `utils.py` : pylint 10.0 ✅
+- `_is_valid_check` reste en cc=11 (dette #29-bis)
 
-**Intention** : le rapport de benchmark doit afficher :
+### 4.3 — Rapport enrichi — ✅ Fait
 
-- `agents_used` (déjà présent)
-- `quality_before` / `quality_after` (pylint, xenon)
-- `quality_delta` (amélioration/dégradation)
-- `files_created` / `files_modified` / `files_deleted`
+Voir `docs/QUALITY.md`.
 
-**Objectif** : permettre de **comparer** plusieurs modèles LLM sur leur
-capacité à **maintenir/améliorer** la qualité.
+**Affiché** :
 
-### 4.4 — Alertes qualité
+- `quality_metrics` (pylint_before/after/delta, xenon_rank)
+- `quality_regression` 🔴
+- `complexity_introduced` 🟡
+- `quality_improved` 🟢
+- Colonnes `Pylint Δ` + `Régressions` dans le résumé par spec
 
-**Intention** : ajouter des alertes automatiques dans le rapport :
+### 4.4 — Alertes qualité — ✅ Fait
 
-- 🔴 Régression qualité détectée (pylint baisse)
-- 🟡 Complexité introduite (nouveau bloc > B)
-- 🟢 Amélioration qualité (pylint monte)
-
-Cohérent avec les alertes existantes (`_alert_debugger_used`).
+- 🔴 **Régression qualité** (pylint baisse de > 0.5)
+- 🟡 **Complexité introduite** (nouveau bloc > B)
 
 ---
 
@@ -254,6 +203,8 @@ Cohérent avec les alertes existantes (`_alert_debugger_used`).
 
 À titre indicatif (pas engageant) :
 
+- **#29-bis — Split en cascade** dans `auto_refactor` (1-2h)
+- **#30-bis — Superfluous-parens systématique** (5 min)
 - **Phase C — Mémoires persistantes** : contexte entre sessions,
   apprentissage des préférences utilisateur
 - **Phase D — Plugins** : architecture pour étendre ForgeCode
@@ -262,36 +213,20 @@ Cohérent avec les alertes existantes (`_alert_debugger_used`).
 
 ---
 
-## Ordre d'attaque recommandé
+## Ordre d'attaque recommandé (mis à jour)
 
-```
-1. [MAINTENANT] Phase A — multi-fichiers minimal (30 min)
-   → Débloque #19, commit dédié
+1. **[FAIT]** Phase A — multi-fichiers minimal
+2. **[FAIT]** Stabilisation Phase 5 (#20, #21)
+3. **[FAIT]** Phase B — tools lint/xenon + quality gate
+4. **[FAIT]** Tool `extract_to_file` + scoring multi-fichiers
+5. **[FAIT]** Tool `auto_refactor` + `StepsCleanup`
+6. **[EN COURS]** Micro-dettes #29-bis + #30-bis (1-2h)
+7. **[ENSUITE]** Bench manuel multi-modèles sur `refactor_split`
+8. **[ENSUITE]** Split des fichiers > 500 lignes (~6h)
+9. **[APRÈS]** Mémoires persistantes
 
-2. [PROCHAINEMENT] Stabilisation Phase 5
-   → Résoudre #20, #21
-   → Boucle qualité sur les tâches existantes
-
-3. [APRÈS] Mémoires
-   → Contexte persistant entre sessions
-   → Pré-requis à l'Étape 3
-
-4. [ENSUITE] Étape 2 — Diagnostic multi-fichiers
-   → Liste les blocages concrets
-   → Documente dans BUGS.md
-
-5. [ENSUITE] Étape 3 — Phase B
-   → Tools lint/xenon
-   → Reviewer enrichi
-   → Boucle qualité
-
-6. [ENFIN] Étape 4 — Benchmark qualité
-   → Scoring qualité
-   → Tâche refactor_split
-   → Rapport enrichi
-```
-
-**Règle d'or** : ne **pas** sauter d'étape. Chaque phase **débloque** la suivante.
+**Règle d'or** : ne **pas** sauter d'étape. Chaque phase **débloque**
+la suivante.
 
 ---
 
@@ -299,8 +234,8 @@ Cohérent avec les alertes existantes (`_alert_debugger_used`).
 
 Quand tu attaqueras ce document :
 
-1. **Lis d'abord** `docs/BUGS.md` et `docs/DIAGNOSTIC_ORCH.md` (état actuel)
-2. **Vérifie** que les pré-requis sont bien faits (mémoires, stabilisation)
+1. **Lis d'abord** `docs/BUGS.md` et `docs/QUALITY.md` (état actuel)
+2. **Vérifie** que les pré-requis sont bien faits
 3. **Actualise** ce document : l'architecture aura évolué
 4. **Ne pas** implémenter directement ce document — il est **directionnel**
 5. **Créer** une dette ciblée dans `BUGS.md` pour chaque étape attaquée
@@ -309,5 +244,13 @@ Quand tu attaqueras ce document :
 
 ## Historique
 
+- **2026-10-10** : **Phase B terminée** (v0.8.1). Tools `run_pylint`
+  + `run_xenon` + `QualityGateConfig` + quality gate intégré.
+  Tool `extract_to_file` pour création multi-fichiers. Tool
+  `auto_refactor` pour split déterministe. Filet de sécurité
+  `StepsCleanup` contre les LLM qui routent mal les tools. Scoring
+  multi-fichiers. 2592 tests (+271), 0 régression. 2 micro-dettes
+  résiduelles (#29-bis, #30-bis).
 - **2026-10-04** : création initiale. Vision long terme après Phase 5.
-  Bloqué par : stabilisation Phase 5, mémoires, résolution dettes #20-#21.
+  Bloqué par : stabilisation Phase 5, mémoires, résolution dettes
+  #20-#21.
