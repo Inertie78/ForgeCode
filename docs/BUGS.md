@@ -5,15 +5,24 @@ Documentation des bugs connus et de la dette technique restante.
 **Dernière mise à jour** : 9 octobre 2026 (v0.7.4-orch-fake).
 
 ---
-## Bugs résolus (session 2026-10-09 — dette #3)
+## Bugs résolus (session 2026-10-10 — Phase B + auto_refactor)
 
 | # | Bug | Statut | Commit |
 |---|---|---|---|
+| 24 | Pipeline multi-fichiers (`extract_to_file`) | ✅ Résolu | `5a954cb` |
+| 25 | Scoring multi-fichiers (score 0.46 → 0.86) | ✅ Résolu | `5d6bdc5` |
+| 26 | Quality gate sur `extract_to_file` | ✅ Résolu | `f2122cb` |
+| 28 | Prompt refactoring dans l'extraction | ✅ Résolu | `77fc2a0` |
+| 28-C | Tool `auto_refactor` déterministe | ✅ Résolu | `5c8026f` |
+| 29 | Split récursif dans `auto_refactor` | 🟡 Partiel | `71b8cc9` |
+| 30 | Superfluous-parens (normalize opt-in) | 🟡 Partiel | `06d235d` |
 | 21 | `write_file` sur fichier existant → review LLM | ✅ Résolu | `92d371a` |
 | 8 | Mode `llm-prod` (triangulation) | ✅ Résolu | `24a09b0` |
 | 9 | LLM factice pour tester l'orchestrateur en CI | ✅ Résolu | (à compléter) |
 | #3 | `canonical_id` manquant + jointure cassée | ✅ Résolu | `4bf7fbe` |
 | #20 | Rôles `reasoning`/`reasoning_light` (non-dette) | ✅ Fermée | `897607f` |
+
+**Détails** : voir les sections #24 à #30 ci-dessous.
 
 ## Bugs résolus (session 2026-10-04 — Phase 5 polish)
 
@@ -379,20 +388,217 @@ faite par le reviewer dans son handler).
 
 ---
 
-### #25 — Mode `llm` n'utilise pas les tests externes
+## #24 — Pipeline multi-fichiers (extract_to_file)
 
-**Statut** : ✅ **Résolu** (2026-10-04)
+**Statut** : ✅ Résolu (2026-10-10) — commit `5a954cb`
+**Priorité** : 🔴 Critique
 
-**Solution** : `workflow_llm.py` charge et passe désormais
-`external_tests` aux 3 appels `run_code`. `run_reviewer` reçoit
-`external_passed` et juge en priorité la **vérité terrain**.
+### Constat
 
-**Résultat** :
-- `external_passed` évalué (au lieu de `null`)
-- `score_final` : 0.5 → **0.9**
-- Reviewer aligné sur les tests externes
+Le pipeline de refactoring multi-fichiers échouait :
+- Le planner générait `generate_patch_from_instructions` avec `path=null`
+- Le tool rejetait avec "No path provided"
+- Rollback systématique
 
-**Commit** : (à compléter)
+### Découverte
+
+Les LLM locaux 14B (qwen2.5:14b ET qwen2.5-coder:14b) ont un biais
+profond pour `generate_patch_from_instructions`. Ils **ignorent** les
+instructions du prompt système, même avec des exemples explicites.
+
+Test : modification du prompt `planner_agent.md` + description ultra-stricte
+de `refactor_split.json` → **même résultat** (le LLM ignore).
+
+### Solution — Deux niveaux
+
+**Niveau 1 — Tool dédié** :
+- `extract_to_file` : nouveau tool pour créer un fichier à partir
+  d'un autre (lecture + LLM + écriture)
+- `args.py`, `errors.py`, `prompt_builder.py`, `tool.py`
+- Handler EDIT dédié qui écrit le contenu retourné par le tool
+- 40 tests + 5 handler
+
+**Niveau 2 — Filet de sécurité déterministe** :
+- `steps_cleanup.clean_wrong_extract_steps` : détecte les steps
+  mal routés (`generate_patch_from_instructions` avec `path=None`)
+- Corrige automatiquement en `extract_to_file` avec source/target
+  déduits des instructions / user_input
+- Accumulation itérative des targets (évite les collisions)
+
+### Résultat
+
+Bench v13 : plan complet, 4 fichiers créés, aucune alerte.
+
+---
+
+## #25 — Scoring multi-fichiers
+
+**Statut** : ✅ Résolu (2026-10-10) — commit `5d6bdc5`
+**Priorité** : 🔴 Critique
+
+### Constat
+
+`find_solution_in_workspace` cherchait **UN fichier** (solution.py
+ou similaire). Pour `refactor_split` (3 fichiers), il retournait vide
+→ `score_final < 0.5`.
+
+### Solution
+
+- `workflow_orch.py` :
+  - `find_all_files_in_workspace()` : collecte tous les .py non-récursif
+  - `_format_multi_files_for_scoring()` : concatène pour le scoring
+  - `_extract_solution()` : helper d'extraction multi/mono-fichiers
+- `sandbox.py` :
+  - `run_code_sync` / `run_code` acceptent `extra_files: dict[str, str]`
+  - Écriture des extra_files dans le tmpdir à côté de solution.py
+
+### Résultat
+
+Bench v19 : `score_final` **0.46 → 0.86**, **0 alerte**.
+
+---
+
+## #26 — Quality gate sur extract_to_file
+
+**Statut** : ✅ Résolu (2026-10-10) — commit `f2122cb`
+**Priorité** : 🟡 Moyenne
+
+### Constat
+
+Le handler `extract_to_file` écrivait directement le fichier créé
+sans déclencher le quality gate. Aucune vérification pylint/xenon.
+
+### Solution
+
+- `ExtractToFileHandler._run_quality_gate()` :
+  - Lit `QualityGateConfig` via `get_quality_config()`
+  - Skip si mode `off`
+  - Appelle `run_quality_gate([target])`
+  - Stocke le résultat dans `meta['quality_gate']`
+  - Retourne une erreur si mode `strict` + échec
+- 5 tests (off / warn / strict pass / strict fail / crash)
+
+### Résultat
+
+Bench v20 : quality gate s'active sur `models.py` et `utils.py`.
+
+---
+
+## #28 — Prompt refactoring dans l'extraction
+
+**Statut** : ✅ Résolu (2026-10-10) — commit `77fc2a0`
+**Priorité** : 🟡 Moyenne
+
+### Constat
+
+Le prompt `extract_to_file` demandait « extraire » sans demander
+« nettoyer ». Le LLM copiait le code tel quel, y compris ses défauts
+(multiple-statements, manque de docstrings, complexité).
+
+### Solution
+
+Prompt enrichi avec :
+- Section **REFACTOR** (6 règles a→f)
+- 3 few-shot exemples (extraction, refactoring, split complexité)
+- Checklist finale avec **quality bar** explicite
+- Rappel dans le user prompt (redondance)
+
+### Résultat
+
+Bench v22 :
+- `utils.py` : pylint **7.78 → 10.00** (5 multiple-statements corrigés)
+- `models.py` : pylint 6.x → **9.81** (une seule issue restante)
+- Taille +63% (le LLM ajoute docstrings + types)
+
+### Découverte
+
+Le LLM 16B suit les refactorisations **mécaniques** (multiple-statements,
+docstrings, types) mais **PAS** les refactorisations **structurelles**
+(split de fonctions complexes).
+
+---
+
+## #28-C — Tool auto_refactor déterministe
+
+**Statut** : ✅ Résolu (2026-10-10) — commit `5c8026f`
+**Priorité** : 🔴 Critique
+
+### Constat (dette #28)
+
+Le LLM ne réduit pas la complexité cyclomatique. Il faut un tool
+**déterministe** qui fait le split sans dépendre du LLM.
+
+### Solution
+
+Nouveau tool `auto_refactor` :
+- `analyzer.py` : détection AST (rank radon + pattern guards+corps)
+- `splitter.py` : génération du code refactoré (guards + helper)
+- `tool.py` : façade (lecture + analyse + split + retour)
+- Handler EDIT : écriture + quality gate
+- 35 tests + 5 handler + 4 steps_cleanup
+
+Pattern détecté v1 :
+- Guards : `if cond: return X` consécutifs en début de fonction
+- Setup : assignations simples avant les guards (nouveau)
+- Corps : ≥ 3 statements après les guards
+
+### Résultat
+
+Bench v24-v26 :
+- `Split User.is_valid (rank C, cc=15)` → `_is_valid_check` (cc=11)
+- Plan complet, 4 fichiers créés, finish
+- 🎉 Aucune alerte
+
+---
+
+## #29 — Split récursif (partiel)
+
+**Statut** : 🟡 Partiellement résolu (2026-10-10) — commit `71b8cc9`
+**Découvert** : 2026-10-10 (bench v24)
+
+### Résolu
+
+- ✅ Split récursif : `_run_splits_loop` itère jusqu'à stabilité
+  (max 3 itérations, arrêt si aucun progrès)
+- ✅ Idempotence garantie (2e run = no change)
+- ✅ `normalize=False` par défaut (opt-in)
+
+### Reste (dette #29-bis)
+
+- `_is_valid_check` reste en rank **C (cc=11)** alors que le seuil
+  cible est **B (cc ≤ 10)**
+- Cause : le helper n'a PAS le pattern "guards + corps"
+  (son 1er statement est `parts = ...`, pas un guard)
+- Solution : nouveau pattern **"bloc de if internes"** à détecter
+- Effort : 1-2h
+
+**Verdict** : amélioration de 15 → 11 déjà significative.
+Split en cascade reportable.
+
+---
+
+## #30 — Superfluous-parens (partiel)
+
+**Statut** : 🟡 Partiellement résolu (2026-10-10) — commit `06d235d`
+**Découvert** : 2026-10-10 (bench v24)
+
+### Résolu
+
+- ✅ `normalize_ast()` (ast.parse + ast.unparse) nettoie les
+  parenthèses superflues
+- ✅ `AutoRefactorArgs.normalize` contrôle l'activation (défaut False)
+
+### Reste (dette #30-bis)
+
+- La tâche `refactor_split` a activé `normalize=true` mais
+  `changed=False` en 2e itération → pas de normalisation appliquée
+- Cas corner : le LLM coding génère `(True)` sur la ligne 62 de
+  `models.py`, mais la normalisation n'est appliquée qu'en cas
+  de changement
+- Solution : normaliser **systématiquement** si `normalize=True`
+  (au lieu de "si changement")
+
+**Effort** : 5 min.
 
 ---
 

@@ -89,6 +89,76 @@ Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
 ---
 
+## [v0.8.1] — 2026-10-10 — Phase B : tools déterministes
+
+### Ajouts
+
+#### Tools qualité (Phase B)
+- `run_pylint` — pylint sur fichier/dossier (JSON structuré, score 0-10)
+- `run_xenon` — complexité cyclomatique via radon cc (rangs A-F)
+
+#### Tools déterministes
+- `extract_to_file` — extrait du code d'un fichier source vers un
+  nouveau fichier cible (prompt LLM + validation + quality gate)
+- `auto_refactor` — split déterministe des fonctions complexes
+  (pattern guards + corps) sans appel LLM
+
+#### Configuration
+- `QualityGateConfig` — 3 modes (`off` / `warn` / `strict`),
+  surchargeable via `FORGECODE_QUALITY_*` (env)
+
+#### Orchestrateur
+- `quality_gate.py` — validation pylint + xenon + tests après patch
+- Intégration dans `PatchPipeline._review_and_decide` ET
+  `ExtractToFileHandler.run` ET `AutoRefactorHandler.run`
+- `steps_cleanup.clean_wrong_extract_steps` — filet de sécurité
+  déterministe qui corrige les steps mal routés par le LLM
+
+#### Benchmark agentique
+- Tâche `refactor_split` : monolithe (2 blocs C) → 3 fichiers propres
+- **Scoring multi-fichiers** : `find_all_files_in_workspace` +
+  `extra_files` dans le sandbox
+- Dimension **qualité** dans le scorer (25% opt-in via `expected.quality`)
+- Alertes rapport : 🔴 Régression qualité, 🟡 Complexité introduite
+
+### Corrigé
+- **LLM ignore les instructions** (bug #24) : les LLM 14B ont un biais
+  profond pour `generate_patch_from_instructions`. Solution : tool
+  dédié `extract_to_file` + filet de sécurité `StepsCleanup`.
+- **Scoring mono-fichier** (bug #25) : `find_solution_in_workspace`
+  ne voyait que 1 fichier. Fix : collecte multi-fichiers + propagation
+  à la sandbox.
+- **Quality gate absent sur extract_to_file** (bug #26).
+- **Prompt extract_to_file ne demandait pas de nettoyage** (bug #28).
+- **LLM ne réduit pas la complexité** (dette #28) : solution
+  déterministe avec `auto_refactor`.
+
+### Documentation
+- `docs/QUALITY.md` — guide complet du quality gate + auto_refactor
+- `docs/BUGS.md` — bugs #24 à #30 documentés
+- README : liens mis à jour
+
+### Métriques
+
+| Indicateur | v0.8.0 | v0.8.1 |
+|---|---|---|
+| Tests | 2459 | **2592** (+133) |
+| Pylint | 10.00/10 | 10.00/10 |
+| Pyright | 0 erreur | 0 erreur |
+| Tools | 33 | **35** (+2) |
+| Score bench `refactor_split` | < 0.5 | **0.86** |
+
+### Notes
+
+- **Rétrocompat stricte** : les tâches sans `expected.quality` gardent
+  leur score exact.
+- **Mode `warn` par défaut** : le gate n'impose rien tant qu'on ne
+  passe pas en `strict`.
+- **Dettes restantes** : #29-bis (split en cascade), #30-bis
+  (superfluous-parens sur cas corner).
+
+---
+
 ## [v0.8.0] — 2026-10-10 — Phase B : Quality Gate
 
 ### Ajouts
