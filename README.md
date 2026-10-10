@@ -144,6 +144,7 @@ tests/
 - [docs/BENCHMARK_AGENTIC.md](docs/BENCHMARK_AGENTIC.md) — benchmark agentique
 - [docs/BENCHMARK.md](docs/BENCHMARK.md) — benchmark simple
 - [docs/DIAGNOSTIC_ORCH.md](docs/DIAGNOSTIC_ORCH.md) — diagnostic orchestrateur
+- [docs/QUALITY.md](docs/QUALITY.md) — quality gate (lint, complexité, tests)
 - [docs/BUGS.md](docs/BUGS.md) — dette technique
 - [docs/CHANGELOG.md](docs/CHANGELOG.md) — historique
 
