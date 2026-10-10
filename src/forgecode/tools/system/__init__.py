@@ -12,6 +12,7 @@ from .create_directory import CreateDirectoryTool
 from .run_command import RunCommandTool
 from .run_tests import RunTestsTool
 from .run_pylint import RunPylintTool
+from .run_xenon import RunXenonTool
 
 __all__ = [
     "ReadFileTool",
@@ -26,4 +27,5 @@ __all__ = [
     "RunCommandTool",
     "RunTestsTool",
     "RunPylintTool",
+    "RunXenonTool",
 ]
