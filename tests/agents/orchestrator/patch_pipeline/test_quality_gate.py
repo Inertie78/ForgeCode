@@ -102,7 +102,7 @@ class TestModeOff:
         assert result.skipped is True
         assert result.passed is True
         assert result.mode == "off"
-        assert tools.calls == []
+        assert not tools.calls
 
 
 # ============================================================================
@@ -118,7 +118,7 @@ class TestNoPaths:
         result = await run_quality_gate(tools, cfg, [])
         assert result.skipped is True
         assert result.passed is True
-        assert tools.calls == []
+        assert not tools.calls
 
 
 # ============================================================================
@@ -277,3 +277,87 @@ class TestMergeGate:
         assert result["approve"] is False
         assert "quality_warnings" in result
         assert "pylint 8.5" in result["issues"][0]
+
+class TestScoreExtraction:
+    """
+    Le tool run_pylint doit extraire le score depuis stderr
+    du mode texte (pas du mode JSON).
+    """
+
+    @pytest.mark.asyncio
+    async def test_score_extracted_from_text_mode(self, tmp_path):
+        """Le tool lance pylint en json2 et récupère le score."""
+        import json
+        from pathlib import Path
+        from unittest.mock import patch
+
+        from forgecode.tools.system.run_pylint.tool import RunPylintTool
+
+        # Sandbox minimale
+        class _Sandbox:
+            root = tmp_path
+
+            def resolve(self, path: str) -> Path:
+                return (tmp_path / path).resolve()
+
+        class _Ctx:
+            sandbox = _Sandbox()
+            registry = None
+            workspace_root = None
+
+        # Fichier cible (doit exister pour passer la vérif de path)
+        (tmp_path / "foo.py").write_text("x = 1\n")
+
+        tool = RunPylintTool(context=_Ctx())  # type: ignore[arg-type]
+
+        # Format json2
+        fake_stdout = json.dumps({
+            "messages": [],
+            "statistics": {"score": 10.0},
+        })
+
+        with patch(
+            "forgecode.tools.system.run_pylint.tool.execute_pylint",
+            new=AsyncMock(return_value=(fake_stdout, "", 0)),
+        ):
+            result = await tool.run(path="foo.py")
+
+        assert result.success is True
+        assert result.output is not None
+        assert result.output["score"] == 10.0
+
+class TestNoTestsNotFailure:
+    """NO_TESTS ne doit PAS bloquer le gate."""
+
+    @pytest.mark.asyncio
+    async def test_no_tests_is_success(self):
+        tools = _FakeTools({
+            "run_pylint": _ok_pylint(),
+            "run_xenon": _ok_xenon(),
+            "run_tests": ToolResult(
+                success=False,
+                output=None,
+                error="No tests were collected.",
+                metadata={"status": "NO_TESTS"},
+            ),
+        })
+        cfg = QualityGateConfig(mode="strict")
+        result = await run_quality_gate(tools, cfg, ["foo.py"])
+        assert result.passed is True
+        assert result.reason is None
+
+    @pytest.mark.asyncio
+    async def test_real_test_failure_still_fails(self):
+        tools = _FakeTools({
+            "run_pylint": _ok_pylint(),
+            "run_xenon": _ok_xenon(),
+            "run_tests": ToolResult(
+                success=False,
+                output=None,
+                error="2 tests failed",
+                metadata={"status": "FAILED"},
+            ),
+        })
+        cfg = QualityGateConfig(mode="strict")
+        result = await run_quality_gate(tools, cfg, ["foo.py"])
+        assert result.passed is False

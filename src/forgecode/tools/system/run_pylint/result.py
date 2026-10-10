@@ -1,24 +1,70 @@
 # tools/system/run_pylint/result.py
 
-"""Construction du ToolResult final du tool run_pylint."""
+"""Construction du ToolResult final du tool run_pylint.
+
+Parsing de la sortie `--output-format=json2` de pylint (>= 2.16) :
+
+    {
+        "messages": [ {...}, ... ],
+        "statistics": {
+            "messageTypeCount": {
+                "fatal": 0, "error": 0, "warning": 0,
+                "refactor": 0, "convention": 0, "info": 0,
+            },
+            "modulesLinted": 4,
+            "score": 10.0,
+        }
+    }
+"""
 
 from __future__ import annotations
 
 import json
-import re
 from typing import Any
 
 from forgecode.tools.base_tool import ToolResult
 
 
-# Format pylint : "Your code has been rated at 9.87/10"
-_SCORE_RE = re.compile(r"rated at\s+(-?\d+(?:\.\d+)?)/10")
+# ============================================================================
+# PARSING
+# ============================================================================
 
-# pylint renvoie du JSON structuré en stdout :
-# [{"type": "convention", "module": "foo", "obj": "", "line": 12,
-#   "column": 0, "endLine": ..., "endColumn": ...,
-#   "path": "foo.py", "symbol": "missing-docstring",
-#   "message": "...", "message-id": "C0116"}, ...]
+
+def parse_json2(stdout: str) -> tuple[list[dict[str, Any]], float | None]:
+    """
+    Parse la sortie json2 de pylint.
+
+    Retourne :
+        (messages, score)
+        - messages : liste de dict (peut être vide)
+        - score    : float ou None si non trouvé
+    """
+    if not stdout or not stdout.strip():
+        return [], None
+
+    try:
+        data = json.loads(stdout)
+    except json.JSONDecodeError:
+        return [], None
+
+    if not isinstance(data, dict):
+        return [], None
+
+    # Messages
+    raw_messages = data.get("messages", [])
+    messages: list[dict[str, Any]] = []
+    if isinstance(raw_messages, list):
+        messages = [m for m in raw_messages if isinstance(m, dict)]
+
+    # Score
+    stats = data.get("statistics", {})
+    score: float | None = None
+    if isinstance(stats, dict):
+        raw_score = stats.get("score")
+        if isinstance(raw_score, (int, float)):
+            score = float(raw_score)
+
+    return messages, score
 
 
 def error_result(
@@ -34,43 +80,8 @@ def error_result(
     )
 
 
-def parse_score(stderr: str) -> float | None:
-    """
-    Extrait le score pylint depuis stderr.
-
-    Retourne None si aucun score n'est détectable
-    (ex : erreur fatale avant calcul du score).
-    """
-    if not stderr:
-        return None
-    match = _SCORE_RE.search(stderr)
-    if match is None:
-        return None
-    try:
-        return float(match.group(1))
-    except ValueError:
-        return None
-
-
-def parse_messages(stdout: str) -> list[dict[str, Any]]:
-    """
-    Parse la sortie JSON de pylint.
-
-    Retourne une liste vide si stdout est vide ou invalide.
-    """
-    if not stdout or not stdout.strip():
-        return []
-    try:
-        data = json.loads(stdout)
-    except json.JSONDecodeError:
-        return []
-    if not isinstance(data, list):
-        return []
-    return [msg for msg in data if isinstance(msg, dict)]
-
-
 def _compute_stats(messages: list[dict[str, Any]]) -> dict[str, int]:
-    """Agrège les messages par type (convention, warning, error, refactor, fatal, info)."""
+    """Agrège les messages par type."""
     stats: dict[str, int] = {
         "convention": 0,
         "warning": 0,
@@ -101,13 +112,12 @@ def build_result(
     Construit le ToolResult final du tool run_pylint.
 
     Règles :
-        - si le score est introuvable → success=False (erreur fatale probable)
+        - si le score est introuvable → success=False
         - si score >= fail_under → success=True
         - sinon → success=False avec motif lisible
     """
-    messages = parse_messages(stdout)
+    messages, score = parse_json2(stdout)
     stats = _compute_stats(messages)
-    score = parse_score(stderr)
 
     if score is None:
         return ToolResult(
@@ -156,7 +166,6 @@ def build_result(
 
 __all__ = [
     "error_result",
-    "parse_score",
-    "parse_messages",
+    "parse_json2",
     "build_result",
 ]

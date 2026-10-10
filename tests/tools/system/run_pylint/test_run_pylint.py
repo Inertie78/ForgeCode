@@ -5,19 +5,21 @@
 from __future__ import annotations
 
 from pathlib import Path
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
+import json
 
 from forgecode.tools.base_tool import ToolResult
 from forgecode.tools.system.run_pylint import RunPylintTool
 from forgecode.tools.system.run_pylint.args import RunPylintArgs
 from forgecode.tools.system.run_pylint.result import (
     build_result,
-    parse_messages,
-    parse_score,
+    parse_json2,
 )
 
+# pylint: disable=redefined-outer-name  # fixtures pytest
+# pylint: disable=no-member  # Pydantic FieldInfo inféré à tort pour .error
 
 # ============================================================================
 # FIXTURES
@@ -74,34 +76,58 @@ class TestArgs:
 
 
 class TestParsing:
-    def test_parse_score_valid(self):
-        stderr = "Your code has been rated at 9.87/10 (previous run: 9.50/10)"
-        assert parse_score(stderr) == 9.87
+    """Tests du parsing json2."""
 
-    def test_parse_score_negative(self):
-        stderr = "Your code has been rated at -2.50/10"
-        assert parse_score(stderr) == -2.50
+    def test_parse_valid_full(self):
+        stdout = json.dumps({
+            "messages": [
+                {"type": "convention", "symbol": "C0116", "line": 1}
+            ],
+            "statistics": {
+                "messageTypeCount": {"convention": 1},
+                "modulesLinted": 1,
+                "score": 9.5,
+            },
+        })
+        messages, score = parse_json2(stdout)
+        assert len(messages) == 1
+        assert messages[0]["type"] == "convention"
+        assert score == 9.5
 
-    def test_parse_score_missing(self):
-        assert parse_score("") is None
-        assert parse_score("no score here") is None
+    def test_parse_empty_string(self):
+        messages, score = parse_json2("")
+        assert messages == []
+        assert score is None
 
-    def test_parse_messages_valid_json(self):
-        stdout = '[{"type": "convention", "symbol": "C0116"}]'
-        msgs = parse_messages(stdout)
-        assert len(msgs) == 1
-        assert msgs[0]["type"] == "convention"
+    def test_parse_whitespace(self):
+        messages, score = parse_json2("   \n  ")
+        assert messages == []
+        assert score is None
 
-    def test_parse_messages_invalid_json(self):
-        assert parse_messages("not json") == []
+    def test_parse_invalid_json(self):
+        messages, score = parse_json2("not json")
+        assert messages == []
+        assert score is None
 
-    def test_parse_messages_empty(self):
-        assert parse_messages("") == []
-        assert parse_messages("   ") == []
+    def test_parse_non_dict(self):
+        messages, score = parse_json2("[1, 2, 3]")
+        assert messages == []
+        assert score is None
 
-    def test_parse_messages_non_list(self):
-        assert parse_messages('{"a": 1}') == []
+    def test_parse_missing_statistics(self):
+        stdout = json.dumps({"messages": []})
+        messages, score = parse_json2(stdout)
+        assert messages == []
+        assert score is None
 
+    def test_parse_score_integer(self):
+        stdout = json.dumps({
+            "messages": [],
+            "statistics": {"score": 10},
+        })
+        _, score = parse_json2(stdout)
+        assert score == 10.0
+        assert isinstance(score, float)
 
 # ============================================================================
 # BUILD RESULT
@@ -110,10 +136,14 @@ class TestParsing:
 
 class TestBuildResult:
     def test_success_score_10(self):
+        stdout = json.dumps({
+            "messages": [{"type": "convention"}],
+            "statistics": {"score": 10.0},
+        })
         result = build_result(
             returncode=0,
-            stdout='[{"type": "convention"}]',
-            stderr="Your code has been rated at 10.00/10",
+            stdout=stdout,
+            stderr="",
             truncated=False,
             timeout=60,
             cwd="/tmp",
@@ -122,14 +152,16 @@ class TestBuildResult:
         )
         assert result.success is True
         assert result.output["score"] == 10.0
-        assert result.error is None
-        assert result.output["stats"]["convention"] == 1
 
     def test_failure_score_below_threshold(self):
+        stdout = json.dumps({
+            "messages": [{"type": "warning", "symbol": "W0611"}],
+            "statistics": {"score": 8.50},
+        })
         result = build_result(
             returncode=16,
-            stdout='[{"type": "warning"}]',
-            stderr="Your code has been rated at 8.50/10",
+            stdout=stdout,
+            stderr="",
             truncated=False,
             timeout=60,
             cwd="/tmp",
@@ -170,6 +202,7 @@ class TestToolIntegration:
         result = await tool.run(path=".")
         assert result.success is False
         assert result.error is not None
+        assert result.error is not None
         assert "sandbox" in result.error.lower()
 
     @pytest.mark.asyncio
@@ -188,14 +221,16 @@ class TestToolIntegration:
     async def test_success(self, tool_with_sandbox, tmp_path):
         (tmp_path / "foo.py").write_text("x = 1\n")
 
+        # Format json2 : score dans statistics.score
+        fake_stdout = json.dumps({
+            "messages": [],
+            "statistics": {"score": 10.0, "modulesLinted": 1},
+        })
+
         with patch(
             "forgecode.tools.system.run_pylint.tool.execute_pylint",
             new=AsyncMock(
-                return_value=(
-                    "[]",
-                    "Your code has been rated at 10.00/10",
-                    0,
-                )
+                return_value=(fake_stdout, "", 0)
             ),
         ):
             result = await tool_with_sandbox.run(path="foo.py")

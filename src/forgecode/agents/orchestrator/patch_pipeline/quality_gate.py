@@ -126,6 +126,18 @@ async def _safe_execute(
             metadata={"tool": name, "exception_type": type(exc).__name__},
         )
 
+def _tests_are_failure(res: ToolResult) -> bool:
+    """
+    Un run_tests est un échec SAUF si le statut est NO_TESTS.
+
+    NO_TESTS = aucun test n'a été collecté (cas légitime en bench :
+    pas de test_*.py dans le workspace). Ce n'est pas un échec de
+    qualité, juste une absence de vérification.
+    """
+    if res.success:
+        return False
+    status = res.metadata.get("status", "") if res.metadata else ""
+    return status != "NO_TESTS"
 
 def _aggregate(
     config: QualityGateConfig,
@@ -143,7 +155,7 @@ def _aggregate(
     if not xenon_res.success:
         failures.append(_format_xenon_failure(xenon_res, config))
 
-    if tests_res is not None and not tests_res.success:
+    if tests_res is not None and _tests_are_failure(tests_res):
         failures.append(_format_tests_failure(tests_res))
 
     passed = not failures

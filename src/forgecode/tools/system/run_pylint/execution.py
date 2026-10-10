@@ -1,6 +1,13 @@
 # tools/system/run_pylint/execution.py
 
-"""Exécution subprocess de pylint dans la sandbox."""
+"""Exécution subprocess de pylint dans la sandbox.
+
+Utilise `--output-format=json2` (pylint >= 2.16) qui expose :
+    - messages structurés (pour le rapport)
+    - statistics.score (score numérique direct)
+
+Un seul subprocess, pas de parsing fragile, pas de version-dépendance.
+"""
 
 from __future__ import annotations
 
@@ -18,17 +25,16 @@ async def execute_pylint(
     timeout: int,
 ) -> tuple[str, str, int] | ToolResult:
     """
-    Lance pylint sur `target` depuis `cwd` en mode JSON.
+    Lance pylint sur `target` depuis `cwd` en mode json2.
 
     Retourne :
-        (stdout, stderr, returncode) en cas de succès d'exécution
+        (stdout_json, stderr, returncode)
         ToolResult(success=False) si pylint n'a pas pu être lancé
         ou si timeout.
     """
     command = [
         "pylint",
-        "--output-format=json",
-        "--score=y",
+        "--output-format=json2",
         "--persistent=n",
         str(target),
     ]
