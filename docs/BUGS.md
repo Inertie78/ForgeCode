@@ -9,6 +9,7 @@ Documentation des bugs connus et de la dette technique restante.
 
 | # | Bug | Statut | Commit |
 |---|---|---|---|
+| 31 | Bench multi-modèles non discriminant (imports + scorer binaire) | ✅ Résolu | `8f2fd84` |
 | 24 | Pipeline multi-fichiers (`extract_to_file`) | ✅ Résolu | `5a954cb` |
 | 25 | Scoring multi-fichiers (score 0.46 → 0.86) | ✅ Résolu | `5d6bdc5` |
 | 26 | Quality gate sur `extract_to_file` | ✅ Résolu | `f2122cb` |
@@ -611,6 +612,105 @@ ne détectait pas les setups interleaved entre guards.
 applique déjà `_normalize_if_needed` inconditionnellement quand `args.normalize=True`,
 et `_build_metadata` retourne `changed=True` si `new_source != source`
 (cas normalize-only inclus). Le corner case décrit ne se reproduit plus.
+
+---
+
+## #31 — Bench multi-modèles : imports croisés + score granulaire
+
+**Statut** : ✅ Résolu (2026-10-10) — commit `8f2fd84`
+**Priorité** : 🔴 Critique (bench non discriminant)
+
+### Contexte
+
+Après Phase B (#22), on a lancé un bench multi-modèles sur
+`refactor_split` (Qwen 2.5 Coder 7b / 14b / 32b) pour mesurer
+objectivement l'apport de ForgeCode.
+
+**Constat initial** : les 3 modèles obtenaient **exactement le même
+score** (0.513), malgré des tailles de code différentes. Le bench
+n'était pas discriminant.
+
+### Diagnostic
+
+**3 bugs empilés** :
+
+**#31-a — Prompt incomplet (`refactor_split.json`)** :
+L'étape 4 (`extract_to_file` pour `utils.py`) demandait uniquement
+`from re import sub`, alors que `validate_user` utilise le type
+`User` (défini dans `models.py`) :
+
+```python
+def validate_user(user: User | None) -> bool:   # ← User non importé
+    ...
+```
+
+**Conséquence** : `import utils` plante avec `NameError: name 'User'
+is not defined` → **7 tests externes sur 17 échouent**.
+
+**#31-b — Scorer binaire** :
+`external_passed: bool` = tout ou rien. 7 tests ratés sur 17 → 0 sur
+**40% du score** (au lieu de 0.41 si granulaire).
+
+**#31-c — 32b non viable** :
+`qwen2.5-coder:32b` (21 GB) déborde la RTX 3060 12 GB → Ollama
+splitte **50/50 CPU/GPU** → 503 server busy sur timeout.
+
+### Solution
+
+**Fix #31-a — Prompt** :
+Ajouter `from models import User` dans les instructions de l'étape 4 :
+
+```json
+"instructions": "The 5 utility functions... Include imports:
+from re import sub, and from models import User (required for
+the validate_user type hint)."
+```
+
+Ajout aussi d'une section `IMPORTS NOTE` dans la description.
+
+**Fix #31-b — Scorer granulaire** :
+- `SandboxResult.external_score: Optional[float]` — ratio [0, 1]
+- `_parse_external_score()` — parse la sortie pytest (`17 passed, 7 failed`)
+- `_score_external_tests()` — utilise `external_score` si dispo,
+  fallback binaire sinon
+
+### Résultat
+
+**Bench multi-modèles final** (3 runs par modèle) :
+
+| Modèle | Avant | Après | `external_passed` | Verdict |
+|---|---|---|---|---|
+| `qwen2.5-coder:7b-instruct` | 0.513 | **0.913** | ✅ True | 🥇 Recommandé |
+| `qwen2.5-coder:14b-instruct-q4_K_M` | 0.513 | **0.913** | ✅ True | 🥈 Alternative |
+| `qwen2.5-coder:32b-instruct-q4_K_M` | 0.513 | **0.913** (avec préchargement) | ✅ True | 🚫 À éviter |
+
+**Score +0.400 par modèle.**
+
+**Le 32b n'est pas viable** sur RTX 3060 12 GB (50/50 CPU/GPU,
+5× plus lent, 503 Ollama).
+
+### Tests ajoutés
+
+- `test_scorer.py::TestScoreExternalTestsGranular` (6 tests)
+- `test_sandbox.py::TestExternalScoreGranular` (4 tests)
+- **+10 tests**
+
+### Vérifications
+
+- Bench `refactor_split` : 🎉 Aucune alerte
+- Pylint : 10.00/10
+- Pyright : 0 erreur
+- Pytest : **2611 passed**
+
+### Dette résiduelle
+
+- **#31-bis** : la mesure de qualité (`quality_metrics`) n'est pas
+  encore alimentée par le pipeline bench. Le scorer supporte le poids
+  `QUALITY=0.25` (opt-in), mais aucune métrique n'est calculée.
+  À faire dans une prochaine session.
+- **Discrimination limitée** : sur `refactor_split`, les 3 modèles se
+  valent (score plafonné à 0.913). Il faut des tâches **plus complexes**
+  pour vraiment les différencier.
 
 ---
 
