@@ -237,7 +237,7 @@ class GeneratePatchFromInstructionsTool(Tool):
         new_code = clean_llm_output(response_text)
 
         # Garde-fou : détecter les fragments (LLM qui ne suit pas le prompt)
-        if looks_like_fragment(new_code, old_code):
+        if looks_like_fragment(new_code, old_code, instructions):
             logger.warning(
                 "⚠️ [GeneratePatch] LLM produced a fragment instead of "
                 "the complete file. new_code=%d chars, old_code=%d chars",

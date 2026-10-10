@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+# pylint: disable=redefined-outer-name  # fixtures pytest
 
 # ---------------------------------------------------------------------------
 # PATCHES DE TEST

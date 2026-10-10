@@ -160,3 +160,64 @@ class TestCleanLlmOutputPreservesStructure:
         assert "Here is the refactored code" not in result
         assert "This class computes the area" not in result
         _assert_valid_python(result)
+
+class TestReductionInstructions:
+    """looks_like_fragment doit ignorer la taille si l'instruction
+    demande une réduction."""
+
+    def test_removes_classes_is_legitimate(self):
+        from forgecode.tools.patch.generate_patch_from_instructions.llm_output_cleaner import (
+            looks_like_fragment,
+        )
+        old_code = "class Foo:\n    pass\n" * 200  # 2900 chars
+        new_code = "x = 1\n"  # 6 chars
+        # SANS instruction de réduction → fragment
+        assert looks_like_fragment(new_code, old_code) is True
+        # AVEC instruction de réduction → légitime
+        assert looks_like_fragment(
+            new_code, old_code, "Remove the classes Foo"
+        ) is False
+
+    def test_extract_instruction_is_reduction(self):
+        from forgecode.tools.patch.generate_patch_from_instructions.llm_output_cleaner import (
+            looks_like_fragment,
+        )
+        old_code = "class A:\n    pass\n" * 100
+        new_code = "# empty"
+        assert looks_like_fragment(
+            new_code, old_code, "Extract the classes to another file"
+        ) is False
+
+    def test_french_reduction_keywords(self):
+        from forgecode.tools.patch.generate_patch_from_instructions.llm_output_cleaner import (
+            looks_like_fragment,
+        )
+        old_code = "class A:\n    pass\n" * 100
+        new_code = "# empty"
+        assert looks_like_fragment(
+            new_code, old_code, "Supprime les classes inutiles"
+        ) is False
+        assert looks_like_fragment(
+            new_code, old_code, "Retire les fonctions mortes"
+        ) is False
+
+    def test_add_instruction_still_detects_fragment(self):
+        """Une instruction d'ajout garde la détection stricte."""
+        from forgecode.tools.patch.generate_patch_from_instructions.llm_output_cleaner import (
+            looks_like_fragment,
+        )
+        old_code = "class Foo:\n    pass\n" * 100
+        new_code = "def tiny():\n    pass\n"
+        # Instruction d'ajout → détection normale
+        assert looks_like_fragment(
+            new_code, old_code, "Add a method multiply"
+        ) is True
+
+    def test_no_instruction_keeps_legacy_behavior(self):
+        """Sans instruction, comportement historique."""
+        from forgecode.tools.patch.generate_patch_from_instructions.llm_output_cleaner import (
+            looks_like_fragment,
+        )
+        old_code = "class Foo:\n    pass\n" * 100
+        new_code = "x = 1\n"
+        assert looks_like_fragment(new_code, old_code) is True

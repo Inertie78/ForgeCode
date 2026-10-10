@@ -178,11 +178,11 @@ def test_facade_validate_patch():
 
 def test_facade_validate_patch_paths(tmp_path: Path):
     tool = ApplyPatchTool()
-    patch = (
+    patch_str = (
         "--- a/file.py\n"
         "+++ b/file.py\n"
         "@@ -1,1 +1,1 @@\n"
         "-x\n"
         "+y\n"
     )
-    assert tool._validate_patch_paths(patch, str(tmp_path)) is None
+    assert tool._validate_patch_paths(patch_str, str(tmp_path)) is None

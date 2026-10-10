@@ -11,26 +11,29 @@ from .constants import CODE_FENCE, INVALID_TOKENS, PROMPT_MARKERS
 # Étapes de nettoyage (chacune reçoit et retourne str)
 # ---------------------------------------------------------
 
-def looks_like_fragment(code: str, old_code: str) -> bool:
+def looks_like_fragment(
+    code: str,
+    old_code: str,
+    instructions: str = "",
+) -> bool:
     """
     Détecte si `code` est un fragment plutôt qu'un fichier complet.
 
     Critères (conservateurs) :
         - Le code est beaucoup plus court que l'original (< 50%) alors
           que l'original était non trivial.
+        - SAUF si l'instruction demande explicitement une réduction
+          (remove, delete, extract, extrait, supprime, retire).
 
     Note : les anciens critères "indentation orpheline" et "perte
     d'entités top-level" ont été retirés — ils produisaient des faux
     positifs sur des fichiers valides (ex : classe avec méthode
     ajoutée, import déplacé dans une méthode).
 
-    Le cleaner a déjà validé la syntaxe Python avant d'appeler cette
-    fonction (via _is_valid_python), donc les fragments qui ne
-    parsent pas ont déjà été rejetés.
-
     Args:
-        code     : sortie nettoyée du LLM
-        old_code : code original du fichier
+        code         : sortie nettoyée du LLM
+        old_code     : code original du fichier
+        instructions : instructions envoyées au LLM (keyword scan)
 
     Returns:
         True si `code` ressemble à un fragment.
@@ -38,12 +41,42 @@ def looks_like_fragment(code: str, old_code: str) -> bool:
     if not code or not old_code:
         return False
 
+    # Une instruction de réduction justifie un fichier plus court
+    if _is_reduction_instruction(instructions):
+        return False
+
     # Seul critère conservé : longueur anormalement faible
-    # (vrai fragment = LLM qui n'a produit qu'une petite partie)
     if len(old_code) > 100 and len(code) < len(old_code) * 0.5:
         return True
 
     return False
+
+
+# Mots-clés qui signalent une opération légitimement réductrice
+_REDUCTION_KEYWORDS: tuple[str, ...] = (
+    "remove",
+    "delete",
+    "extract",
+    "suppress",
+    "retire",
+    "retirer",
+    "supprime",
+    "supprimer",
+    "extrai",
+    "extrait",
+    "extraire",
+    "enlève",
+    "enlever",
+    "élague",
+)
+
+
+def _is_reduction_instruction(instructions: str) -> bool:
+    """True si l'instruction demande de réduire le code."""
+    if not instructions:
+        return False
+    lowered = instructions.lower()
+    return any(kw in lowered for kw in _REDUCTION_KEYWORDS)
 
 def _remove_tokens(code: str) -> str:
     """Retire les tokens de transport."""

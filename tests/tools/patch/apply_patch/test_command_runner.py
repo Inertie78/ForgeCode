@@ -25,14 +25,14 @@ async def test_run_success():
             (0, "applied", ""),
         ]),
     ):
-        phase, returncode, stdout, stderr = await run_patch_command(
+        phase, returncode, _stdout, _stderr = await run_patch_command(
             temp_path="/tmp/x.patch",
             cwd="/tmp",
         )
 
     assert phase == "apply"
     assert returncode == 0
-    assert stdout == "applied"
+    assert _stdout == "applied"
 
 
 # ---------------------------------------------------------------------------
@@ -47,14 +47,14 @@ async def test_run_dry_run_failure():
         "forgecode.tools.patch.apply_patch.command_runner._run_single",
         new=AsyncMock(return_value=(1, "", "patch failed")),
     ):
-        phase, returncode, stdout, stderr = await run_patch_command(
+        phase, returncode, _stdout, _stderr = await run_patch_command(
             temp_path="/tmp/x.patch",
             cwd="/tmp",
         )
 
     assert phase == "dry-run"
     assert returncode == 1
-    assert stderr == "patch failed"
+    assert _stderr == "patch failed"
 
 
 # ---------------------------------------------------------------------------
@@ -72,14 +72,14 @@ async def test_run_apply_failure():
             (1, "", "apply error"),
         ]),
     ):
-        phase, returncode, stdout, stderr = await run_patch_command(
+        phase, returncode, _stdout, _stderr = await run_patch_command(
             temp_path="/tmp/x.patch",
             cwd="/tmp",
         )
 
     assert phase == "apply"
     assert returncode == 1
-    assert stderr == "apply error"
+    assert _stderr == "apply error"
 
 
 # ---------------------------------------------------------------------------
