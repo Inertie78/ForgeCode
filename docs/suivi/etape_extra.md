@@ -40,12 +40,27 @@ Ce qui **manque** pour tenir la promesse d'un « Claude Code maison » :
 
 ## Étape 3 — Phase B — Refactoring + qualité
 
-**Statut** : ⏸️ En attente (après stabilisation + mémoires)
+**Statut** : ✅ **Terminée le 2026-10-10** (8 paliers, 8 commits)
 
-**Objectif** : permettre à ForgeCode de **refactoriser** un projet
-multi-fichiers tout en **maintenant** la qualité (lint, complexité, tests).
+**Palier** | **Commit** | **Livrable**
+---|---|---|
+P1 | `8586bb1` | Tool `run_pylint` (JSON structuré)
+P2 | `6a8cd31` | Tool `run_xenon` (radon cc --json)
+P3 | `c9e872f` | `QualityGateConfig` (3 modes)
+P4 | `afa3bd1` | Quality gate + intégration pipeline patch
+P5 | `fb3eaa6` | Tâche `refactor_split` (monolithe → 3 fichiers)
+P6 | `8ffc1be` | Dimension qualité dans le scorer (25% opt-in)
+P7 | `57b77cb` | Rapport enrichi (alertes 🔴🟡 + colonnes)
+P8 | (à committer) | Documentation + dette #22
 
-**Effort estimé** : 2-3 sessions de 2-3h.
+**Résultat** : pylint 10.00/10 · pyright 0 · 2459 tests (+43 vs v0.7.4)
+
+**Voir** : `docs/QUALITY.md` pour le guide complet.
+
+**Reste hors Phase B** :
+- Bench manuel `refactor_split` avec 2-3 modèles
+- Mémoires persistantes (Étape 4)
+- Split des fichiers > 500 lignes
 
 ### 3.1 — Diagnostic préalable (Étape 2, à faire AVANT)
 

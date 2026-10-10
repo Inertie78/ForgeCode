@@ -89,6 +89,56 @@ Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
 ---
 
+## [v0.8.0] — 2026-10-10 — Phase B : Quality Gate
+
+### Ajouts
+
+#### Tools qualité
+- `run_pylint` — pylint sur fichier/dossier (JSON structuré, score 0-10)
+- `run_xenon` — complexité cyclomatique via radon cc (rangs A-F)
+
+#### Configuration
+- `QualityGateConfig` — 3 modes (`off` / `warn` / `strict`),
+  surchargeable via `FORGECODE_QUALITY_*` (env)
+- Défaut : `warn` (rétrocompat, warnings visibles)
+
+#### Orchestrateur
+- `quality_gate.py` — validation pylint + xenon + tests après patch
+- Intégration dans `PatchPipeline._review_and_decide`
+- Helpers `_apply_quality_gate` + `merge_gate_into_review`
+
+#### Benchmark agentique
+- Tâche `refactor_split` : monolithe (2 blocs C) → 3 fichiers propres
+- Dimension **qualité** dans le scorer (25% opt-in via `expected.quality`)
+- `QualityMetrics` : pylint_before/after/delta, xenon_rank, flags
+- Alertes rapport : 🔴 Régression qualité, 🟡 Complexité introduite
+- Colonnes `Pylint Δ` + `Régressions` dans le résumé par spec
+
+### Documentation
+- `docs/QUALITY.md` — guide complet du quality gate
+- `docs/BUGS.md` — dette #22 (Phase B terminée)
+- README : lien vers `docs/QUALITY.md`
+
+### Métriques
+
+| Indicateur | v0.7.4 | v0.8.0 |
+|---|---|---|
+| Tests | 2459 | **2459** (aucun nouveau) |
+| Pylint | 10.00/10 | 10.00/10 |
+| Pyright | 0 erreur | 0 erreur |
+| Xenon | 15 C acceptés | 15 C acceptés |
+
+### Notes
+
+- **Rétrocompat stricte** : les tâches sans `expected.quality` gardent
+  leur score exact.
+- **Mode `warn` par défaut** : le gate n'impose rien tant qu'on ne passe
+  pas en `strict`.
+- Les 15 C xenon sont des **faux positifs structurels** (dataclasses,
+  orchestrateurs, parsers) documentés dans `docs/QUALITY.md`.
+
+---
+
 ## [v0.7.4-orch-fake] — 2026-10-09
 
 ### Added

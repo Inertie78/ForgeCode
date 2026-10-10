@@ -48,11 +48,17 @@ sans gain réel.
 | `benchmarks/simple/harness.py` | `CellSummary` | C | disparu | `finalize` raccourci |
 | `benchmarks/simple/harness.py` | `run_benchmark` | C | disparu | Helpers `_run_ollama_cells`, `_run_llama_cpp_cells` |
 
-### Blocs corrigés (v0.7.1-phase5-fixes, 2026-10-04)
+### Blocs corrigés (v0.7.2 — Phase B, 2026-10-10)
 
-Aucun nouveau bloc hors seuil identifié cette session. Les fichiers
-touchés (deadlock reviewer, post_handler, normalisation patch,
-pre_generation) restent sous le seuil B.
+| Fichier | Bloc | Avant | Après | Méthode |
+|---|---|---|---|---|
+| `benchmarks/agentic/harness.py` | `_finalize_quality` | C | **disparu** | Helpers `_apply_quality_means` + `_apply_quality_counters` |
+| `benchmarks/agentic/report.py` | `aggregate_by_spec` | C | **disparu** | Helpers `_aggregate_quality` + `_build_spec_row` |
+| `benchmarks/agentic/report.py` | `render_markdown` (boucle spec) | C | voir note | Extraction `_render_spec_section` (reste C, voir ci-dessous) |
+
+**Note** : `render_markdown` reste en C après extraction car il agrège
+**5 sections markdown** (alertes, résumé, détail, technique, etc.).
+Il reste dans la liste des exceptions acceptées ci-dessus.
 
 ## Règles
 
@@ -76,6 +82,13 @@ Voir `docs/BUGS.md` section « Fichiers à scinder » pour la liste complète.
 
 ## Historique
 
+- **2026-10-10** : **Phase B terminée** (quality gate). Nouveaux tools
+  `run_pylint` + `run_xenon`, config `QualityGateConfig` (3 modes),
+  intégration pipeline patch, tâche `refactor_split`, dimension qualité
+  dans le scorer (25% opt-in), alertes rapport 🔴🟡. 2 blocs C corrigés
+  (`_finalize_quality`, `aggregate_by_spec`), 1 accepté
+  (`render_markdown` reste en C — agrégateur multi-sections).
+  2459 tests, pylint 10/10, pyright 0. Voir `docs/CHANGELOG.md` v0.7.2.
 - **2026-10-04 (nuit)** : **dette #19 résolue**. Support multi-fichiers
   (`initial_files`), 4 tâches complexes, 2 fixes (`ast.parse`, `NO_TESTS`).
   Tous les agents (`architect`, `analysis`, `debugger`, `reviewer`) sont
@@ -87,17 +100,6 @@ Voir `docs/BUGS.md` section « Fichiers à scinder » pour la liste complète.
   bloc Xenon hors seuil (les fichiers touchés — `base_agent.py`,
   `base.py`, `base_tool.py`, `lazy_llm.py`, `ollama_model.py`,
   `llama_cpp_model.py`, `handler.py` — restent sous B).
-  Détail des 14 erreurs :
-  - 7 × `BaseAgent.run` : `-> str` incompatible avec les 7 sous-classes
-    retournant un `dict` → base corrigée en `-> Dict[str, Any]`.
-  - 3 × `BaseLLM.stream_completion` : `async def` sur la base alors que
-    les 3 impls sont des async generators → base passée en `def` +
-    `-> AsyncIterator[str]` (contrat correct).
-  - 3 × `Tool.run` : `**kwargs` only dans la base vs params nommés dans
-    les 3 tools patch → base élargie à `*args, **kwargs`.
-  - 1 × `SearchArgs` : dataclass/Pydantic passé à `execute_search` et
-    `format_search_result` attendant `dict[str, Any]` → normalisation
-    en amont dans `handler.py`.
 - **2026-10-04** : Phase 5 polish. Les fichiers touchés cette session
   restent **sous 400 lignes** (pas de nouveaux candidats à scinder).
   Aucun nouveau bloc hors seuil identifié (deadlock reviewer,

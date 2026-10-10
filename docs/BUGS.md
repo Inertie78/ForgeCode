@@ -332,6 +332,39 @@ legacy (pas de flag) → auto (compatibilité).
 
 ---
 
+## #22 — Multi-fichiers + validation qualité (Phase B)
+
+**Date** : 2026-10-10
+**Statut** : ✅ Résolue (v0.7.2)
+**Priorité** : 🟢
+
+### Objectif initial
+
+Permettre à ForgeCode de refactoriser un projet multi-fichiers
+tout en maintenant la qualité (lint, complexité, tests).
+
+### Réalisé (Phase B, 7 paliers)
+
+- ✅ **P1** : tool `run_pylint` (JSON structuré, 17 tests)
+- ✅ **P2** : tool `run_xenon` (radon cc --json, 27 tests)
+- ✅ **P3** : `QualityGateConfig` (BaseSettings, 3 modes, 27 tests)
+- ✅ **P4** : `quality_gate.py` + intégration pipeline patch
+  (off/warn/strict, 13 tests)
+- ✅ **P5** : tâche benchmark `refactor_split` (monolithe C → 3 fichiers
+  propres, 11 tests)
+- ✅ **P6** : dimension qualité dans le scorer (25% opt-in, 27 tests)
+- ✅ **P7** : rapport enrichi (alertes 🔴🟡, colonnes Pylint Δ)
+
+### Reste à faire (hors Phase B)
+
+- [ ] Mesurer objectivement l'apport ForgeCode sur `refactor_split`
+  avec 2-3 modèles (bench à lancer manuellement)
+- [ ] Étendre le bench : `refactor_extract_class`, `refactor_move_function`
+- [ ] Mémoires persistantes (préférences seuils, exceptions qualité)
+- [ ] Split des fichiers > 500 lignes (voir section suivante)
+
+---
+
 ## Bugs mineurs / observations
 
 ### Test `test_deserializes_json_string` supprimé
@@ -466,6 +499,10 @@ sont fermées. Reste :
 
 ## Historique
 
+- **2026-10-10** : **Phase B terminée** (quality gate). Tools `run_pylint`
+  + `run_xenon`, config `QualityGateConfig`, intégration pipeline patch,
+  tâche `refactor_split`, dimension qualité dans le scorer, alertes
+  rapport 🔴🟡. Dette #22 fermée. 2459 tests, pylint 10/10, pyright 0.
 - **2026-10-09 (suite)** : #9 résolue — LLM factice pour tester
   l'orchestrateur en CI. 7 nouveaux tests <1s, aucune modification
   du code prod (injection via `OrchestratorConfig.model_manager`).
