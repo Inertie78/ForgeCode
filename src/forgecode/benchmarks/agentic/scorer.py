@@ -44,12 +44,25 @@ from forgecode.benchmarks.agentic.sandbox import SandboxResult
 
 DEFAULT_THRESHOLD = 0.7
 
-# Poids du score_final (explicites, constants, documentés)
-WEIGHT_SANDBOX        = 0.4   # critère principal : les tests du LLM passent
-WEIGHT_EXTERNAL_TESTS = 0.4   # vérité terrain : les tests externes passent
-WEIGHT_TESTS_COUNT    = 0.1   # respect de la spec (min_tests)
+# Poids du score_final — VERSION SANS quality (tâches historiques)
+# Score identique à celui d'avant l'introduction du quality gate.
+WEIGHT_SANDBOX        = 0.40  # critère principal : les tests du LLM passent
+WEIGHT_EXTERNAL_TESTS = 0.40  # vérité terrain : les tests externes passent
+WEIGHT_TESTS_COUNT    = 0.10  # respect de la spec (min_tests)
 WEIGHT_NAMING         = 0.05  # respect du nom de fonction/classe attendu
 WEIGHT_TYPES          = 0.05  # présence de type hints / docstring
+
+# Poids du score_final — VERSION AVEC quality (opt-in via expected.quality)
+# La dimension qualité remplace 25% du poids total.
+WEIGHT_QUALITY          = 0.25  # pylint + xenon (NOUVEAU)
+WEIGHT_SANDBOX_Q        = 0.30  # ajusté
+WEIGHT_EXTERNAL_TESTS_Q = 0.30  # ajusté
+WEIGHT_TESTS_COUNT_Q    = 0.05  # ajusté
+WEIGHT_NAMING_Q         = 0.05  # inchangé
+WEIGHT_TYPES_Q          = 0.05  # inchangé
+
+# Alerte de régression : pylint baisse de plus de ce seuil
+QUALITY_REGRESSION_THRESHOLD = 0.5
 
 # Score plafond si aucun test externe n'est fourni (fallback pénalisant)
 FALLBACK_NO_EXTERNAL_TESTS_MAX = 0.3
@@ -88,6 +101,103 @@ class _AgentsUsed(TypedDict):
 
 
 # ---------------------------------------------------------------------------
+# QUALITY METRICS
+# ---------------------------------------------------------------------------
+
+
+@dataclass
+class QualityMetrics:
+    """
+    Métriques qualité mesurées avant/après le workflow.
+
+    Alimenté par workflow_orch (via task["_quality_metrics"]).
+    Optional : absence → score qualité non applicable.
+    """
+
+    pylint_before: Optional[float] = None
+    pylint_after: Optional[float] = None
+    xenon_rank_before: Optional[str] = None
+    xenon_rank_after: Optional[str] = None
+
+    @property
+    def pylint_delta(self) -> Optional[float]:
+        """Différence pylint after - before, None si incomplet."""
+        if self.pylint_before is None or self.pylint_after is None:
+            return None
+        return round(self.pylint_after - self.pylint_before, 3)
+
+    @property
+    def improved(self) -> bool:
+        """True si le pylint s'est amélioré de > 0.5."""
+        delta = self.pylint_delta
+        return delta is not None and delta > QUALITY_REGRESSION_THRESHOLD
+
+    @property
+    def regressed(self) -> bool:
+        """True si le pylint a baissé de > 0.5."""
+        delta = self.pylint_delta
+        return delta is not None and delta < -QUALITY_REGRESSION_THRESHOLD
+
+    @property
+    def complexity_introduced(self) -> bool:
+        """True si la complexité a augmenté (rank after > rank before)."""
+        if self.xenon_rank_before is None or self.xenon_rank_after is None:
+            return False
+        try:
+            before = "ABCDEF".index(self.xenon_rank_before)
+            after = "ABCDEF".index(self.xenon_rank_after)
+        except ValueError:
+            return False
+        return after > before
+
+    @property
+    def score(self) -> float:
+        """
+        Score [0, 1] de la dimension qualité.
+
+        Règles :
+            1.0 : pylint_after >= 10.0 ET xenon_after <= B
+            0.5 : un seul des deux critères satisfait
+            0.0 : aucun (ou données manquantes)
+        """
+        if self.pylint_after is None or self.xenon_rank_after is None:
+            return 0.0
+
+        pylint_ok = self.pylint_after >= 10.0
+        xenon_ok = self.xenon_rank_after in ("A", "B")
+
+        if pylint_ok and xenon_ok:
+            return 1.0
+        if pylint_ok or xenon_ok:
+            return 0.5
+        return 0.0
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "pylint_before": self.pylint_before,
+            "pylint_after": self.pylint_after,
+            "pylint_delta": self.pylint_delta,
+            "xenon_rank_before": self.xenon_rank_before,
+            "xenon_rank_after": self.xenon_rank_after,
+            "improved": self.improved,
+            "regressed": self.regressed,
+            "complexity_introduced": self.complexity_introduced,
+            "score": self.score,
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any] | None) -> "QualityMetrics | None":
+        """Reconstruit un QualityMetrics depuis un dict, None si vide."""
+        if not isinstance(data, dict) or not data:
+            return None
+        return cls(
+            pylint_before=data.get("pylint_before"),
+            pylint_after=data.get("pylint_after"),
+            xenon_rank_before=data.get("xenon_rank_before"),
+            xenon_rank_after=data.get("xenon_rank_after"),
+        )
+
+# ---------------------------------------------------------------------------
 # ENTRÉE
 # ---------------------------------------------------------------------------
 
@@ -120,7 +230,7 @@ class WorkflowStep:
 
 
 @dataclass
-class WorkflowScore:
+class WorkflowScore: # pylint: disable=too-many-instance-attributes
     """
     Score agrégé d'un workflow complet.
 
@@ -152,6 +262,12 @@ class WorkflowScore:
     analysis_used: bool = False
     debugger_used: bool = False
     reviewer_used: bool = False
+
+    # --- Phase 6 : qualité (dimension pylint/xenon) ---
+    quality_metrics: Optional[QualityMetrics] = None
+    quality_regression: bool = False
+    complexity_introduced: bool = False
+    quality_improved: bool = False
 
     # --- Coût ---
     turns: int = 0
@@ -190,6 +306,14 @@ class WorkflowScore:
             "turns": self.turns,
             "total_time_s": round(self.total_time_s, 3),
             "total_tokens": self.total_tokens,
+            "quality_metrics": (
+                self.quality_metrics.to_dict()
+                if self.quality_metrics is not None
+                else None
+            ),
+            "quality_regression": self.quality_regression,
+            "complexity_introduced": self.complexity_introduced,
+            "quality_improved": self.quality_improved,
             "details": list(self.details),
         }
 
@@ -271,15 +395,23 @@ def _score_external_tests(
     return 1.0 if external_passed else 0.0
 
 
+def _has_quality_spec(task: dict[str, Any]) -> bool:
+    """True si la tâche déclare expected.quality."""
+    expected = task.get("expected", {}) or {}
+    return isinstance(expected.get("quality"), dict)
+
+
 def _compute_score_final(
     final_step: Optional[WorkflowStep],
     task: dict[str, Any],
+    quality_metrics: Optional[QualityMetrics] = None,
 ) -> tuple[bool, float]:
     """
     Calcule (success_final, score_final) à partir de l'étape finale.
 
-    L'étape finale est celle dont la sandbox porte le verdict ultime
-    (généralement le dernier coder ou le debugger).
+    Si la tâche déclare expected.quality ET que quality_metrics est
+    disponible, la dimension qualité est activée (25% du poids).
+    Sinon, les poids historiques sont utilisés (rétrocompat stricte).
     """
     if final_step is None or final_step.sandbox is None:
         return False, 0.0
@@ -287,9 +419,6 @@ def _compute_score_final(
     expected = task.get("expected", {}) or {}
     sandbox = final_step.sandbox
     code = final_step.code or ""
-
-    # On a besoin des tests pour le critère min_tests → on les cherche
-    # dans details si absents ici. Pour l'instant on utilise la tâche.
     tests = task.get("_generated_tests", "") or ""
 
     c_sandbox = 1.0 if sandbox.passed else 0.0
@@ -298,13 +427,28 @@ def _compute_score_final(
     c_naming = _score_naming(code, expected)
     c_types = _score_types(code)
 
-    score = (
-        WEIGHT_SANDBOX          * c_sandbox
-        + WEIGHT_EXTERNAL_TESTS * c_external
-        + WEIGHT_TESTS_COUNT    * c_tests
-        + WEIGHT_NAMING         * c_naming
-        + WEIGHT_TYPES          * c_types
-    )
+    # Activer la dimension qualité si (a) la tâche la déclare et
+    # (b) les métriques sont disponibles.
+    use_quality = _has_quality_spec(task) and quality_metrics is not None
+
+    if use_quality:
+        c_quality = quality_metrics.score  # type: ignore[union-attr]
+        score = (
+            WEIGHT_SANDBOX_Q          * c_sandbox
+            + WEIGHT_EXTERNAL_TESTS_Q * c_external
+            + WEIGHT_QUALITY          * c_quality
+            + WEIGHT_TESTS_COUNT_Q    * c_tests
+            + WEIGHT_NAMING_Q         * c_naming
+            + WEIGHT_TYPES_Q          * c_types
+        )
+    else:
+        score = (
+            WEIGHT_SANDBOX          * c_sandbox
+            + WEIGHT_EXTERNAL_TESTS * c_external
+            + WEIGHT_TESTS_COUNT    * c_tests
+            + WEIGHT_NAMING         * c_naming
+            + WEIGHT_TYPES          * c_types
+        )
 
     # Fallback pénalisant : pas de tests externes → score plafonné
     if not expected.get("external_tests"):
@@ -401,6 +545,22 @@ def _compute_agents_used(task: dict[str, Any]) -> _AgentsUsed:
 # API PUBLIQUE
 # ---------------------------------------------------------------------------
 
+def _compute_quality_fields(
+    quality_metrics: Optional[QualityMetrics],
+) -> dict[str, Any]:
+    """Prépare les 4 champs qualité pour WorkflowScore."""
+    return {
+        "quality_metrics": quality_metrics,
+        "quality_regression": bool(
+            quality_metrics and quality_metrics.regressed
+        ),
+        "complexity_introduced": bool(
+            quality_metrics and quality_metrics.complexity_introduced
+        ),
+        "quality_improved": bool(
+            quality_metrics and quality_metrics.improved
+        ),
+    }
 
 def score_workflow(
     steps: list[WorkflowStep],
@@ -428,7 +588,15 @@ def score_workflow(
         if step.sandbox is not None:
             final_step = step
 
-    success_final, score_final = _compute_score_final(final_step, task)
+    # Phase 6 : reconstruire les métriques qualité si présentes
+    quality_metrics = QualityMetrics.from_dict(
+        task.get("_quality_metrics")
+    )
+
+    success_final, score_final = _compute_score_final(
+        final_step, task, quality_metrics,
+    )
+
     errors_found, errors_fixed = _compute_errors(steps)
     false_positives = _compute_false_positives(steps)
 
@@ -474,6 +642,7 @@ def score_workflow(
         details=details,
         **reviewer_signals,
         **agents_used,
+        **_compute_quality_fields(quality_metrics),
     )
 
 
@@ -490,4 +659,12 @@ __all__ = [
     "WEIGHT_TYPES",
     "STEP_CODER",
     "STEP_DEBUGGER",
+    "QualityMetrics",
+    "WEIGHT_QUALITY",
+    "WEIGHT_SANDBOX_Q",
+    "WEIGHT_EXTERNAL_TESTS_Q",
+    "WEIGHT_TESTS_COUNT_Q",
+    "WEIGHT_NAMING_Q",
+    "WEIGHT_TYPES_Q",
+    "QUALITY_REGRESSION_THRESHOLD",
 ]

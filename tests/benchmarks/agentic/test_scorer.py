@@ -422,6 +422,11 @@ class TestToDict:
             "analysis_used",
             "debugger_used",
             "reviewer_used",
+            # Phase 6 : qualité
+            "quality_metrics",
+            "quality_regression",
+            "complexity_introduced",
+            "quality_improved",
         }
 
     def test_score_rounded_with_external(self):
