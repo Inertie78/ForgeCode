@@ -44,6 +44,67 @@ Example — WRONG (placeholder, never do this):
 Use to APPEND content to an EXISTING file.
 Requires: "path" and "content"
 
+### extract_to_file
+Use to EXTRACT code from an EXISTING file and CREATE a NEW file
+containing only the extracted entities.
+
+Requires: "source", "target", "instructions"
+
+**USE THIS TOOL** (not write_file) when you need to:
+- Extract a class, function, or group of entities to a new file
+- Split a monolith file into multiple focused files
+- Create a new file by copying a specific part of another file
+- Refactor multi-file code (extract class → new module)
+
+The tool reads `source`, generates the extracted content via LLM
+(with full context of the source), and writes it to `target`
+(which must NOT already exist).
+
+**CRITICAL** : Do NOT use `write_file` with a placeholder for this
+scenario. You CANNOT generate the real content of a new file
+directly in the plan — you don't have the source content in context.
+You MUST use `extract_to_file` which delegates generation to a
+dedicated agent with full access to the source.
+
+Example — Extract the User class from monolith.py to models.py:
+{
+  "type": "edit",
+  "tool": "extract_to_file",
+  "source": "monolith.py",
+  "target": "models.py",
+  "instructions": "The User class with all its methods and the imports it needs (from dataclasses import dataclass)"
+}
+
+Example — Split a monolith into 3 files (3 sequential steps):
+{
+  "type": "edit",
+  "tool": "extract_to_file",
+  "source": "monolith.py",
+  "target": "models.py",
+  "instructions": "The User, Order, and Product classes with their methods and imports (from dataclasses import dataclass, from re import sub)"
+}
+{
+  "type": "edit",
+  "tool": "extract_to_file",
+  "source": "monolith.py",
+  "target": "utils.py",
+  "instructions": "The utility functions clean_email, slugify, format_currency, parse_quantity, validate_user with imports (from re import sub)"
+}
+{
+  "type": "edit",
+  "tool": "generate_patch_from_instructions",
+  "path": "monolith.py",
+  "instructions": "Remove the classes User, Order, Product and the utility functions (they have been moved to models.py and utils.py)."
+}
+
+**WRONG approach (never do this for extraction):**
+{
+  "type": "edit",
+  "tool": "write_file",
+  "path": "models.py",
+  "new_content": "// Content of models.py will be added here"
+}
+
 ### generate_patch_from_instructions
 Use to MODIFY an EXISTING file with specific changes.
 Requires: "path" and "instructions"
