@@ -12,7 +12,8 @@ Flow :
     2. Appeler tool.run(source, target, instructions, language)
     3. Récupérer le contenu généré (result.output)
     4. Écrire le contenu dans target (création, pas de backup)
-    5. Retourner JSON de succès
+    5. Exécuter le quality gate sur le fichier créé
+    6. Retourner JSON de succès
 
 Le tool ne touche PAS le système de fichiers côté target : il lit
 uniquement la source et appelle le LLM. L'écriture est la
@@ -27,6 +28,7 @@ from pathlib import Path
 from typing import Any
 
 from forgecode.core.logger import LoggerManager
+from forgecode.core.quality_config import get_quality_config
 
 from ..constants import (
     INSTRUCTIONS_KEY,
@@ -128,10 +130,12 @@ class ExtractToFileHandler(BaseEditTool):
         meta: dict[str, Any],
     ) -> str:
         """
-        Exécute le tool, puis écrit le contenu dans target.
+        Exécute le tool, écrit le contenu dans target,
+        puis exécute le quality gate sur le fichier créé.
 
-        Étape supplémentaire par rapport à BaseEditTool.run() :
-        l'écriture effective du fichier target (le tool ne le fait pas).
+        Étapes supplémentaires par rapport à BaseEditTool.run() :
+            - écriture effective du fichier target
+            - exécution du quality gate sur target
         """
         # 1. Validation
         error = self.validate(step)
@@ -186,12 +190,106 @@ class ExtractToFileHandler(BaseEditTool):
         if write_error is not None:
             return self.build_error(write_error, "write_failed")
 
-        # 6. Timeline
+        # 6. Quality gate sur le fichier créé
+        gate_error = await self._run_quality_gate(
+            orch=orch,
+            step=step,
+            meta=meta,
+        )
+        if gate_error is not None:
+            return self.build_error(gate_error, "quality_gate_failed")
+
+        # 7. Timeline
         message = self.get_timeline_message(step)
         meta.setdefault("timeline", []).append(message)
 
-        # 7. Retour JSON de succès
+        # 8. Retour JSON de succès
         return self.build_success(result, step)
+
+    # ------------------------------------------------------------------
+    # QUALITY GATE
+    # ------------------------------------------------------------------
+
+    async def _run_quality_gate(
+        self,
+        orch: Any,
+        step: dict[str, Any],
+        meta: dict[str, Any],
+    ) -> str | None:
+        """
+        Exécute le quality gate sur le fichier cible.
+
+        Retourne None si OK ou si le mode est off/warn.
+        Retourne un message d'erreur si mode strict + échec.
+
+        Le résultat est stocké dans meta["quality_gate"] pour audit.
+        """
+        config = get_quality_config()
+
+        # Mode off : skip total
+        if not config.enabled:
+            return None
+
+        tools = getattr(orch, "tools", None)
+        if tools is None:
+            logger.debug(
+                "🔧 [ExtractToFile] No tools, skipping quality gate"
+            )
+            return None
+
+        target = step.get(TARGET_KEY, "")
+        if not target:
+            return None  # déjà validé plus haut
+
+        # Import local pour éviter les cycles
+        # (quality_gate importe des tools qui peuvent importer ce module)
+        from forgecode.agents.orchestrator.patch_pipeline.quality_gate import (
+            run_quality_gate,
+        )
+
+        try:
+            gate = await run_quality_gate(
+                tools=tools,
+                config=config,
+                changed_paths=[target],
+            )
+        except Exception as exc:  # noqa: BLE001 — pylint: disable=broad-except
+            logger.warning(
+                "⚠️ [ExtractToFile] Quality gate crashed for %s: %s",
+                target, exc,
+            )
+            return None  # on ne bloque pas sur un crash du gate
+
+        # Enregistrer le résultat dans meta (audit)
+        meta["quality_gate"] = {
+            "passed": gate.passed,
+            "mode": gate.mode,
+            "skipped": gate.skipped,
+            "reason": gate.reason,
+            "details": gate.details,
+        }
+
+        if gate.passed:
+            logger.info(
+                "✅ [ExtractToFile] Quality gate passed for %s",
+                target,
+            )
+            return None
+
+        # Échec
+        if config.strict:
+            logger.warning(
+                "🔴 [ExtractToFile] Quality gate REJECTED %s :\n%s",
+                target, gate.reason,
+            )
+            return f"Quality gate failed for {target}: {gate.reason}"
+
+        # Mode warn : on log mais on accepte
+        logger.info(
+            "🟡 [ExtractToFile] Quality gate warnings (warn) %s :\n%s",
+            target, gate.reason,
+        )
+        return None
 
     # ------------------------------------------------------------------
     # WRITE TARGET
