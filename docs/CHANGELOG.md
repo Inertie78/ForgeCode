@@ -89,6 +89,61 @@ Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
 ---
 
+## [v0.8.3] — 2026-10-10 — Bench multi-modèles + scorer granulaire
+
+### Ajouté
+
+- **Scorer granulaire** (`external_score: Optional[float]`) :
+  ratio [0, 1] des tests externes passés au lieu d'un booléen binaire
+- **`_parse_external_score()`** : parse la sortie pytest
+  (`17 passed, 7 failed` → 0.708)
+- **`SandboxResult.external_score`** : nouveau champ propagé dans
+  `to_dict()`
+- **Section `IMPORTS NOTE`** dans `refactor_split.json` : clarifie
+  les dépendances inter-fichiers
+- **10 tests** : `TestScoreExternalTestsGranular` (6) +
+  `TestExternalScoreGranular` (4)
+
+### Corrigé
+
+- **#31** : `refactor_split.json` demandait pas `from models import User`
+  dans `utils.py` → `NameError` → 7 tests externes échouaient → score
+  plafonné à 0.513 pour tous les modèles
+- **`_score_external_tests`** : utilise désormais `external_score`
+  granulaire si disponible, fallback binaire sinon
+
+### Résultat bench multi-modèles
+
+| Modèle | Score | `external` | Verdict |
+|---|---|---|---|
+| `qwen2.5-coder:7b-instruct` | **0.913** | ✅ | 🥇 Recommandé |
+| `qwen2.5-coder:14b-instruct-q4_K_M` | **0.913** | ✅ | 🥈 Alternative |
+| `qwen2.5-coder:32b-instruct-q4_K_M` | **0.913** | ✅ | 🚫 50/50 CPU/GPU |
+
+**Score +0.400** pour chaque modèle vs avant le fix.
+
+### Documentation
+
+- `docs/BENCH.md` — guide complet + résultats multi-modèles
+
+### Métriques
+
+| Indicateur | v0.8.2 | v0.8.3 |
+|---|---|---|
+| Tests | 2601 | **2611** (+10) |
+| Pylint | 10.00/10 | 10.00/10 |
+| Pyright | 0 erreur | 0 erreur |
+| Score bench `refactor_split` | 0.513 | **0.913** |
+
+### Notes
+
+- **Rétrocompat stricte** : les tâches sans `external_score` gardent
+  leur score binaire historique.
+- **#31-bis (dette)** : la dimension `QUALITY` (25% opt-in) n'est pas
+  encore alimentée par le pipeline bench.
+
+---
+
 ## v0.8.2 — 2026-10-10
 
 ### Ajouté
