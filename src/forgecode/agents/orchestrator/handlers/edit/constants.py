@@ -31,6 +31,7 @@ SOURCE_KEY: str = "source"
 TARGET_KEY: str = "target"
 LANGUAGE_KEY: str = "language"
 MAX_RANK_KEY: str = "max_rank"
+NORMALIZE_KEY: str = "normalize"
 
 # ---------------------------------------------------------------------------
 # ERROR MESSAGES

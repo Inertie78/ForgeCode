@@ -9,7 +9,7 @@ complexes (pattern guards + corps) en helpers.
 Flow :
     1. Valider path + max_rank
     2. Backup du fichier original
-    3. Appeler tool.run(path, max_rank) → contenu refactoré
+    3. Appeler tool.run(path, max_rank, normalize) → contenu refactoré
     4. Si changed=True → écrire le nouveau contenu
     5. Quality gate sur le fichier refactoré (si écrit)
     6. Retour JSON de succès
@@ -29,6 +29,7 @@ from forgecode.core.quality_config import get_quality_config
 
 from ..constants import (
     MAX_RANK_KEY,
+    NORMALIZE_KEY,
     PATH_KEY,
     TIMELINE_AUTO_REFACTOR_TEMPLATE,
 )
@@ -74,6 +75,11 @@ class AutoRefactorHandler(BaseEditTool):
         max_rank = step.get(MAX_RANK_KEY)
         if max_rank:
             args["max_rank"] = max_rank
+
+        # Normalisation AST (opt-in via le step)
+        if step.get(NORMALIZE_KEY):
+            args["normalize"] = True
+
         return args
 
     # ------------------------------------------------------------------
@@ -333,6 +339,8 @@ class AutoRefactorHandler(BaseEditTool):
                 "changed": metadata.get("changed", False),
                 "split_count": metadata.get("split_count", 0),
                 "skipped_count": metadata.get("skipped_count", 0),
+                "iterations": metadata.get("iterations", 0),
+                "normalized": metadata.get("normalized", False),
                 "max_rank": step.get(MAX_RANK_KEY, "B"),
             },
             ensure_ascii=False,

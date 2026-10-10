@@ -46,7 +46,10 @@ _RANK_THRESHOLDS: dict[str, int] = {
 # Nombre minimal de guards consécutifs pour considérer un split
 _MIN_GUARDS = 2
 
-# Nombre minimal de statements dans la phase 2 (corps)
+# Nombre minimal de statements dans la phase 2 (corps).
+# 3 = évite les splits qui produisent un helper trivial
+# (`return True` seul) — ces cas ne réduisent pas vraiment la complexité.
+# Documenté : dette #29-bis (split en cascade) pour cc=11 résiduel.
 _MIN_PHASE2_STATEMENTS = 3
 
 
@@ -282,35 +285,51 @@ def _is_guard(node: ast.stmt) -> Optional[Guard]:
     )
 
 
+def _is_setup_statement(stmt: ast.stmt) -> bool:
+    """
+    Détecte un "setup statement" : une assignation simple ou
+    un unpacking.
+
+    Note (dette #29-bis) : on accepte les setups AVANT le 1er guard
+    (nécessaire pour les helpers comme `_is_valid_check` qui commencent
+    par `parts = ...`). MAIS on ne les absorbe PAS au milieu des guards,
+    pour éviter de vider le body.
+
+    En pratique, ce helper n'est utilisé QUE pour les statements
+    AVANT le 1er guard (voir _detect_guard_block).
+    """
+    return isinstance(stmt, (ast.Assign, ast.AnnAssign))
+
+
 def _detect_guard_block(
     body: list[ast.stmt],
 ) -> tuple[list[Guard], int]:
     """
     Détecte le bloc de guards consécutifs au début du body.
-
-    Skip les docstrings en début de fonction.
-
-    Returns:
-        (guards, consumed) où consumed est le nombre de statements
-        consommés (docstrings + guards).
+    ...
     """
     guards: list[Guard] = []
     consumed = 0
 
     for stmt in body:
-        # Skip les docstrings UNIQUEMENT avant le premier guard
         if _is_docstring(stmt) and not guards:
             consumed += 1
             continue
 
         guard = _is_guard(stmt)
-        if guard is None:
-            break
-        guards.append(guard)
-        consumed += 1
+        if guard is not None:
+            guards.append(guard)
+            consumed += 1
+            continue
+
+        # Setup uniquement AVANT le 1er guard
+        if _is_setup_statement(stmt) and not guards:
+            consumed += 1
+            continue
+
+        break
 
     return guards, consumed
-
 
 # ============================================================================
 # ANALYSE PRINCIPALE
@@ -465,10 +484,30 @@ def _find_parent_class(
     return None
 
 
+def normalize_ast(source: str) -> str | None:
+    """
+    Normalise l'AST d'un source Python via ast.parse + ast.unparse.
+
+    Effets :
+        - Retire les parenthèses superflues : return (True) → return True
+        - Normalise l'indentation
+        - Supprime les commentaires (⚠️)
+
+    Returns:
+        Le source normalisé, ou None si le source est invalide.
+    """
+    try:
+        tree = ast.parse(source)
+        return ast.unparse(tree)
+    except SyntaxError:
+        return None
+
+
 __all__ = [
     "FunctionContext",
     "FunctionPattern",
     "Guard",
     "detect_complex_functions",
     "analyze_function",
+    "normalize_ast",
 ]
