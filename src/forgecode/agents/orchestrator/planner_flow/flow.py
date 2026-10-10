@@ -387,7 +387,10 @@ async def _run_iteration(
 
     await _maybe_run_architect(orch, ctx, plan, meta)
 
-    prepared_plan, prepare_error = prepare_plan(plan)
+    prepared_plan, prepare_error = prepare_plan(
+        plan,
+        user_input=getattr(ctx, "user_input", "") or "",
+    )
 
     if prepare_error is not None:
         return (

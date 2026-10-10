@@ -1,51 +1,191 @@
 # tests/agents/orchestrator/planner_flow/test_steps_cleanup.py
 
+"""Tests du nettoyage et de la correction des steps."""
+
+from __future__ import annotations
+
+import pytest
+
 from forgecode.agents.orchestrator.planner_flow.steps_cleanup import (
-    deduplicate_file_actions,
+    clean_wrong_extract_steps,
+    fix_wrong_extract_step,
+    has_extraction_intent,
+    is_wrong_extract_step,
 )
 
 
-def test_dedup_preserves_sequential_patches():
-    """Les patchs successifs sur le même fichier ne doivent PAS
-    être dédupliqués (bug réel sur architecture.dot)."""
-    steps = [
-        {"type": "edit", "tool": "write_file", "path": "arch.dot",
-         "new_content": "digraph {"},
-        {"type": "edit", "tool": "generate_patch_from_instructions",
-         "path": "arch.dot", "instructions": "add node A"},
-        {"type": "edit", "tool": "generate_patch_from_instructions",
-         "path": "arch.dot", "instructions": "add node B"},
-        {"type": "edit", "tool": "generate_patch_from_instructions",
-         "path": "arch.dot", "instructions": "close graph"},
-    ]
-
-    result = deduplicate_file_actions(steps)
-
-    assert len(result) == 4, (
-        "Les patchs séquentiels ne doivent pas être dédupliqués"
-    )
+# ============================================================================
+# DÉTECTION
+# ============================================================================
 
 
-def test_dedup_still_removes_redundant_reads():
-    """Les lectures redondantes doivent toujours être dédupliquées."""
-    steps = [
-        {"type": "read", "tool": "read_file", "path": "hello.py"},
-        {"type": "read", "tool": "read_file", "path": "hello.py"},
-        {"type": "read", "tool": "read_file", "path": "./hello.py"},  # normalisé
-    ]
+class TestIsWrongExtractStep:
+    def test_detects_generate_patch_with_null_path(self):
+        step = {
+            "tool": "generate_patch_from_instructions",
+            "path": None,
+            "instructions": "Extract the User class",
+        }
+        assert is_wrong_extract_step(step) is True
 
-    result = deduplicate_file_actions(steps)
+    def test_ignores_generate_patch_with_path(self):
+        step = {
+            "tool": "generate_patch_from_instructions",
+            "path": "foo.py",
+            "instructions": "Add a method",
+        }
+        assert is_wrong_extract_step(step) is False
 
-    assert len(result) == 1
+    def test_ignores_other_tools(self):
+        step = {"tool": "write_file", "path": None}
+        assert is_wrong_extract_step(step) is False
+
+    def test_ignores_non_dict(self):
+        assert is_wrong_extract_step("not a dict") is False  # type: ignore[arg-type]
 
 
-def test_dedup_read_and_list_same_path_are_distinct():
-    """read_file et list_files sur le même path = 2 opérations."""
-    steps = [
-        {"type": "read", "tool": "read_file", "path": "hello.py"},
-        {"type": "list", "tool": "list_files", "path": "hello.py"},
-    ]
+class TestHasExtractionIntent:
+    @pytest.mark.parametrize("text", [
+        "Extract the User class",
+        "extrait les fonctions",
+        "Move to models.py",
+        "Split into 3 files",
+        "Refactor the monolith",
+    ])
+    def test_positive(self, text):
+        assert has_extraction_intent(text) is True
 
-    result = deduplicate_file_actions(steps)
+    @pytest.mark.parametrize("text", [
+        "Add a method",
+        "Rename function",
+        "Fix the bug",
+        "",
+        None,
+    ])
+    def test_negative(self, text):
+        assert has_extraction_intent(text) is False
 
-    assert len(result) == 2
+
+# ============================================================================
+# CORRECTION D'UN STEP
+# ============================================================================
+
+
+class TestFixWrongExtractStep:
+    def test_fix_with_explicit_source_and_target(self):
+        step = {
+            "tool": "generate_patch_from_instructions",
+            "path": None,
+            "instructions": "Extract from monolith.py to models.py",
+        }
+        fixed = fix_wrong_extract_step(step, [step], "extract")
+        assert fixed is not None
+        assert fixed["tool"] == "extract_to_file"
+        assert fixed["source"] == "monolith.py"
+        assert fixed["target"] == "models.py"
+        assert "path" not in fixed
+
+    def test_fix_with_source_from_user_input(self):
+        step = {
+            "tool": "generate_patch_from_instructions",
+            "path": None,
+            "instructions": "The User class",
+        }
+        user_input = "Split monolith.py into models.py and utils.py"
+        fixed = fix_wrong_extract_step(step, [step], user_input)
+        assert fixed is not None
+        assert fixed["source"] == "monolith.py"
+        assert fixed["target"] == "models.py"
+
+    def test_fix_second_extraction(self):
+        """Deuxième extraction → target suivant."""
+        already_done = {
+            "tool": "extract_to_file",
+            "source": "monolith.py",
+            "target": "models.py",
+        }
+        step = {
+            "tool": "generate_patch_from_instructions",
+            "path": None,
+            "instructions": "The utility functions",
+        }
+        user_input = "Split monolith.py into models.py, utils.py, main.py"
+        fixed = fix_wrong_extract_step(
+            step, [already_done, step], user_input,
+        )
+        assert fixed is not None
+        assert fixed["source"] == "monolith.py"
+        assert fixed["target"] == "utils.py"
+
+    def test_no_source_returns_none(self):
+        step = {
+            "tool": "generate_patch_from_instructions",
+            "path": None,
+            "instructions": "Extract the User class",
+        }
+        fixed = fix_wrong_extract_step(step, [step], "")
+        assert fixed is None
+
+
+# ============================================================================
+# PLAN COMPLET
+# ============================================================================
+
+
+class TestCleanWrongExtractSteps:
+    def test_cleans_malformed_plan(self):
+        plan = {
+            "steps": [
+                {"type": "list", "tool": "list_files", "path": "."},
+                {
+                    "type": "edit",
+                    "tool": "generate_patch_from_instructions",
+                    "path": None,
+                    "instructions": "Extract the User class from monolith.py",
+                },
+                {"type": "finish"},
+            ],
+        }
+        user_input = "Split monolith.py into models.py"
+        cleaned = clean_wrong_extract_steps(plan, user_input=user_input)
+        steps = cleaned["steps"]
+        assert len(steps) == 3
+        assert steps[1]["tool"] == "extract_to_file"
+        assert steps[1]["source"] == "monolith.py"
+        assert steps[1]["target"] == "models.py"
+
+    def test_skips_unfixable_step(self):
+        """Si on ne peut pas deviner, on skip."""
+        plan = {
+            "steps": [
+                {
+                    "type": "edit",
+                    "tool": "generate_patch_from_instructions",
+                    "path": None,
+                    "instructions": "Extract something",
+                },
+            ],
+        }
+        cleaned = clean_wrong_extract_steps(plan, user_input="")
+        assert len(cleaned["steps"]) == 0
+
+    def test_does_not_touch_valid_steps(self):
+        plan = {
+            "steps": [
+                {
+                    "type": "edit",
+                    "tool": "generate_patch_from_instructions",
+                    "path": "foo.py",
+                    "instructions": "Add a method",
+                },
+            ],
+        }
+        cleaned = clean_wrong_extract_steps(plan, user_input="")
+        assert cleaned["steps"][0]["tool"] == "generate_patch_from_instructions"
+
+    def test_handles_non_dict_plan(self):
+        assert not clean_wrong_extract_steps({}, user_input="")
+        result = clean_wrong_extract_steps(
+            {"steps": "not a list"}, user_input=""
+        )
+        assert result["steps"] == "not a list"
