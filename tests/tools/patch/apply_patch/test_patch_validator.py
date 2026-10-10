@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import pytest
-
 from forgecode.tools.patch.apply_patch.patch_validator import validate_patch
 from tests.tools.patch.apply_patch import conftest as fixtures
 

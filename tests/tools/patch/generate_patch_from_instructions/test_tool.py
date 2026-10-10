@@ -6,7 +6,7 @@ from forgecode.tools.patch.generate_patch_from_instructions.tool import (
     GeneratePatchFromInstructionsTool,
 )
 
-from .conftest import FakeContext, FakeLLM, FakeSandbox
+from .conftest import FakeContext, FakeLLM
 
 
 def _make_tool(

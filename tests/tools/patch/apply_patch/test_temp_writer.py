@@ -2,14 +2,12 @@
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 
 from forgecode.tools.patch.apply_patch.temp_writer import (
     cleanup_temp,
     write_temp_patch,
 )
-
 
 def test_write_creates_file():
     path = write_temp_patch("--- a\n+++ b\n@@ -1,1 +1,1 @@\n-x\n+y\n")

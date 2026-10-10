@@ -7,6 +7,7 @@ from typing import Any
 
 import pytest
 
+# pylint: disable=redefined-outer-name  # fixtures pytest
 
 @dataclass
 class FakeResponse:
