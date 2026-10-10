@@ -15,6 +15,12 @@ from .path_resolver import resolve_workspace_path
 from .review import is_patch_accepted, run_review
 from .tools_provider import get_tools
 
+from .quality_gate import (
+    merge_gate_into_review,
+    run_quality_gate,
+)
+from forgecode.core.quality_config import get_quality_config
+
 logger = LoggerManager.get_logger(__name__)
 
 
@@ -188,12 +194,17 @@ class PatchPipeline:
         meta: dict[str, Any],
     ) -> tuple[str, dict[str, Any]]:
         """
-        Lance la review stricte et prend la décision finale.
+        Lance la review stricte, applique le quality gate,
+        puis prend la décision finale.
         """
         review = await run_review(self.reviewer_strict, ctx, meta)
         if review is None:
             rollback_fn(self.backup_manager, meta)
             return "ERROR: ReviewStrict failed", meta
+
+        # --- Quality gate (off / warn / strict) ---
+        review = await self._apply_quality_gate(review, meta)
+        # -----------------------------------------
 
         if is_patch_accepted(review, self.min_score):
             meta_utils.record(meta, "Patch accepted")
@@ -205,6 +216,38 @@ class PatchPipeline:
             "⚠️ [PatchPipeline] Patch rejected ⚠️ → rollback executed"
         )
         return "REJECTED PATCH", meta
+
+    # ---------------------------------------------------------
+    # Quality gate
+    # ---------------------------------------------------------
+
+    async def _apply_quality_gate(
+        self,
+        review: dict[str, Any],
+        meta: dict[str, Any],
+    ) -> dict[str, Any]:
+        """
+        Exécute le quality gate et fusionne son verdict dans review.
+
+        - mode off   : pas d'appel
+        - mode warn  : warnings visibles, patch accepté
+        - mode strict: échec → patch rejeté (is_patch_accepted=False)
+        """
+        config = get_quality_config()
+        if not config.enabled:
+            return review
+
+        changed_paths = _extract_changed_paths(meta)
+
+        gate = await run_quality_gate(
+            tools=self.tools,
+            config=config,
+            changed_paths=changed_paths,
+        )
+
+        meta["quality_gate"] = _gate_to_meta(gate)
+
+        return merge_gate_into_review(review, gate, config)
 
     # ---------------------------------------------------------
     # Internal
@@ -238,3 +281,32 @@ class PatchPipeline:
                 "🔍 [PatchPipeline] Stored patch in context for %s",
                 resolved_path,
             )
+
+# ---------------------------------------------------------------------------
+# QUALITY GATE HELPERS
+# ---------------------------------------------------------------------------
+
+
+def _extract_changed_paths(meta: dict[str, Any]) -> list[str]:
+    """
+    Déduit les chemins modifiés depuis meta du pipeline.
+
+    Priorité :
+        1. meta["path"] (renseigné par _resolve_target)
+        2. vide (→ gate skipped)
+    """
+    path = meta.get("path")
+    if isinstance(path, str) and path:
+        return [path]
+    return []
+
+
+def _gate_to_meta(gate: Any) -> dict[str, Any]:
+    """Sérialise le QualityGateResult pour meta."""
+    return {
+        "passed": gate.passed,
+        "mode": gate.mode,
+        "skipped": gate.skipped,
+        "reason": gate.reason,
+        "details": gate.details,
+    }

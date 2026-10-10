@@ -92,4 +92,12 @@ def validate_review(
     approve = _resolve_approve(data)
     issues = _normalize_issues(data.get("issues"), data)
 
-    return {"approve": approve, "issues": issues}
+    result: Dict[str, Any] = {"approve": approve, "issues": issues}
+
+    # Préserver les clés additionnelles produites par le quality gate
+    # (sinon elles sont jetées silencieusement)
+    for key in ("quality_warnings", "quality_gate", "score", "verdict"):
+        if key in data:
+            result[key] = data[key]
+
+    return result
