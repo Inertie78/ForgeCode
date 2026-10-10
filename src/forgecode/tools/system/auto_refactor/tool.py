@@ -362,6 +362,8 @@ class AutoRefactorTool(Tool):
     @staticmethod
     def _helper_name(pattern: FunctionPattern) -> str:
         """Construit le nom du helper (utilisé dans les metadata)."""
+        if pattern.regions:
+            return f"_check_1..{len(pattern.regions)}"
         if _is_bool_pat(pattern):
             return f"_{pattern.name}_check"
         return f"_{pattern.name}_impl"
