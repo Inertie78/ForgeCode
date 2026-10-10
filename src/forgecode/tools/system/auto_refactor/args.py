@@ -39,5 +39,26 @@ class AutoRefactorArgs(BaseModel):
         ),
     )
 
+    max_iterations: int = Field(
+        default=3,
+        ge=1,
+        le=5,
+        description=(
+            "Nombre maximal d'itérations de split récursif. "
+            "Chaque itération re-analyse le fichier et splitte "
+            "les fonctions encore complexes."
+        ),
+    )
+
+    normalize: bool = Field(
+        default=False,
+        description=(
+            "Si True, normalise l'AST global après le split "
+            "(retire les parenthèses superflues, normalise "
+            "l'indentation). Supprime aussi les commentaires : "
+            "à activer explicitement (défaut False)."
+        ),
+    )
+
 
 __all__ = ["AutoRefactorArgs"]

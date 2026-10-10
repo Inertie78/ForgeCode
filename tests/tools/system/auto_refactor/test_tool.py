@@ -7,11 +7,13 @@
 
 from __future__ import annotations
 
+import ast
 from pathlib import Path
 
 import pytest
 
 from forgecode.tools.system.auto_refactor import AutoRefactorTool
+
 
 # ============================================================================
 # FIXTURES
@@ -43,6 +45,12 @@ def tool_with_sandbox(fake_sandbox):
     return AutoRefactorTool(context=_Ctx())  # type: ignore[arg-type]
 
 
+# ============================================================================
+# SOURCES DE TEST
+# ============================================================================
+
+
+# Source complexe splittable (rank C, 3 guards + 5 statements phase 2)
 COMPLEX_SOURCE = '''class User:
     """A user."""
 
@@ -125,41 +133,45 @@ class TestErrors:
 class TestNoChange:
     @pytest.mark.asyncio
     async def test_simple_file_unchanged(self, tool_with_sandbox, tmp_path):
+        """Fonction simple → aucun changement."""
         (tmp_path / "a.py").write_text(SIMPLE_SOURCE)
         result = await tool_with_sandbox.run(path="a.py")
         assert result.success is True
         assert result.output == SIMPLE_SOURCE
         assert result.metadata["changed"] is False
         assert result.metadata["split_count"] == 0
+        assert result.metadata["normalized"] is False
 
     @pytest.mark.asyncio
     async def test_complex_but_not_splittable(self, tool_with_sandbox, tmp_path):
         """Complexe mais sans guards → pas de changement."""
-        source = '''
-def f(x):
-    """Complex but no guards."""
-    total = 0
-    for i in range(10):
-        if i % 2 == 0:
-            total += i
-    if total > 100:
-        return "big"
-    if total > 50:
-        return "medium"
-    if total > 20:
-        return "small"
-    if total > 10:
-        return "tiny"
-    if total == 0:
-        return "zero"
-    if total < 0:
-        return "neg"
-    return "other"
-'''
+        # Source sans indentation parasite (string concaténée)
+        source = (
+            "def f(x):\n"
+            '    """Complex but no guards."""\n'
+            "    total = 0\n"
+            "    for i in range(10):\n"
+            "        if i % 2 == 0:\n"
+            "            total += i\n"
+            "    if total > 100:\n"
+            '        return "big"\n'
+            "    if total > 50:\n"
+            '        return "medium"\n'
+            "    if total > 20:\n"
+            '        return "small"\n'
+            "    if total > 10:\n"
+            '        return "tiny"\n'
+            "    if total == 0:\n"
+            '        return "zero"\n'
+            "    if total < 0:\n"
+            '        return "neg"\n'
+            '    return "other"\n'
+        )
         (tmp_path / "a.py").write_text(source)
         result = await tool_with_sandbox.run(path="a.py")
         assert result.success is True
         assert result.metadata["changed"] is False
+        assert result.metadata["split_count"] == 0
 
 
 # ============================================================================
@@ -192,7 +204,6 @@ class TestRefactor:
         assert result.output is not None
 
         # Valider que le résultat est du Python valide
-        import ast  # pylint: disable=import-outside-toplevel
         ast.parse(result.output)
 
     @pytest.mark.asyncio
@@ -205,3 +216,62 @@ class TestRefactor:
         splits = result.metadata["splits"]
         assert len(splits) >= 1
         assert splits[0]["qualname"] == "User.is_valid"
+
+    @pytest.mark.asyncio
+    async def test_normalizes_superfluous_parens(self, tool_with_sandbox, tmp_path):
+        """Les parenthèses superflues sont nettoyées (normalize=True)."""
+        source = (
+            'def foo():\n'
+            '    """Simple function."""\n'
+            "    if True:\n"
+            "        return (42)\n"
+            "    return (0)\n"
+        )
+        (tmp_path / "a.py").write_text(source)
+
+        # ⚠️ normalize=True requis (défaut = False pour idempotence)
+        result = await tool_with_sandbox.run(path="a.py", normalize=True)
+
+        assert result.success is True
+        assert result.output is not None
+        assert "return (42)" not in result.output
+        assert "return 42" in result.output
+        assert result.metadata["normalized"] is True
+
+    @pytest.mark.asyncio
+    async def test_recursive_split(self, tool_with_sandbox, tmp_path):
+        """
+        Le split récursif itère jusqu'à stabilité.
+
+        Note : utilise COMPLEX_SOURCE (déjà splittable).
+        """
+        (tmp_path / "a.py").write_text(COMPLEX_SOURCE)
+        result = await tool_with_sandbox.run(path="a.py")
+
+        assert result.success is True
+        assert result.output is not None
+        assert result.metadata["split_count"] >= 1
+        assert "iterations" in result.metadata
+        assert result.metadata["iterations"] >= 1
+
+    @pytest.mark.asyncio
+    async def test_idempotent(self, tool_with_sandbox, tmp_path):
+        """
+        Le tool est idempotent : refaire un run ne change plus rien.
+        """
+        (tmp_path / "a.py").write_text(COMPLEX_SOURCE)
+
+        # Run 1 : split
+        result1 = await tool_with_sandbox.run(path="a.py")
+        assert result1.success is True
+        assert result1.output is not None
+        assert result1.metadata["changed"] is True
+
+        # Écrire le résultat et refaire un run
+        (tmp_path / "a.py").write_text(result1.output)
+        result2 = await tool_with_sandbox.run(path="a.py")
+
+        # Run 2 : le résultat doit être identique
+        assert result2.success is True
+        assert result2.output == result1.output
+        assert result2.metadata["changed"] is False
