@@ -277,16 +277,23 @@ def run_code_sync(  # pylint: disable=too-many-locals
     timeout_s: float = DEFAULT_TIMEOUT_S,
     *,
     strip_markdown_flag: bool = True,
+    extra_files: Optional[dict[str, str]] = None,
 ) -> SandboxResult:
     """
     Exécute code + tests dans un sous-processus isolé.
 
     Args:
-        code                : code Python généré par le LLM
+        code                : code Python généré par le LLM (écrit
+                              dans solution.py)
         tests               : tests pytest générés par le LLM
         external_tests      : tests externes (vérité terrain), optionnel
         timeout_s           : timeout par exécution (SIGKILL)
         strip_markdown_flag : stripper un éventuel bloc markdown
+        extra_files         : dict {nom_fichier: contenu} de fichiers
+                              additionnels à écrire dans le tmpdir.
+                              Utilisé par les tâches multi-fichiers
+                              (refactor_split, etc.). Les fichiers
+                              sont écrits À CÔTÉ de solution.py.
 
     Returns:
         SandboxResult avec `passed` (tests LLM) et `external_passed`
@@ -306,6 +313,13 @@ def run_code_sync(  # pylint: disable=too-many-locals
         tmpdir = Path(tmpdir_path)
         (tmpdir / SOLUTION_FILENAME).write_text(code, encoding="utf-8")
         (tmpdir / TEST_FILENAME).write_text(tests, encoding="utf-8")
+
+        # Écrire les fichiers additionnels (multi-fichiers)
+        if extra_files:
+            for name, content in extra_files.items():
+                target = tmpdir / name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text(content, encoding="utf-8")
 
         # --- Run 1 : tests générés (LLM) ---
         (
@@ -361,6 +375,7 @@ async def run_code(
     timeout_s: float = DEFAULT_TIMEOUT_S,
     *,
     strip_markdown_flag: bool = True,
+    extra_files: Optional[dict[str, str]] = None,
 ) -> SandboxResult:
     """
     Wrapper async de run_code_sync (via asyncio.to_thread).
@@ -374,8 +389,8 @@ async def run_code(
         external_tests,
         timeout_s,
         strip_markdown_flag=strip_markdown_flag,
+        extra_files=extra_files,
     )
-
 
 __all__ = [
     "SandboxResult",

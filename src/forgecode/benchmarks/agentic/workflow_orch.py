@@ -131,7 +131,7 @@ def build_orchestrator(
 
 
 # ---------------------------------------------------------------------------
-# EXTRACTION DU CODE
+# EXTRACTION DU CODE — MONO-FICHIER
 # ---------------------------------------------------------------------------
 
 
@@ -203,6 +203,69 @@ def find_solution_in_workspace(
     return ""
 
 
+# ---------------------------------------------------------------------------
+# EXTRACTION DU CODE — MULTI-FICHIERS
+# ---------------------------------------------------------------------------
+
+
+def find_all_files_in_workspace(
+    workspace: Path,
+) -> dict[str, str]:
+    """
+    Collecte TOUS les fichiers .py du workspace (non-récursif).
+
+    Utile pour les tâches multi-fichiers (refactor_split, etc.)
+    où le code produit est réparti sur plusieurs fichiers.
+
+    Args:
+        workspace : racine du workspace
+
+    Returns:
+        dict {nom_fichier: contenu}. Vide si aucun .py trouvé.
+        Les fichiers non lisibles sont silencieusement ignorés.
+    """
+    if not workspace.exists():
+        logger.warning("Workspace does not exist: %s", workspace)
+        return {}
+
+    files: dict[str, str] = {}
+
+    for py_file in sorted(workspace.glob("*.py")):
+        if not py_file.is_file():
+            continue
+        content = _safe_read(py_file)
+        if content:
+            files[py_file.name] = content
+
+    if not files:
+        logger.warning(
+            "No .py files found in workspace=%s", workspace
+        )
+
+    return files
+
+
+def _format_multi_files_for_scoring(
+    files: dict[str, str],
+) -> str:
+    """
+    Concatène les fichiers multi-fichiers en une string
+    lisible pour le scoring (le scorer analyse du texte).
+
+    Les fichiers sont séparés par des marqueurs explicites
+    pour permettre une inspection visuelle.
+    """
+    parts = []
+    for name in sorted(files.keys()):
+        parts.append(f"# === {name} ===\n{files[name]}")
+    return "\n\n".join(parts)
+
+
+# ---------------------------------------------------------------------------
+# HELPERS DE LECTURE
+# ---------------------------------------------------------------------------
+
+
 def _safe_read(path: Path) -> str:
     """Lit un fichier, retourne "" en cas d'erreur."""
     try:
@@ -222,7 +285,7 @@ def _contains_definition(content: str, function_name: str, class_name: str) -> b
 
 
 # ---------------------------------------------------------------------------
-# WORKFLOW
+# WORKFLOW — CONTEXTE D'AUDIT
 # ---------------------------------------------------------------------------
 
 
@@ -246,6 +309,12 @@ class OrchRunContext:
                 if k in ("timeline", "errors_detected", "retry_count")
             },
         }
+
+
+# ---------------------------------------------------------------------------
+# WORKFLOW — ÉCRITURE DES FICHIERS INITIAUX
+# ---------------------------------------------------------------------------
+
 
 def _write_initial_files(
     workspace: Path,
@@ -294,6 +363,86 @@ def _write_initial_files(
             "Wrote initial file: %s (%d bytes)",
             rel_path, len(content),
         )
+
+
+# ---------------------------------------------------------------------------
+# WORKFLOW — EXTRACTION DU CODE (multi-fichiers vs mono-fichier)
+# ---------------------------------------------------------------------------
+
+
+@dataclass
+class _ExtractionResult:
+    """
+    Résultat de l'extraction du code produit par l'orchestrateur.
+
+    Invariant : soit `error` est défini (et les autres champs sont
+    vides), soit `code_step` est défini (jamais None).
+    """
+
+    code: str = ""
+    extra_files: Optional[dict[str, str]] = None
+    code_step: Optional[WorkflowStep] = None
+    error: Optional[str] = None
+
+
+def _extract_solution(
+    workspace: Path,
+    task: dict[str, Any],
+    task_id: str,
+) -> _ExtractionResult:
+    """
+    Extrait le code produit : mode multi-fichiers en priorité,
+    fallback mono-fichier.
+
+    Returns:
+        _ExtractionResult avec code/extra_files/code_step
+        OU error si rien trouvé.
+    """
+    expected = task.get("expected", {}) or {}
+    function_name = expected.get("function_name", "")
+    class_name = expected.get("class_name", "")
+
+    # Essai 1 : mode multi-fichiers
+    multi_files = find_all_files_in_workspace(workspace)
+
+    if multi_files:
+        logger.info(
+            "🔍 [BENCH] Multi-fichiers détecté : %d fichier(s) — %s",
+            len(multi_files), list(multi_files.keys()),
+        )
+        return _ExtractionResult(
+            code="",
+            extra_files=multi_files,
+            code_step=WorkflowStep(
+                "coder",
+                code=_format_multi_files_for_scoring(multi_files),
+            ),
+        )
+
+    # Essai 2 : mono-fichier (comportement historique)
+    code = find_solution_in_workspace(
+        workspace,
+        function_name=function_name,
+        class_name=class_name,
+        task_id=task_id,
+    )
+
+    if not code:
+        return _ExtractionResult(
+            error="Aucun code produit par l'orchestrateur",
+        )
+
+    return _ExtractionResult(
+        code=code,
+        extra_files=None,
+        code_step=WorkflowStep("coder", code=code),
+    )
+
+
+# ---------------------------------------------------------------------------
+# WORKFLOW — POINT D'ENTRÉE
+# ---------------------------------------------------------------------------
+
 
 async def run_workflow_orch(  # pylint: disable=too-many-locals
     orchestrator: Any,
@@ -388,21 +537,26 @@ async def run_workflow_orch(  # pylint: disable=too-many-locals
         steps.append(orch_step)
 
         # --- 5. Extraire le code produit ---
-        expected = task.get("expected", {}) or {}
-        function_name = expected.get("function_name", "")
-        class_name = expected.get("class_name", "")
-
-        code = find_solution_in_workspace(
-            workspace,
-            function_name=function_name,
-            class_name=class_name,
+        extraction = _extract_solution(
+            workspace=workspace,
+            task=task,
             task_id=task_id,
         )
 
-        if not code:
-            error = "Aucun code produit par l'orchestrateur"
+        if extraction.error:
             steps.append(WorkflowStep("no_code", code=""))
             score = score_workflow(steps, task)
+            return WorkflowResult(
+                task_id=task_id,
+                score=score,
+                steps=steps,
+                error=extraction.error,
+            )
+
+        # Garantie d'invariant : code_step n'est jamais None
+        # quand extraction.error est None (voir _extract_solution).
+        if extraction.code_step is None:
+            error = "Internal error: extraction returned no code_step"
             return WorkflowResult(
                 task_id=task_id,
                 score=score,
@@ -410,7 +564,9 @@ async def run_workflow_orch(  # pylint: disable=too-many-locals
                 error=error,
             )
 
-        code_step = WorkflowStep("coder", code=code)
+        code = extraction.code
+        extra_files = extraction.extra_files
+        code_step = extraction.code_step
         steps.append(code_step)
 
         # --- 6. Tests par défaut + tests externes ---
@@ -426,8 +582,20 @@ async def run_workflow_orch(  # pylint: disable=too-many-locals
             tests,
             external_tests,
             timeout_s=sandbox_timeout_s,
+            extra_files=extra_files,
         )
         code_step.sandbox = sandbox
+
+        # Diagnostic : si les external_tests échouent, logguer la sortie
+        # pour comprendre POURQUOI (import error, assertion, syntaxe).
+        if sandbox.external_passed is False:
+            logger.warning(
+                "🔴 [BENCH] external_tests ON ÉCHOUÉ :\n"
+                "  external_error = %s\n"
+                "  external_output (tronqué 2000 chars) :\n%s",
+                sandbox.external_error,
+                (sandbox.external_output or "")[:2000],
+            )
 
         # --- 8. Scorer ---
         task_for_score = dict(task)
@@ -456,6 +624,11 @@ async def run_workflow_orch(  # pylint: disable=too-many-locals
         steps=steps,
         error=error,
     )
+
+
+# ---------------------------------------------------------------------------
+# SNAPSHOT / CLEANUP
+# ---------------------------------------------------------------------------
 
 
 def _snapshot_files(workspace: Path) -> set[Path]:

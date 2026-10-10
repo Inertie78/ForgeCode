@@ -10,7 +10,7 @@ Architecture :
     4. Vérifier que target N'EXISTE PAS (protection anti-écrasement)
     5. Lire source
     6. Appeler LLM avec prompt d'extraction
-    7. Nettoyer la réponse (fences, tokens)
+    7. Nettoyer la réponse (fences, tag de langage, tokens)
     8. Valider la syntaxe du résultat
     9. Retourner ToolResult avec output=contenu (PAS un patch)
 
@@ -54,6 +54,19 @@ _FORBIDDEN_TOKENS: tuple[str, ...] = (
 
 # Longueur minimale du contenu généré (filtre les réponses triviales)
 _MIN_CONTENT_LENGTH: int = 10
+
+# Tags de langage à retirer sur la 1ère ligne après une fence markdown
+_LANGUAGE_TAGS: frozenset[str] = frozenset({
+    "python", "python3", "py",
+    "javascript", "js", "typescript", "ts",
+    "java", "c", "cpp", "c++", "csharp", "cs",
+    "go", "golang", "rust", "rs",
+    "ruby", "rb", "php", "swift", "kotlin",
+    "bash", "sh", "shell", "zsh",
+    "json", "yaml", "yml", "toml", "xml",
+    "html", "css", "scss", "sql",
+    "diff", "patch", "text", "txt",
+})
 
 
 # ============================================================================
@@ -291,7 +304,7 @@ class ExtractToFileTool(Tool):
                 "LLM response does not contain valid text."
             )
 
-        # Nettoyage (fences markdown, lignes de prompt)
+        # Nettoyage (fences markdown, tag de langage, tokens)
         cleaned = self._clean_output(text)
 
         # Validation
@@ -304,26 +317,30 @@ class ExtractToFileTool(Tool):
     @staticmethod
     def _clean_output(text: str) -> str:
         """
-        Nettoie la réponse LLM : retire les fences markdown
-        et les lignes de prompt éventuelles.
+        Nettoie la réponse LLM :
+            - retire les fences markdown (si présentes)
+            - retire le tag de langage qui suit la fence d'ouverture
+              (ex: 'python' dans ```python\\n<code>)
+            - retire un tag de langage orphelin en début de contenu
+              (ex: 'python\\nfrom ...' — cas fréquent sur certains LLM)
+            - retire les tokens interdits
+
+        Gère les cas :
+            ```python\\n<code>\\n```
+            ```\\n<code>\\n```
+            python\\n<code>              (tag sans fence)
+            <code> (sans fence, sans tag)
         """
         code = text.replace("\r\n", "\n").replace("\r", "\n")
 
-        # Extraire entre fences si présentes
+        # 1. Extraire entre fences si présentes
         if "```" in code:
-            lines = code.splitlines()
-            inside = False
-            kept: list[str] = []
-            for line in lines:
-                if line.strip().startswith("```"):
-                    inside = not inside
-                    continue
-                if inside:
-                    kept.append(line)
-            if kept:
-                code = "\n".join(kept)
+            code = _extract_between_fences(code)
 
-        # Retirer tokens interdits
+        # 2. Retirer un éventuel tag de langage orphelin en tête
+        code = _strip_leading_language_tag(code)
+
+        # 3. Retirer tokens interdits
         for token in _FORBIDDEN_TOKENS:
             code = code.replace(token, "")
 
@@ -386,6 +403,118 @@ class ExtractToFileTool(Tool):
                 "changed": True,
             },
         )
+
+
+# ============================================================================
+# HELPERS (niveau module)
+# ============================================================================
+
+
+def _extract_between_fences(code: str) -> str:
+    """
+    Extrait le contenu entre les fences markdown.
+
+    Retire aussi le tag de langage qui suit la 1ère fence d'ouverture
+    (ex: 'python' dans ```python). Ne retire QUE si le tag est dans
+    la liste blanche _LANGUAGE_TAGS pour éviter de supprimer du code
+    légitime comme `python = 'lang'`.
+    """
+    lines = code.splitlines(keepends=False)
+    inside = False
+    kept: list[str] = []
+    first_line_after_open = False
+
+    for line in lines:
+        stripped = line.strip()
+
+        # Détection de fence (ouverture OU fermeture)
+        if stripped.startswith("```"):
+            inside = not inside
+            first_line_after_open = inside
+            continue
+
+        if inside:
+            # Si c'est la 1ère ligne après la fence d'ouverture
+            # → vérifier si c'est un tag de langage
+            if first_line_after_open:
+                first_line_after_open = False
+                if _is_language_tag(stripped):
+                    continue
+
+            kept.append(line)
+
+    return "\n".join(kept)
+
+def _strip_leading_language_tag(code: str) -> str:
+    """
+    Retire un tag de langage orphelin en début de contenu.
+
+    Cas traités :
+        'python\\nfrom ...'         → 'from ...'
+        'python3\\nimport ...'       → 'import ...'
+        'bash\\necho hello'          → 'echo hello'
+
+    Le tag n'est retiré QUE s'il est seul sur sa 1ère ligne ET
+    qu'il est dans la liste blanche _LANGUAGE_TAGS.
+
+    Ne touche PAS :
+        'python = "lang"\\n...'     (code légitime)
+        'python_dict = {}\\n...'     (code légitime)
+    """
+    if not code:
+        return code
+
+    lines = code.split("\n")
+    if not lines:
+        return code
+
+    first_line = lines[0].strip()
+    if not first_line:
+        return code
+
+    # Un tag de langage seul sur sa ligne
+    if _is_language_tag(first_line):
+        return "\n".join(lines[1:]).lstrip("\n")
+
+    return code
+
+def _is_language_tag(line: str) -> bool:
+    """
+    Détecte si une ligne est un tag de langage markdown.
+
+    Exemples reconnus :
+        'python'
+        'python3'
+        'python title=foo'      (tag + attribut)
+        'bash'
+        'diff'
+
+    Non reconnus (donc conservés) :
+        'python = "lang"'       (code, pas un tag)
+        'python_dict = {}'      (code)
+        'from python import x'  (code)
+    """
+    if not line:
+        return False
+
+    # Découper la ligne : max 2 mots pour un tag valide
+    # (au-delà, c'est du code)
+    parts = line.split()
+    if not parts or len(parts) > 2:
+        return False
+
+    first = parts[0].lower()
+    if first not in _LANGUAGE_TAGS:
+        return False
+
+    # Si 2 mots : vérifier que le 2e est un attribut plausible
+    # (pattern "clé=valeur" ou juste un mot-clé comme "linenos")
+    if len(parts) == 2:
+        second = parts[1]
+        # Autoriser "clé=valeur" (ex: title=foo) et les flags simples
+        return "=" in second or second.isalpha()
+
+    return True
 
 
 __all__ = ["ExtractToFileTool"]

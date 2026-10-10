@@ -265,6 +265,126 @@ class TestSuccess:
         assert result.success is True
         assert result.output == "class Foo:\n    pass"
 
+    @pytest.mark.asyncio
+    async def test_strips_fence_with_python_tag(self, tmp_path):
+        """Régression : ```python\\ncode``` → ne doit PAS laisser 'python'."""
+        (tmp_path / "a.py").write_text("class Foo:\n    pass\n")
+
+        llm_output = "```python\nclass Foo:\n    pass\n```"
+        tool = _tool_with_sandbox(tmp_path)
+        tool.llm = _fake_llm(llm_output)
+
+        result = await tool.run(
+            source="a.py",
+            target="b.py",
+            instructions="extract Foo",
+        )
+
+        assert result.success is True
+        assert result.output is not None
+        assert not result.output.startswith("python")
+        assert result.output == "class Foo:\n    pass"
+
+    @pytest.mark.asyncio
+    async def test_strips_fence_without_tag(self, tmp_path):
+        """Fence sans tag : ```\\ncode``` → code."""
+        (tmp_path / "a.py").write_text("class Foo:\n    pass\n")
+
+        llm_output = "```\nclass Foo:\n    pass\n```"
+        tool = _tool_with_sandbox(tmp_path)
+        tool.llm = _fake_llm(llm_output)
+
+        result = await tool.run(
+            source="a.py",
+            target="b.py",
+            instructions="extract Foo",
+        )
+
+        assert result.success is True
+        assert result.output == "class Foo:\n    pass"
+
+    @pytest.mark.asyncio
+    async def test_preserves_legit_python_word_in_code(self, tmp_path):
+        """
+        Régression : 'python' comme identifiant légitime doit être
+        conservé.
+        """
+        (tmp_path / "a.py").write_text("x = 1\n")
+
+        llm_output = "```\npython = 'lang'\nprint(python)\n```"
+        tool = _tool_with_sandbox(tmp_path)
+        tool.llm = _fake_llm(llm_output)
+
+        result = await tool.run(
+            source="a.py",
+            target="b.py",
+            instructions="extract",
+        )
+
+        assert result.success is True
+        assert result.output is not None
+        assert "python = 'lang'" in result.output
+
+    @pytest.mark.asyncio
+    async def test_strips_leading_python_tag_no_fence(self, tmp_path):
+        """Régression LLM : 'python\\nfrom ...' sans fence → doit nettoyer."""
+        (tmp_path / "a.py").write_text("x = 1\n")
+
+        # Simulation exacte du LLM deepseek-coder-v2
+        llm_output = "python\nfrom dataclasses import dataclass\n\n@dataclass\nclass User:\n    email: str\n"
+        tool = _tool_with_sandbox(tmp_path)
+        tool.llm = _fake_llm(llm_output)
+
+        result = await tool.run(
+            source="a.py",
+            target="b.py",
+            instructions="extract",
+        )
+
+        assert result.success is True
+        assert result.output is not None
+        assert result.output.startswith("from dataclasses")
+        assert not result.output.startswith("python")
+
+    @pytest.mark.asyncio
+    async def test_strips_leading_bash_tag_no_fence(self, tmp_path):
+        """Idem pour bash, avec contenu Python valide."""
+        (tmp_path / "a.py").write_text("x = 1\ny = 2\n")
+
+        # Contenu Python valide avec plusieurs lignes
+        llm_output = "bash\nx = 1\ny = 2\n"
+        tool = _tool_with_sandbox(tmp_path)
+        tool.llm = _fake_llm(llm_output)
+
+        result = await tool.run(
+            source="a.py",
+            target="b.py",
+            instructions="extract",
+        )
+
+        assert result.success is True
+        assert result.output is not None
+        assert result.output == "x = 1\ny = 2"
+
+    @pytest.mark.asyncio
+    async def test_preserves_python_as_first_line_code(self, tmp_path):
+        """Régression : 'python = 1' comme 1ère ligne doit être conservé."""
+        (tmp_path / "a.py").write_text("x = 1\n")
+
+        llm_output = "python = 'lang'\nprint(python)\n"
+        tool = _tool_with_sandbox(tmp_path)
+        tool.llm = _fake_llm(llm_output)
+
+        result = await tool.run(
+            source="a.py",
+            target="b.py",
+            instructions="extract",
+        )
+
+        assert result.success is True
+        assert result.output is not None
+        assert result.output.startswith("python = 'lang'")
+
 
 # ============================================================================
 # ÉCHECS LLM

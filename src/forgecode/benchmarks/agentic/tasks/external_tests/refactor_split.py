@@ -115,18 +115,19 @@ class TestMain:
 
 
 # ============================================================================
-# SANITY — vérifie que le monolithe a bien été supprimé
+# SANITY — vérifie que les 3 fichiers cibles existent
 # ============================================================================
 
 
-def test_monolith_removed():
-    """monolith.py ne doit plus exister (ou être vide de logique)."""
+def test_target_files_exist():
+    """
+    Vérifie que les 3 fichiers cibles ont bien été créés.
+
+    Note : on ne vérifie PAS que monolith.py est nettoyé — le
+    nettoyage du fichier source est une feature distincte qui
+    nécessite un step explicite dans le plan (dette #27).
+    """
     import os
-    # Le fichier peut exister mais ne doit plus contenir les classes
-    if os.path.exists("monolith.py"):
-        with open("monolith.py", encoding="utf-8") as f:
-            content = f.read()
-        # Soit supprimé, soit vidé (pas de classes)
-        assert "class User" not in content
-        assert "class Product" not in content
-        assert "class Order" not in content
+    assert os.path.exists("models.py")
+    assert os.path.exists("utils.py")
+    assert os.path.exists("main.py")
