@@ -551,29 +551,43 @@ Bench v24-v26 :
 
 ---
 
-## #29 — Split récursif (partiel)
+## #29-bis — Split en cascade ✅ Résolu
 
-**Statut** : 🟡 Partiellement résolu (2026-10-10) — commit `71b8cc9`
-**Découvert** : 2026-10-10 (bench v24)
+**Statut** : ✅ Résolu (2026-10-10)
+**Effort initial estimé** : 1-2h
 
-### Résolu
+### Problème initial
 
-- ✅ Split récursif : `_run_splits_loop` itère jusqu'à stabilité
-  (max 3 itérations, arrêt si aucun progrès)
-- ✅ Idempotence garantie (2e run = no change)
-- ✅ `normalize=False` par défaut (opt-in)
+Le split niveau 1 (`is_valid` → `_is_valid_check`) laissait
+`_is_valid_check` à cc=11 (rank C) car le pattern "guards consécutifs"
+ne détectait pas les setups interleaved entre guards.
 
-### Reste (dette #29-bis)
+### Résolution
 
-- `_is_valid_check` reste en rank **C (cc=11)** alors que le seuil
-  cible est **B (cc ≤ 10)**
-- Cause : le helper n'a PAS le pattern "guards + corps"
-  (son 1er statement est `parts = ...`, pas un guard)
-- Solution : nouveau pattern **"bloc de if internes"** à détecter
-- Effort : 1-2h
+- Nouveau pattern "régions" (fallback dans `analyze_function`)
+- Détection des régions = setup + jusqu'à 2 guards
+- Héritage transitif : chaque région recalcule ses setups hérités
+- `_is_valid_check` (cc=11) → 4 helpers `_check_N` (rank A)
 
-**Verdict** : amélioration de 15 → 11 déjà significative.
-Split en cascade reportable.
+### Tests ajoutés
+
+- `test_analyzer.py::TestRegionsPattern` (3 tests)
+- `test_splitter.py::TestSplitRegions` (5 tests, dont exécution)
+- **+9 tests au total**
+
+### Vérifications
+
+- Bench `refactor_split` : 🎉 Aucune alerte
+- Pylint : 10.00/10
+- Pyright : 0 erreur
+- Pytest : 2601 passed
+
+### Dette résiduelle
+
+- **#29-ter** : redondance des setups hérités dans les helpers
+  (chaque helper recalcule ses dépendances). Acceptable pour
+  l'instant, optimisation possible en factorisant les setups
+  communs dans une méthode `_setup()` partagée.
 
 ---
 

@@ -89,6 +89,28 @@ Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
 ---
 
+## v0.8.2 — 2026-10-10
+
+### Ajouté
+
+- **Pattern régions** dans `auto_refactor` (#29-bis) : découpe les
+  fonctions avec setups interleaved entre guards en helpers
+  `_check_N` (rank A garanti)
+- **Héritage transitif** : chaque helper recalcule ses setups
+  hérités (pas de `NameError`)
+
+### Tests
+
+- +9 tests (analyzer + splitter + exécution bout-en-bout)
+- 2601 tests au total
+
+### Corrigé
+
+- #30-bis : clôture (test de non-régression `normalize=True` seul)
+- #29-bis : split en cascade pour `_is_valid_check` (cc=11 → rank A)
+
+---
+
 ## [v0.8.1] — 2026-10-10 — Phase B : tools déterministes
 
 ### Ajouts

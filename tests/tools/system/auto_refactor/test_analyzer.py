@@ -400,3 +400,89 @@ def medium(x):
         # rank B → détectée si max_rank=A
         assert len(patterns) == 1
         assert patterns[0].rank == "B"
+
+# ============================================================================
+# PATTERN "RÉGIONS" (dette #29-bis)
+# ============================================================================
+
+_IS_VALID_CHECK_SOURCE = '''class User:
+    def _is_valid_check(self):
+        parts = self.email.split("@")
+        if len(parts) != 2:
+            return False
+        local, domain = parts
+        if not local:
+            return False
+        if not domain:
+            return False
+        if "." not in domain:
+            return False
+        if domain.startswith(".") or domain.endswith("."):
+            return False
+        if not self.name or len(self.name.strip()) < 2:
+            return False
+        if not self.active and self.name.lower() == "root":
+            return False
+        return True
+'''
+
+
+class TestRegionsPattern:
+    """Détection du pattern 'régions' (fallback quand guards consécutifs < 2)."""
+
+    def test_detects_is_valid_check_as_splittable(self):
+        """#29-bis : _is_valid_check (cc=11) doit être splittable."""
+        patterns = detect_complex_functions(
+            _IS_VALID_CHECK_SOURCE, max_rank="B"
+        )
+        p = next(
+            p for p in patterns
+            if p.qualname == "User._is_valid_check"
+        )
+        assert p.complexity == 11
+        assert p.rank == "C"
+        assert p.is_splittable is True
+        assert len(p.regions) >= 2
+
+    def test_regions_are_self_contained(self):
+        """#29-bis : chaque région doit pouvoir être extraite telle quelle."""
+        patterns = detect_complex_functions(
+            _IS_VALID_CHECK_SOURCE, max_rank="B"
+        )
+        p = next(
+            p for p in patterns
+            if p.qualname == "User._is_valid_check"
+        )
+        assert all(len(r.guards) >= 1 for r in p.regions)
+
+    def test_region_helpers_have_low_complexity(self):
+        """#29-bis : après split, chaque helper doit être rank A."""
+        patterns = detect_complex_functions(
+            _IS_VALID_CHECK_SOURCE, max_rank="B"
+        )
+        p = next(
+            p for p in patterns
+            if p.qualname == "User._is_valid_check"
+        )
+        for region in p.regions:
+            body = []
+            if region.setup_source:
+                body.append(region.setup_source)
+            for g in region.guards:
+                body.append(f"if {g.test_src}:\n    return {g.return_src}")
+            body.append("return True")
+            region_src = "def _r(self):\n" + "\n".join(
+                "    " + ln if ln else ln
+                for block in body
+                for ln in block.splitlines()
+            )
+            import ast as _ast  # pylint: disable=import-outside-toplevel
+            from forgecode.tools.system.auto_refactor.analyzer import (  # pylint: disable=import-outside-toplevel
+                _count_complexity,
+            )
+            tree = _ast.parse(region_src)
+            fn = tree.body[0]
+            cc = _count_complexity(fn)
+            assert cc <= 5, (
+                f"Region with {len(region.guards)} guards has cc={cc}"
+            )

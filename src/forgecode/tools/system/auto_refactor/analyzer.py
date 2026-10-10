@@ -20,11 +20,20 @@ Périmètre v1 :
     - Fonctions et méthodes (function/method/classmethod/staticmethod)
     - Pattern "guards + corps" uniquement
     - Pas de closures, pas de lambdas
+
+Périmètre v2 (dette #29-bis) :
+    - Pattern "régions" en fallback : découpe les fonctions avec
+      setups interleaved entre guards en plusieurs régions
+    - Chaque région est extraite dans un helper `_check_N`
+    - Dette #29-ter : les régions dépendantes (utilisant un nom défini
+      dans une région antérieure) ne sont pas supportées pour l'instant
 """
 
 from __future__ import annotations
 
 import ast
+import builtins
+
 from dataclasses import dataclass, field
 from typing import Optional
 
@@ -51,6 +60,16 @@ _MIN_GUARDS = 2
 # (`return True` seul) — ces cas ne réduisent pas vraiment la complexité.
 # Documenté : dette #29-bis (split en cascade) pour cc=11 résiduel.
 _MIN_PHASE2_STATEMENTS = 3
+
+# Seuils pattern "régions" (fallback #29-bis)
+_MIN_REGIONS = 2
+_MIN_TOTAL_GUARDS_REGIONS = 3
+# Nombre max de guards par région.
+# 2 = garantit cc <= 5 (rank A) même avec des guards contenant
+# des BoolOp (and/or) : 1 base + 2 guards + 2 boolops = 5.
+# Avec 3 guards + 3 boolops, on dépasserait rank A (cc=7).
+# Documenté dette #29-ter (découpage optimal par cc).
+_MAX_GUARDS_PER_REGION = 2
 
 
 # ============================================================================
@@ -96,6 +115,28 @@ class Guard:
 
 
 @dataclass
+class Region:
+    """
+    Une région extraite d'une fonction complexe (dette #29-bis).
+
+    Une région = un setup optionnel + un groupe de guards consécutifs.
+    Utilisée comme fallback quand le pattern "guards consécutifs"
+    échoue (ex: setups interleaved entre guards).
+
+    Attributs :
+        setup_source : setup propre à cette région (source Python)
+        guards       : guards de la région
+        inherited_setups : setups des régions antérieures que cette
+            région utilise (à recalculer dans le helper). Format :
+            liste de sources Python, une par setup hérité.
+    """
+
+    setup_source: str = ""
+    guards: list[Guard] = field(default_factory=list)
+    inherited_setups: list[str] = field(default_factory=list)
+
+
+@dataclass
 class FunctionPattern:
     """
     Résultat de l'analyse d'une fonction :
@@ -123,6 +164,9 @@ class FunctionPattern:
     is_splittable: bool = False
     guards: list[Guard] = field(default_factory=list)
     body_source: str = ""         # code source du corps (phase 2)
+
+    # Pattern "régions" (fallback #29-bis)
+    regions: list[Region] = field(default_factory=list)
 
     # Raison de non-split (debug)
     skip_reason: Optional[str] = None
@@ -295,8 +339,9 @@ def _is_setup_statement(stmt: ast.stmt) -> bool:
     par `parts = ...`). MAIS on ne les absorbe PAS au milieu des guards,
     pour éviter de vider le body.
 
-    En pratique, ce helper n'est utilisé QUE pour les statements
-    AVANT le 1er guard (voir _detect_guard_block).
+    En pratique, ce helper est utilisé à deux endroits :
+        - _detect_guard_block : uniquement AVANT le 1er guard
+        - _detect_regions : à chaque début de région
     """
     return isinstance(stmt, (ast.Assign, ast.AnnAssign))
 
@@ -306,7 +351,16 @@ def _detect_guard_block(
 ) -> tuple[list[Guard], int]:
     """
     Détecte le bloc de guards consécutifs au début du body.
-    ...
+
+    Algorithme :
+        1. Sauter les docstrings en tête.
+        2. Accepter UN setup optionnel avant le 1er guard.
+        3. Accepter les guards consécutifs.
+        4. S'arrêter au 1er non-guard après le 1er guard.
+
+    Returns:
+        (guards, consumed) — consumed = nombre de statements consommés
+        depuis le début du body.
     """
     guards: list[Guard] = []
     consumed = 0
@@ -330,6 +384,254 @@ def _detect_guard_block(
         break
 
     return guards, consumed
+
+
+# ============================================================================
+# PATTERN "RÉGIONS" (dette #29-bis)
+# ============================================================================
+
+
+def _extract_free_names(node: ast.AST) -> set[str]:
+    """
+    Retourne les noms libres (utilisés mais non définis) dans un node.
+
+    Exclut les builtins Python (len, str, isinstance, etc.) qui sont
+    toujours disponibles sans import.
+    """
+    stored: set[str] = set()
+    loaded: set[str] = set()
+
+    for child in ast.walk(node):
+        if isinstance(child, ast.Name):
+            if isinstance(child.ctx, ast.Store):
+                stored.add(child.id)
+            elif isinstance(child.ctx, ast.Load):
+                loaded.add(child.id)
+
+    # Retirer les builtins (len, str, isinstance, etc.)
+    builtins_names = set(dir(builtins))
+    return (loaded - stored) - builtins_names
+
+
+def _extract_bound_names(node: ast.AST) -> set[str]:
+    """Retourne les noms définis (Store) dans un node."""
+    bound: set[str] = set()
+    for child in ast.walk(node):
+        if isinstance(child, ast.Name) and isinstance(child.ctx, ast.Store):
+            bound.add(child.id)
+    return bound
+
+
+def _is_self_contained(
+    setup: ast.stmt | None,
+    guards: list[Guard],
+    previously_bound: set[str],
+) -> bool:
+    """
+    Vérifie qu'une région est self-contained.
+
+    Une région est self-contained si tous les noms qu'elle utilise
+    sont :
+        - définis dans son setup
+        - `self` / `cls`
+        - des builtins Python
+        - OU déjà liés par une région antérieure (previously_bound)
+
+    Note dette #29-ter : accepter previously_bound signifie que les
+    régions dépendantes sont autorisées, mais le rendu devra recalculer
+    les variables nécessaires dans chaque helper. À traiter plus tard.
+    """
+    bound_in_region: set[str] = set()
+    if setup is not None:
+        bound_in_region |= _extract_bound_names(setup)
+
+    known = (
+        bound_in_region
+        | previously_bound
+        | {"self", "cls"}
+        | set(dir(builtins))
+    )
+
+    for g in guards:
+        try:
+            test_ast = ast.parse(g.test_src, mode="eval").body
+        except SyntaxError:
+            return False
+        used = _extract_free_names(test_ast)
+        if not used <= known:
+            return False
+
+    return True
+
+def _detect_inherited_setups(
+    setup_node: ast.stmt | None,
+    guards: list[Guard],
+    own_bound: set[str],
+    previously_bound_map: dict[str, str],
+) -> list[str]:
+    """
+    Retourne la liste des setups hérités dont les noms sont utilisés
+    par le setup propre ET/OU les guards, mais non définis localement.
+
+    La propagation est TRANSITIVE : si un setup hérité utilise
+    lui-même un nom défini dans une région encore plus ancienne,
+    ce dernier est aussi inclus.
+
+    Args:
+        setup_node: setup propre de la région (peut être None)
+        guards: guards de la région
+        own_bound: noms définis dans le setup propre
+        previously_bound_map: mapping nom → source du setup qui l'a défini
+
+    Returns:
+        Liste de sources Python de setups hérités, dans l'ordre
+        d'apparition originale (le plus ancien en premier).
+    """
+    # 1. Noms utilisés par les guards
+    used_names: set[str] = set()
+    for g in guards:
+        try:
+            test_ast = ast.parse(g.test_src, mode="eval").body
+        except SyntaxError:
+            continue
+        used_names |= _extract_free_names(test_ast)
+
+    # 2. Noms utilisés par le setup propre (s'il existe)
+    if setup_node is not None:
+        used_names |= _extract_free_names(setup_node)
+
+    # 3. Calculer les noms manquants (utilisés mais pas définis localement)
+    protected = own_bound | {"self", "cls"} | set(dir(builtins))
+    missing = used_names - protected
+
+    # 4. Résoudre récursivement (transitivité) :
+    #    pour chaque nom manquant, on prend le setup qui le définit,
+    #    puis on regarde si ce setup utilise lui-même des noms manquants.
+    inherited_sources: list[str] = []
+    seen_sources: set[str] = set()
+    visited_names: set[str] = set()
+
+    def _resolve(name: str) -> None:
+        if name in visited_names:
+            return
+        visited_names.add(name)
+
+        source = previously_bound_map.get(name)
+        if source is None or source in seen_sources:
+            return
+
+        seen_sources.add(source)
+        # Le setup hérité lui-même peut utiliser des noms à hériter
+        try:
+            source_ast = ast.parse(source).body[0]
+            source_used = _extract_free_names(source_ast)
+            source_bound = _extract_bound_names(source_ast)
+        except (SyntaxError, IndexError):
+            source_used = set()
+            source_bound = set()
+
+        # Récursion : d'abord les dépendances, puis ce setup
+        for dep_name in source_used - source_bound - {"self", "cls"} - set(dir(builtins)):
+            _resolve(dep_name)
+
+        # Ajouter CE setup après ses dépendances
+        if source not in inherited_sources:
+            inherited_sources.append(source)
+
+    for name in missing:
+        _resolve(name)
+
+    return inherited_sources
+
+def _detect_regions( # pylint: disable=too-many-branches
+    body: list[ast.stmt],
+) -> tuple[list[Region], int]:
+    """
+    Détecte des régions (setup + guards) dans le body.
+
+    Contrairement à `_detect_guard_block`, on n'exige PAS que les guards
+    soient strictement consécutifs au début. On accepte les setups
+    interleaved, à condition que chaque région soit self-contained
+    (voir `_is_self_contained`).
+
+    Les setups des régions antérieures utilisés par une région sont
+    enregistrés dans `region.inherited_setups` pour permettre au
+    splitter de les recalculer dans chaque helper (dette #29-ter).
+
+    Returns:
+        (regions, consumed) — consumed = nombre de statements consommés.
+    """
+    regions: list[Region] = []
+    consumed = 0
+    previously_bound: set[str] = set()
+    # Mapping nom → source du setup qui l'a défini (pour héritage)
+    previously_bound_map: dict[str, str] = {}
+
+    # Sauter les docstrings en tête
+    while consumed < len(body) and _is_docstring(body[consumed]):
+        consumed += 1
+
+    while consumed < len(body):
+        # --- Setup(s) optionnel(s) ---
+        setup_node: ast.stmt | None = None
+        setup_source = ""
+        if _is_setup_statement(body[consumed]):
+            setup_node = body[consumed]
+            setup_source = ast.unparse(setup_node)
+            consumed += 1
+
+        # --- Guards consécutifs (avec limite) ---
+        guards: list[Guard] = []
+        while consumed < len(body):
+            if len(guards) >= _MAX_GUARDS_PER_REGION:
+                break
+            g = _is_guard(body[consumed])
+            if g is None:
+                break
+            guards.append(g)
+            consumed += 1
+
+        if not guards:
+            if setup_node is not None:
+                consumed -= 1
+            break
+
+        # --- Vérifier self-containment ---
+        if not _is_self_contained(setup_node, guards, previously_bound):
+            if setup_node is not None:
+                consumed -= 1
+            break
+
+        # --- Détecter les setups hérités (#29-ter) ---
+        own_bound: set[str] = set()
+        if setup_node is not None:
+            own_bound = _extract_bound_names(setup_node)
+
+        inherited = _detect_inherited_setups(
+            setup_node, guards, own_bound, previously_bound_map,
+        )
+
+        # --- Enregistrer la région ---
+        region = Region(
+            setup_source=setup_source,
+            guards=guards,
+            inherited_setups=inherited,
+        )
+        regions.append(region)
+
+        # Mettre à jour les noms liés (set + map)
+        if setup_node is not None:
+            bound_names = _extract_bound_names(setup_node)
+            previously_bound |= bound_names
+            for name in bound_names:
+                previously_bound_map[name] = setup_source
+
+        # Sauter les docstrings résiduelles
+        while consumed < len(body) and _is_docstring(body[consumed]):
+            consumed += 1
+
+    return regions, consumed
+
 
 # ============================================================================
 # ANALYSE PRINCIPALE
@@ -384,14 +686,31 @@ def analyze_function(
         pattern.skip_reason = "corps vide"
         return pattern
 
-    # --- Check 3 : détection des guards ---
+    # --- Check 3 : détection des guards consécutifs ---
     guards, consumed = _detect_guard_block(node.body)
 
     if len(guards) < _MIN_GUARDS:
-        pattern.skip_reason = (
-            f"seulement {len(guards)} guard(s), "
-            f"minimum {_MIN_GUARDS}"
-        )
+        # Fallback : pattern "régions" (#29-bis)
+        regions, consumed_r = _detect_regions(node.body)
+        total_guards = sum(len(r.guards) for r in regions)
+
+        if (
+            len(regions) < _MIN_REGIONS
+            or total_guards < _MIN_TOTAL_GUARDS_REGIONS
+        ):
+            pattern.skip_reason = (
+                f"seulement {len(guards)} guard(s) consécutifs, "
+                f"et pattern régions insuffisant "
+                f"({len(regions)} région(s), {total_guards} guard(s))"
+            )
+            return pattern
+
+        # Pattern régions détecté → on peut splitter
+        pattern.is_splittable = True
+        pattern.regions = regions
+        # Le corps = ce qui reste après les régions
+        phase2 = node.body[consumed_r:]
+        pattern.body_source = _statements_to_source(phase2)
         return pattern
 
     # --- Check 4 : assez de statements dans la phase 2 ? ---
@@ -507,6 +826,7 @@ __all__ = [
     "FunctionContext",
     "FunctionPattern",
     "Guard",
+    "Region",
     "detect_complex_functions",
     "analyze_function",
     "normalize_ast",

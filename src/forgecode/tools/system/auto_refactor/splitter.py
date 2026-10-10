@@ -14,6 +14,13 @@ Design :
     - Aucune ré-analyse (le pattern fournit déjà tout)
     - Indentation calculée depuis le source original
     - Ne fait rien si le pattern n'est pas splittable
+
+Périmètre v2 (dette #29-bis) :
+    - Rendu "régions" : si pattern.regions est non vide, génère une
+      fonction principale qui chaîne les appels `_check_N` + un helper
+      par région
+    - Chaque helper est self-contained (setup + guards)
+    - Dette #29-ter : les régions dépendantes ne sont pas encore gérées
 """
 
 from __future__ import annotations
@@ -57,11 +64,14 @@ def split_function(
     if func_indent is None:
         return None
 
-    # Nom et type de helper
+    # Cas spécial : pattern "régions" (#29-bis)
+    if pattern.regions:
+        return _render_regions_split(pattern, func_indent)
+
+    # Cas classique : guards + helper
     helper_name = _build_helper_name(pattern)
     is_bool_return = _is_bool_function(pattern)
 
-    # Code des 2 fonctions
     main_code = _render_main_function(
         pattern=pattern,
         helper_name=helper_name,
@@ -150,7 +160,7 @@ def _is_bool_function(pattern: FunctionPattern) -> bool:
 
 
 # ============================================================================
-# GÉNÉRATION DES FONCTIONS
+# GÉNÉRATION DES FONCTIONS (cas classique : guards + helper)
 # ============================================================================
 
 
@@ -212,6 +222,83 @@ def _render_helper_function(
                 lines.append(f"{indent}{_INDENT}{body_line}")
 
     # --- Fin ---
+    return "\n".join(lines)
+
+
+# ============================================================================
+# RENDU PAR RÉGIONS (dette #29-bis)
+# ============================================================================
+
+
+def _render_regions_split(
+    pattern: FunctionPattern,
+    indent: str,
+) -> str:
+    """
+    Rend la fonction principale + un helper `_check_N` par région.
+
+    Structure :
+        def <name>(self):
+            if not self._check_1(): return False
+            ...
+            return True
+
+        def _check_1(self):
+            <setup hérités>
+            <setup propre>
+            if <guard 1.1>: return False
+            ...
+            return True
+
+    Note dette #29-ter : les setups hérités (utilisés par une région
+    mais définis dans une région antérieure) sont recalculés dans le
+    helper. Ça peut introduire de la redondance mais garantit que
+    chaque helper est exécutable indépendamment.
+    """
+    lines: list[str] = []
+    call_prefix = pattern.context.helper_call_prefix
+    n = len(pattern.regions)
+    helper_names = [f"_check_{i + 1}" for i in range(n)]
+
+    # --- Fonction principale ---
+    lines.append(f"{indent}def {pattern.name}(self):")
+    lines.append(
+        f'{indent}{_INDENT}"""Refactored {pattern.name}."""'
+    )
+    for hname in helper_names:
+        lines.append(f"{indent}{_INDENT}if not {call_prefix}{hname}():")
+        lines.append(f"{indent}{_INDENT}{_INDENT}return False")
+    lines.append(f"{indent}{_INDENT}return True")
+
+    # --- Helpers par région ---
+    for i, (region, hname) in enumerate(zip(pattern.regions, helper_names)):
+        lines.append("")
+        lines.append(f"{indent}def {hname}(self):")
+        lines.append(
+            f'{indent}{_INDENT}"""Region {i + 1} of {pattern.name}."""'
+        )
+
+        # Setups hérités (#29-ter)
+        for inherited_src in region.inherited_setups:
+            for inherited_line in inherited_src.splitlines():
+                if inherited_line.strip():
+                    lines.append(f"{indent}{_INDENT}{inherited_line}")
+
+        # Setup propre
+        if region.setup_source:
+            for setup_line in region.setup_source.splitlines():
+                if setup_line.strip():
+                    lines.append(f"{indent}{_INDENT}{setup_line}")
+
+        # Guards
+        for guard in region.guards:
+            lines.append(f"{indent}{_INDENT}if {guard.test_src}:")
+            lines.append(
+                f"{indent}{_INDENT}{_INDENT}return {guard.return_src}"
+            )
+
+        lines.append(f"{indent}{_INDENT}return True")
+
     return "\n".join(lines)
 
 

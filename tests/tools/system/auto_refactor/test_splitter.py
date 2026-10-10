@@ -164,3 +164,135 @@ class TestSyntaxValidity:
                 assert line.startswith("    def "), (
                     f"Bad indent for: {line!r}"
                 )
+
+# ============================================================================
+# SPLIT PAR RÉGIONS (dette #29-bis)
+# ============================================================================
+
+_IS_VALID_CHECK_SOURCE = '''class User:
+    def _is_valid_check(self):
+        parts = self.email.split("@")
+        if len(parts) != 2:
+            return False
+        local, domain = parts
+        if not local:
+            return False
+        if not domain:
+            return False
+        if "." not in domain:
+            return False
+        if domain.startswith(".") or domain.endswith("."):
+            return False
+        if not self.name or len(self.name.strip()) < 2:
+            return False
+        if not self.active and self.name.lower() == "root":
+            return False
+        return True
+'''
+
+
+def _get_regions_pattern(source: str) -> FunctionPattern:
+    """Retourne le pattern splittable par régions (rank C)."""
+    patterns = detect_complex_functions(source, max_rank="B")
+    for p in patterns:
+        if p.is_splittable and p.regions:
+            return p
+    raise AssertionError(
+        f"No regions pattern found. Got {len(patterns)} pattern(s)."
+    )
+
+
+class TestSplitRegions:
+    def test_split_by_regions_creates_helpers(self):
+        """#29-bis : split par régions → helpers _check_N."""
+        p = _get_regions_pattern(_IS_VALID_CHECK_SOURCE)
+        result = split_function(_IS_VALID_CHECK_SOURCE, p)
+        assert result is not None
+        # Au moins 2 régions → au moins 2 helpers
+        assert "def _check_1(self):" in result
+        assert "def _check_2(self):" in result
+
+    def test_main_function_calls_helpers(self):
+        """#29-bis : la fonction principale chaîne les appels."""
+        p = _get_regions_pattern(_IS_VALID_CHECK_SOURCE)
+        result = split_function(_IS_VALID_CHECK_SOURCE, p)
+        assert result is not None
+        assert "if not self._check_1():" in result
+        assert "if not self._check_2():" in result
+
+    def test_helpers_return_true(self):
+        """#29-bis : chaque helper retourne True à la fin."""
+        p = _get_regions_pattern(_IS_VALID_CHECK_SOURCE)
+        result = split_function(_IS_VALID_CHECK_SOURCE, p)
+        assert result is not None
+        # Compter les "return True" : 1 pour la fonction principale
+        # + 1 par helper
+        n_returns_true = result.count("return True")
+        n_helpers = result.count("def _check_")
+        assert n_returns_true == n_helpers + 1  # +1 pour la principale
+
+    def test_result_is_valid_python(self):
+        """#29-bis : le code généré doit être du Python valide."""
+        p = _get_regions_pattern(_IS_VALID_CHECK_SOURCE)
+        result = split_function(_IS_VALID_CHECK_SOURCE, p)
+        assert result is not None
+        # Wrapper dans une classe
+        indented = "\n".join(
+            "    " + ln if ln else ln
+            for ln in result.splitlines()
+        )
+        full = "class Wrap:\n" + indented
+        ast.parse(full)
+
+    def test_generated_code_is_executable(self):
+        """#29-bis : le code généré doit être EXÉCUTABLE.
+
+        Test crucial : construit une instance User, appelle is_valid
+        sur des cas valides et invalides, vérifie que le résultat
+        est correct (pas de NameError).
+        """
+        p = _get_regions_pattern(_IS_VALID_CHECK_SOURCE)
+        result = split_function(_IS_VALID_CHECK_SOURCE, p)
+        assert result is not None
+
+        # Le résultat est DÉJÀ indenté à 4 espaces (méthode de classe).
+        # On l'insère directement dans une classe avec __init__.
+        full_code = (
+            "class User:\n"
+            "    def __init__(self, email, name, active=True):\n"
+            "        self.email = email\n"
+            "        self.name = name\n"
+            "        self.active = active\n"
+            "\n"
+            + result
+        )
+
+        # Exécuter le code
+        namespace: dict = {}
+        exec(full_code, namespace)  # pylint: disable=exec-used
+        User = namespace["User"]
+
+        # Cas 1 : email valide, nom valide, active → True
+        u1 = User("alice@example.com", "Alice", active=True)
+        assert u1._is_valid_check() is True, (  # pylint: disable=protected-access
+            "Email et nom valides → doit retourner True"
+        )
+
+        # Cas 2 : email sans @ → False
+        u2 = User("invalid", "Alice", active=True)
+        assert u2._is_valid_check() is False, (  # pylint: disable=protected-access
+            "Email sans @ → doit retourner False"
+        )
+
+        # Cas 3 : email valide mais nom trop court → False
+        u3 = User("alice@example.com", "A", active=True)
+        assert u3._is_valid_check() is False, (  # pylint: disable=protected-access
+            "Nom trop court → doit retourner False"
+        )
+
+        # Cas 4 : role root inactif → False
+        u4 = User("alice@example.com", "Alice", active=False)
+        u4.name = "root"
+        assert u4._is_valid_check() is False, (  # pylint: disable=protected-access
+            "root inactif → doit retourner False"
+        )
