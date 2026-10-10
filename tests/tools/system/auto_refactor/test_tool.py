@@ -275,3 +275,26 @@ class TestRefactor:
         assert result2.success is True
         assert result2.output == result1.output
         assert result2.metadata["changed"] is False
+
+    @pytest.mark.asyncio
+    async def test_normalize_only_no_split_marks_changed(
+        self, tool_with_sandbox, tmp_path
+    ):
+        """#30-bis : normalize=True sans split doit marquer changed=True.
+
+        Corner case : le fichier n'a AUCUNE fonction complexe à splitter,
+        mais contient des parenthèses superflues. La normalisation seule
+        doit produire changed=True pour que le handler écrive le fichier.
+        """
+        source = "x = (True)\ny = (False)\n"
+        (tmp_path / "a.py").write_text(source)
+
+        result = await tool_with_sandbox.run(path="a.py", normalize=True)
+
+        assert result.success is True
+        assert result.metadata["normalized"] is True
+        assert result.metadata["changed"] is True, (
+            "changed doit être True si la normalisation a modifié le contenu"
+        )
+        assert "= (True)" not in result.output
+        assert "= (False)" not in result.output

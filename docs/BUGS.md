@@ -577,28 +577,26 @@ Split en cascade reportable.
 
 ---
 
-## #30 — Superfluous-parens (partiel)
+## #30 — Superfluous-parens
 
-**Statut** : 🟡 Partiellement résolu (2026-10-10) — commit `06d235d`
+**Statut** : ✅ Résolu (vérifié 2026-10-10, bench `refactor_split`)
 **Découvert** : 2026-10-10 (bench v24)
+**Résolu** : commits `5c8026f` + `06d235d` + `71b8cc9` (#29/30)
 
-### Résolu
+### Résolution
 
-- ✅ `normalize_ast()` (ast.parse + ast.unparse) nettoie les
-  parenthèses superflues
+- ✅ `normalize_ast()` nettoie les parenthèses superflues (vérifié unitairement)
 - ✅ `AutoRefactorArgs.normalize` contrôle l'activation (défaut False)
+- ✅ La tâche `refactor_split` active `normalize=true` (étapes 3 et 5)
+- ✅ Le bench est vert, sans alerte, `models.py` et `utils.py` passent le quality gate
+- ✅ Test de non-régression ajouté : `test_normalize_only_no_split_marks_changed`
 
-### Reste (dette #30-bis)
+### Ancienne hypothèse (obsolète)
 
-- La tâche `refactor_split` a activé `normalize=true` mais
-  `changed=False` en 2e itération → pas de normalisation appliquée
-- Cas corner : le LLM coding génère `(True)` sur la ligne 62 de
-  `models.py`, mais la normalisation n'est appliquée qu'en cas
-  de changement
-- Solution : normaliser **systématiquement** si `normalize=True`
-  (au lieu de "si changement")
-
-**Effort** : 5 min.
+~~La normalisation n'était appliquée qu'en cas de changement~~ — le code
+applique déjà `_normalize_if_needed` inconditionnellement quand `args.normalize=True`,
+et `_build_metadata` retourne `changed=True` si `new_source != source`
+(cas normalize-only inclus). Le corner case décrit ne se reproduit plus.
 
 ---
 
