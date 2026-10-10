@@ -260,11 +260,13 @@ class TestSandboxResultShape:
             "error",
             "markdown_stripped",
             "external_passed",
+            "external_score",           # ← AJOUTÉ (#31-bis)
             "external_output",
             "external_error",
         }
         assert d["passed"] is True
         assert d["external_passed"] is None
+        assert d["external_score"] is None   # ← AJOUTÉ
 
     def test_no_pytest_cache_written(self):
         import tempfile
@@ -313,6 +315,66 @@ class TestSandboxResultShape:
         # Les tests LLM passent (le nom existe), les externes échouent (valeur fausse)
         assert result.passed is True
         assert result.external_passed is False
+
+class TestExternalScoreGranular:
+    """#31-bis : external_score granulaire (ratio de tests passés)."""
+
+    def test_external_perfect_score(self):
+        """Tous les tests externes passent → 1.0."""
+        external = textwrap.dedent(
+            """
+            from solution import fibonacci
+
+            def test_fib_0():
+                assert fibonacci(0) == 0
+
+            def test_fib_10():
+                assert fibonacci(10) == 55
+            """
+        ).strip()
+        result = run_code_sync(FIB_CODE, FIB_TESTS_PASS, external)
+        assert result.external_passed is True
+        assert result.external_score == 1.0
+
+    def test_external_partial_score(self):
+        """1 test sur 2 échoue → 0.5."""
+        external = textwrap.dedent(
+            """
+            from solution import fibonacci
+
+            def test_fib_ok():
+                assert fibonacci(10) == 55
+
+            def test_fib_ko():
+                assert fibonacci(10) == 999   # faux exprès
+            """
+        ).strip()
+        result = run_code_sync(FIB_CODE, FIB_TESTS_PASS, external)
+        assert result.external_passed is False
+        assert result.external_score == pytest.approx(0.5, abs=1e-4)
+
+    def test_external_zero_score(self):
+        """Tous les tests externes échouent → 0.0."""
+        external = textwrap.dedent(
+            """
+            from solution import fibonacci
+
+            def test_fib_ko_1():
+                assert fibonacci(10) == 999
+
+            def test_fib_ko_2():
+                assert fibonacci(10) == 888
+            """
+        ).strip()
+        result = run_code_sync(FIB_CODE, FIB_TESTS_PASS, external)
+        assert result.external_passed is False
+        assert result.external_score == 0.0
+
+    def test_no_external_tests_returns_none(self):
+        """Pas de tests externes → external_score=None."""
+        result = run_code_sync(FIB_CODE, FIB_TESTS_PASS)
+        assert result.external_passed is None
+        assert result.external_score is None
 
 # ---------------------------------------------------------------------------
 # run_code (async)

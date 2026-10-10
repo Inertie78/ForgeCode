@@ -71,6 +71,50 @@ _LEADING_LANG_RE = re.compile(
     re.IGNORECASE,
 )
 
+# ============================================================================
+# PARSING PYTEST — ratio granulaire des tests externes (#31-bis)
+# ============================================================================
+
+_PYTEST_PASSED_RE = re.compile(r"(\d+)\s+passed")
+_PYTEST_FAILED_RE = re.compile(r"(\d+)\s+failed")
+_PYTEST_ERROR_RE = re.compile(r"(\d+)\s+error")
+
+
+def _parse_external_score(output: str) -> Optional[float]:
+    """
+    Extrait le ratio de tests passés depuis la sortie pytest.
+
+    Ex :
+        "17 passed, 7 failed"       → 17/24 ≈ 0.708
+        "24 passed"                 → 1.0
+        "0 passed, 24 failed"       → 0.0
+
+    Args:
+        output: sortie pytest brute
+
+    Returns:
+        Ratio ∈ [0, 1], ou None si aucun test détecté.
+    """
+    if not output:
+        return None
+
+    passed = 0
+    failed = 0
+    errors = 0
+
+    if m := _PYTEST_PASSED_RE.search(output):
+        passed = int(m.group(1))
+    if m := _PYTEST_FAILED_RE.search(output):
+        failed = int(m.group(1))
+    if m := _PYTEST_ERROR_RE.search(output):
+        errors = int(m.group(1))
+
+    total = passed + failed + errors
+    if total == 0:
+        return None
+
+    return passed / total
+
 
 # ---------------------------------------------------------------------------
 # RÉSULTAT
@@ -90,6 +134,7 @@ class SandboxResult:
     error: Optional[str] = None
     markdown_stripped: bool = False
     external_passed: Optional[bool] = None
+    external_score: Optional[float] = None
     external_output: str = ""
     external_error: Optional[str] = None
 
@@ -104,6 +149,7 @@ class SandboxResult:
             "error": self.error,
             "markdown_stripped": self.markdown_stripped,
             "external_passed": self.external_passed,
+            "external_score": self.external_score,
             "external_output": self.external_output,
             "external_error": self.external_error,
         }
@@ -334,6 +380,7 @@ def run_code_sync(  # pylint: disable=too-many-locals
 
         # --- Run 2 : tests externes (si présents) ---
         external_passed: Optional[bool] = None
+        external_score: Optional[float] = None
         external_output: str = ""
         external_error: Optional[str] = None
 
@@ -351,6 +398,9 @@ def run_code_sync(  # pylint: disable=too-many-locals
                 _ext_duration,
             ) = _run_pytest(tmpdir, EXTERNAL_TEST_FILENAME, timeout_s)
 
+            # ✅ NOUVEAU (#31-bis) : calculer le ratio granulaire
+            external_score = _parse_external_score(external_output)
+
         return SandboxResult(
             passed=passed,
             exit_code=exit_code,
@@ -361,6 +411,7 @@ def run_code_sync(  # pylint: disable=too-many-locals
             error=error,
             markdown_stripped=markdown_stripped,
             external_passed=external_passed,
+            external_score=external_score,
             external_output=external_output,
             external_error=external_error,
         )

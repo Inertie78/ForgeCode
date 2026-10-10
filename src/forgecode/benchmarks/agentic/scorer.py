@@ -377,6 +377,7 @@ def _score_types(code: str) -> float:
 
 def _score_external_tests(
     external_passed: Optional[bool],
+    external_score: Optional[float],
     expected: dict[str, Any],
 ) -> float:
     """
@@ -384,14 +385,27 @@ def _score_external_tests(
 
     Contrat :
         - expected.external_tests absent ou vide → 0.0 (pénalité)
-        - expected.external_tests présent + external_passed=True → 1.0
-        - expected.external_tests présent + external_passed=False → 0.0
-        - expected.external_tests présent + external_passed=None → 0.0
-          (config invalide : le fichier n'a pas été chargé)
+        - external_score disponible → ratio granulaire [0, 1]
+        - sinon, fallback binaire sur external_passed
+        - external_passed=None ET external_score=None → 0.0
+
+    Args:
+        external_passed : booléen binaire (legacy / fallback)
+        external_score  : ratio [0, 1] calculé par le sandbox (granulaire)
+        expected        : dict de la tâche (clé 'external_tests')
+
+    Returns:
+        Score [0, 1].
     """
     ext = expected.get("external_tests")
-    if not ext:  # None OU "" → pas de tests externes
+    if not ext:
         return 0.0
+
+    # Priorité : ratio granulaire si disponible (#31-bis)
+    if external_score is not None:
+        return max(0.0, min(1.0, external_score))
+
+    # Fallback : binaire historique
     return 1.0 if external_passed else 0.0
 
 
@@ -422,7 +436,11 @@ def _compute_score_final(
     tests = task.get("_generated_tests", "") or ""
 
     c_sandbox = 1.0 if sandbox.passed else 0.0
-    c_external = _score_external_tests(sandbox.external_passed, expected)
+    c_external = _score_external_tests(
+        sandbox.external_passed,
+        sandbox.external_score,
+        expected,
+    )
     c_tests = _score_tests_count(code, tests, expected)
     c_naming = _score_naming(code, expected)
     c_types = _score_types(code)

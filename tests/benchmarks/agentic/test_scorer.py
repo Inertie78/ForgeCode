@@ -4,6 +4,9 @@
 
 from __future__ import annotations
 
+import pytest
+from forgecode.benchmarks.agentic.scorer import _score_external_tests
+
 from forgecode.benchmarks.agentic.scorer import (
     FALLBACK_NO_EXTERNAL_TESTS_MAX,
     STEP_CODER,
@@ -495,3 +498,59 @@ class TestReviewerFields:
         steps = [WorkflowStep(STEP_CODER, sandbox=_sandbox(False))]
         score = score_workflow(steps, task)
         assert score.reviewer_false_negative is False
+
+
+# ============================================================================
+# SCORE GRANULAIRE DES TESTS EXTERNES (#31-bis)
+# ============================================================================
+
+
+class TestScoreExternalTestsGranular:
+    """Comportement granulaire de _score_external_tests."""
+
+    def test_no_external_tests_returns_zero(self):
+        """Pas de external_tests déclaré → 0.0 (pénalité)."""
+        assert _score_external_tests(True, 1.0, {}) == 0.0
+        assert _score_external_tests(False, 0.0, {}) == 0.0
+        assert _score_external_tests(None, None, {"external_tests": ""}) == 0.0
+
+    def test_granular_score_used_when_available(self):
+        """external_score granulaire prime sur external_passed."""
+        # 7 passed, 10 failed → 7/17 ≈ 0.4118
+        score = _score_external_tests(
+            external_passed=False,
+            external_score=7 / 17,
+            expected={"external_tests": "external_tests/foo.py"},
+        )
+        assert score == pytest.approx(7 / 17, abs=1e-4)
+
+    def test_granular_perfect_score(self):
+        """24/24 passed → 1.0."""
+        score = _score_external_tests(
+            external_passed=True,
+            external_score=1.0,
+            expected={"external_tests": "external_tests/foo.py"},
+        )
+        assert score == 1.0
+
+    def test_granular_zero_score(self):
+        """0/24 passed → 0.0."""
+        score = _score_external_tests(
+            external_passed=False,
+            external_score=0.0,
+            expected={"external_tests": "external_tests/foo.py"},
+        )
+        assert score == 0.0
+
+    def test_fallback_binary_when_no_granular(self):
+        """Sans external_score, fallback binaire historique."""
+        expected = {"external_tests": "external_tests/foo.py"}
+        assert _score_external_tests(True, None, expected) == 1.0
+        assert _score_external_tests(False, None, expected) == 0.0
+        assert _score_external_tests(None, None, expected) == 0.0
+
+    def test_score_is_clamped_to_unit_interval(self):
+        """Le score est clampé à [0, 1]."""
+        expected = {"external_tests": "external_tests/foo.py"}
+        assert _score_external_tests(True, 1.5, expected) == 1.0
+        assert _score_external_tests(True, -0.5, expected) == 0.0
