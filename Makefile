@@ -13,8 +13,8 @@ RADON := radon
 PYLINT := pylint
 PYTEST := pytest
 
-TEST_RUNNER := ./run_tests.sh
-AUTOMATED_TEST := test_forgecode_automated.py
+TEST_RUNNER := ./scripts/run_tests.sh
+AUTOMATED_TEST := scripts/test_forgecode_automated.py
 
 # ============================================
 # ENVIRONMENT

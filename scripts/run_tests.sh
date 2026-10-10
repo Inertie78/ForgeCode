@@ -5,13 +5,13 @@ set -u
 echo "🚀 Starting ForgeCode Automated Tests"
 echo "====================================="
 
-# ------------------------------------------------------------
-# Se placer dans le répertoire du projet
-# ------------------------------------------------------------
+# Déterminer les chemins absolus
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+PROJECT_ROOT="$(dirname "$SCRIPT_DIR")"
 
-cd "$(dirname "$0")" || exit 1
+# Travailler depuis la racine du projet
+cd "$PROJECT_ROOT" || exit 1
 
-PROJECT_ROOT="$(pwd)"
 PYTHON="${PYTHON:-python3}"
 
 # ------------------------------------------------------------
@@ -58,16 +58,17 @@ trap 'exit 130' INT TERM
 # Vérifications
 # ------------------------------------------------------------
 
-if [ ! -f "$PROJECT_ROOT/test_forgecode_automated.py" ]; then
-    echo "❌ test_forgecode_automated.py not found."
+# Vérifier le fichier de tests
+if [ ! -f "$SCRIPT_DIR/test_forgecode_automated.py" ]; then
+    echo "❌ Test file not found: $SCRIPT_DIR/test_forgecode_automated.py"
     exit 1
 fi
 
+# Vérifier la configuration
 if [ ! -f "$PROJECT_ROOT/config/models.json" ]; then
-    echo "❌ config/models.json not found."
+    echo "❌ Configuration not found: $PROJECT_ROOT/config/models.json"
     exit 1
 fi
-
 # ------------------------------------------------------------
 # Vérification Python
 # ------------------------------------------------------------
@@ -97,5 +98,5 @@ echo "🧪 Running ForgeCode automated test suite..."
 echo ""
 
 exec "$PYTHON" \
-    "$PROJECT_ROOT/test_forgecode_automated.py" \
+    "$SCRIPT_DIR/test_forgecode_automated.py" \
     "$@"

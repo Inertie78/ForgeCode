@@ -49,7 +49,8 @@ tempfile.tempdir = '/tmp/'
 # PATHS
 # ============================================================================
 
-PROJECT_ROOT = Path(__file__).resolve().parent
+SCRIPT_DIR = Path(__file__).resolve().parent
+PROJECT_ROOT = SCRIPT_DIR.parent
 
 WORKSPACE = PROJECT_ROOT / "workspace"
 FIXTURES = WORKSPACE / "tests" / "fixtures"
@@ -63,14 +64,14 @@ REPORT_FILE = WORKSPACE / "test_report.json"
 # Utilisé pour vérifier que l'édition AST a bien remplacé le corps.
 LEGACY_GREET_BODY = '"Hello, " + name'
 
-# Ajouter PROJECT_ROOT au sys.path AVANT tout import de `core.*`
-if str(PROJECT_ROOT) not in sys.path:
+# Ajouter SCRIPT_DIR au sys.path AVANT tout import de `core.*`
+if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(
         0,
-        str(PROJECT_ROOT),
+        str(SCRIPT_DIR),
     )
 
-# Import RUNTIME_SETTINGS après avoir ajouté PROJECT_ROOT au sys.path
+# Import RUNTIME_SETTINGS après avoir ajouté SCRIPT_DIR au sys.path
 from forgecode.core.config import RUNTIME_SETTINGS  # noqa: E402
 
 # Timeout global par test (secondes).
