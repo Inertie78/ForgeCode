@@ -14,6 +14,7 @@ from .run_tests import RunTestsTool
 from .run_pylint import RunPylintTool
 from .run_xenon import RunXenonTool
 from .extract_to_file import ExtractToFileTool
+from .auto_refactor import AutoRefactorTool
 
 __all__ = [
     "ReadFileTool",
@@ -30,4 +31,5 @@ __all__ = [
     "RunPylintTool",
     "RunXenonTool",
     "ExtractToFileTool",
+    "AutoRefactorTool",
 ]

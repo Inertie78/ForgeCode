@@ -30,6 +30,7 @@ URL_KEY: str = "url"
 SOURCE_KEY: str = "source"
 TARGET_KEY: str = "target"
 LANGUAGE_KEY: str = "language"
+MAX_RANK_KEY: str = "max_rank"
 
 # ---------------------------------------------------------------------------
 # ERROR MESSAGES
@@ -154,6 +155,10 @@ TIMELINE_EXTRACT_TO_FILE_TEMPLATE: str = (
     "[ExtractToFile] Extracted from {source} to {target}"
 )
 
+TIMELINE_AUTO_REFACTOR_TEMPLATE: str = (
+    "[AutoRefactor] Refactored {path} (max_rank={max_rank})"
+)
+
 # ---------------------------------------------------------------------------
 # KNOWN TOOLS (pour le message d'erreur "unknown")
 # ---------------------------------------------------------------------------
@@ -164,6 +169,7 @@ KNOWN_EDIT_TOOLS: tuple[str, ...] = (
     "append_file",
     "generate_patch_from_instructions",
     "extract_to_file",
+    "auto_refactor",
     "create_directory",
     "delete_file",
     "summarize_project",

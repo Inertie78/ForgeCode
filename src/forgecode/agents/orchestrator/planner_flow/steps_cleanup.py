@@ -229,6 +229,43 @@ def is_wrong_extract_step(step: dict[str, Any]) -> bool:
         return False
     return step.get("path") is None
 
+def is_wrong_auto_refactor_step(step: dict[str, Any]) -> bool:
+    """
+    Détecte un step mal routé qui devrait être auto_refactor.
+
+    Cas :
+        - tool == generate_patch_from_instructions
+        - path défini (un fichier valide)
+        - instructions vides, "No instructions provided", ou
+          contient un mot-clé de refactoring ("refactor", "clean",
+          "reduce complexity", "split")
+    """
+    if not isinstance(step, dict):
+        return False
+    if step.get("tool") != "generate_patch_from_instructions":
+        return False
+    if not step.get("path"):
+        return False  # path=None → autre bug (is_wrong_extract_step)
+
+    instructions = step.get("instructions", "")
+    if not isinstance(instructions, str):
+        return False
+
+    # Cas 1 : instructions vides ou placeholder
+    lowered = instructions.lower().strip()
+    if not lowered or lowered in (
+        "no instructions provided",
+        "n/a",
+        "none",
+    ):
+        return True
+
+    # Cas 2 : mot-clé de refactoring
+    refactor_keywords = (
+        "refactor", "clean up", "reduce complexity",
+        "improve quality", "split function",
+    )
+    return any(kw in lowered for kw in refactor_keywords)
 
 def has_extraction_intent(text: Any) -> bool:
     """Détecte une intention d'extraction dans un texte."""
@@ -446,18 +483,35 @@ def clean_wrong_extract_steps(
                 if fixed is not None:
                     fixed_steps.append(fixed)
                     fix_count += 1
-                    # Enregistrer le target utilisé pour la prochaine
                     target = fixed.get("target")
                     if isinstance(target, str) and target:
                         used_targets.add(target)
                     continue
-                # Skip : on ne peut pas deviner
                 skip_count += 1
                 logger.warning(
                     "⚠️ [StepsCleanup] Skipping unfixable step: %s",
                     str(instr)[:80],
                 )
                 continue
+
+        # NOUVEAU : correction auto_refactor
+        if is_wrong_auto_refactor_step(step):
+            path = step.get("path", "")
+            logger.info(
+                "🔧 [StepsCleanup] Fixed: generate_patch_from_instructions → "
+                "auto_refactor(path=%s)",
+                path,
+            )
+            fixed_step = {
+                "type": "edit",
+                "tool": "auto_refactor",
+                "path": path,
+                "max_rank": "B",
+            }
+            fixed_steps.append(fixed_step)
+            fix_count += 1
+            continue
+
         fixed_steps.append(step)
 
     if fix_count or skip_count:

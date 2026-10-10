@@ -18,6 +18,51 @@ from forgecode.agents.orchestrator.planner_flow.steps_cleanup import (
 # DÉTECTION
 # ============================================================================
 
+class TestIsWrongAutoRefactorStep:
+    def test_detects_empty_instructions(self):
+        from forgecode.agents.orchestrator.planner_flow.steps_cleanup import (
+            is_wrong_auto_refactor_step,
+        )
+        step = {
+            "tool": "generate_patch_from_instructions",
+            "path": "models.py",
+            "instructions": "No instructions provided",
+        }
+        assert is_wrong_auto_refactor_step(step) is True
+
+    def test_detects_refactor_keyword(self):
+        from forgecode.agents.orchestrator.planner_flow.steps_cleanup import (
+            is_wrong_auto_refactor_step,
+        )
+        step = {
+            "tool": "generate_patch_from_instructions",
+            "path": "models.py",
+            "instructions": "Refactor this file to reduce complexity",
+        }
+        assert is_wrong_auto_refactor_step(step) is True
+
+    def test_ignores_valid_patch_step(self):
+        from forgecode.agents.orchestrator.planner_flow.steps_cleanup import (
+            is_wrong_auto_refactor_step,
+        )
+        step = {
+            "tool": "generate_patch_from_instructions",
+            "path": "auth.py",
+            "instructions": "Replace session auth with JWT",
+        }
+        assert is_wrong_auto_refactor_step(step) is False
+
+    def test_ignores_null_path(self):
+        from forgecode.agents.orchestrator.planner_flow.steps_cleanup import (
+            is_wrong_auto_refactor_step,
+        )
+        step = {
+            "tool": "generate_patch_from_instructions",
+            "path": None,
+            "instructions": "No instructions provided",
+        }
+        assert is_wrong_auto_refactor_step(step) is False
+
 
 class TestIsWrongExtractStep:
     def test_detects_generate_patch_with_null_path(self):

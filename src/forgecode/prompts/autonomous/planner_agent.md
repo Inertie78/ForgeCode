@@ -133,6 +133,30 @@ Example — Split a monolith into 3 files (3 sequential steps):
   "new_content": "// Content of models.py will be added here"
 }
 
+### auto_refactor
+Use to REFACTOR an EXISTING Python file to reduce cyclomatic
+complexity. This tool uses AST analysis (NO LLM) to split
+complex functions into smaller helpers.
+
+Requires: "path" and optionally "max_rank" (default: "B")
+
+Use this tool when you need to:
+- Clean up files after extraction (remove multiple-statement lines)
+- Reduce complexity of functions with many branches
+- Improve pylint/radon scores on generated files
+
+Example:
+{
+  "type": "edit",
+  "tool": "auto_refactor",
+  "path": "models.py",
+  "max_rank": "B"
+}
+
+The tool is DETERMINISTIC (no LLM call). It detects functions
+with rank > max_rank and splits them using a "guards + helper"
+pattern when applicable.
+
 ### generate_patch_from_instructions
 Use to MODIFY an EXISTING file with specific changes.
 Requires: "path" and "instructions"

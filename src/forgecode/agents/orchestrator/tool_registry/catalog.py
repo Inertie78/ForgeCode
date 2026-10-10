@@ -21,6 +21,7 @@ from forgecode.tools.patch.generate_patch_from_instructions import (
     GeneratePatchFromInstructionsTool,
 )
 from forgecode.tools.system.extract_to_file import ExtractToFileTool
+from forgecode.tools.system.auto_refactor import AutoRefactorTool
 
 # ============================================================================
 # SYSTEM
@@ -121,6 +122,9 @@ CATALOG: dict[str, tuple[ToolFactory, ...]] = {
     ),
     "extract": (
         _with_llm(ExtractToFileTool),
+    ),
+    "refactor": (
+        _no_llm(AutoRefactorTool),
     ),
     "ast": (
         _no_llm(ASTEditTool),

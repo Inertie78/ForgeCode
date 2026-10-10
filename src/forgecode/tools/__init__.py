@@ -54,6 +54,7 @@ from .system import (
     RunPylintTool,
     RunXenonTool,
     ExtractToFileTool,
+    AutoRefactorTool,
 )
 
 # Git tools
@@ -101,4 +102,5 @@ __all__ = [
     "RunPylintTool",
     "RunXenonTool",
     "ExtractToFileTool",
+    "AutoRefactorTool",
 ]

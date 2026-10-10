@@ -18,6 +18,7 @@ from .tools.edit_file import EditFileHandler
 from .tools.extract_to_file import ExtractToFileHandler
 from .tools.file_exists import FileExistsHandler
 from .tools.find_symbol import FindSymbolHandler
+from .tools.auto_refactor import AutoRefactorHandler
 
 from .tools.generate_architecture import GenerateArchitectureHandler
 from .tools.generate_patch import GeneratePatchHandler
@@ -39,6 +40,7 @@ _EDIT_HANDLERS: dict[str, BaseEditTool] = {
     "write_file": WriteFileHandler(),
     "generate_patch_from_instructions": GeneratePatchHandler(),
     "extract_to_file": ExtractToFileHandler(),
+    "auto_refactor": AutoRefactorHandler(),
     "edit_file": EditFileHandler(),
     "append_file": AppendFileHandler(),
     "summarize_project": SummarizeProjectHandler(),
