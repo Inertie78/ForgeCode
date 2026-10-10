@@ -15,7 +15,7 @@ Transforme une liste de CellSummaryAgentic en rapport lisible :
     - benchmarks/agentic/runs/current.json  (symlink vers le dernier)
 
 Responsabilités :
-    - détecter les signaux d'alerte (7 seuils fixes)
+    - détecter les signaux d'alerte (9 seuils fixes)
     - agréger les cellules par spec et par tâche
     - rendre le markdown
     - persister le rapport + le dump JSON
@@ -324,6 +324,36 @@ def _alert_low_score_tasks(
     )
 
 
+def _alert_quality_regression(
+    cells: list[CellSummaryAgentic],
+    total_runs: int,
+) -> Alert:
+    """Alerte 8 : régression qualité (pylint baisse)."""
+    regressions = sum(c.quality_regressions for c in cells)
+    rate = _ratio(regressions, total_runs)
+    return _make_alert(
+        label="Régression qualité",
+        rate=rate,
+        threshold=0.0,  # toute régression = alerte
+        action="Vérifier les patches qui dégradent pylint",
+    )
+
+
+def _alert_complexity_introduced(
+    cells: list[CellSummaryAgentic],
+    total_runs: int,
+) -> Alert:
+    """Alerte 9 : complexité introduite (nouveau bloc > B)."""
+    introduced = sum(c.complexity_introduced for c in cells)
+    rate = _ratio(introduced, total_runs)
+    return _make_alert(
+        label="Complexité introduite",
+        rate=rate,
+        threshold=0.0,
+        action="Vérifier les blocs > B (radon cc)",
+    )
+
+
 # ---------------------------------------------------------------------------
 # CALCUL DES ALERTES
 # ---------------------------------------------------------------------------
@@ -331,7 +361,7 @@ def _alert_low_score_tasks(
 
 def compute_alerts(cells: list[CellSummaryAgentic]) -> list[Alert]:
     """
-    Calcule les 7 alertes à partir des cellules.
+    Calcule les 9 alertes à partir des cellules.
 
     Chaque alerte est booléenne (warn/ok) et porte une action si warn.
     """
@@ -356,6 +386,8 @@ def compute_alerts(cells: list[CellSummaryAgentic]) -> list[Alert]:
         _alert_sandbox_timeout(cells, total_runs),
         _alert_errors_unfixed(cells),
         _alert_low_score_tasks(cells),
+        _alert_quality_regression(cells, total_runs),
+        _alert_complexity_introduced(cells, total_runs),
     ]
 
 
@@ -363,9 +395,43 @@ def compute_alerts(cells: list[CellSummaryAgentic]) -> list[Alert]:
 # AGRÉGATION
 # ---------------------------------------------------------------------------
 
-
 def _mean(values: list[float]) -> float:
     return sum(values) / len(values) if values else 0.0
+
+def _aggregate_quality(
+    group: list[CellSummaryAgentic],
+) -> tuple[Optional[float], int]:
+    """Agrège les colonnes qualité d'un groupe de cellules."""
+    measured = [c for c in group if c.n_quality_measured > 0]
+    pylint_delta = (
+        _mean([c.pylint_delta_mean for c in measured])
+        if measured else None
+    )
+    regressions = sum(c.quality_regressions for c in group)
+    return pylint_delta, regressions
+
+def _build_spec_row(
+    spec_id: str,
+    group: list[CellSummaryAgentic],
+) -> dict[str, Any]:
+    """Construit une ligne agrégée pour une spec."""
+    first = group[0]
+    pylint_delta, regressions = _aggregate_quality(group)
+    return {
+        "spec_id": spec_id,
+        "backend": first.backend,
+        "device": first.device,
+        "pass_rate": _mean([c.pass_rate for c in group]),
+        "score": _mean([c.score_mean for c in group]),
+        "turns": _mean([c.turns_mean for c in group]),
+        "debugger_used": _mean([c.debugger_used_rate for c in group]),
+        "reviewer_ok": _mean([c.reviewer_ok_rate for c in group]),
+        "reviewer_agree": _mean(
+            [c.reviewer_agreement_rate for c in group]
+        ),
+        "pylint_delta": pylint_delta,
+        "regressions": regressions,
+    }
 
 
 def aggregate_by_spec(
@@ -382,34 +448,11 @@ def aggregate_by_spec(
 
     rows: list[dict[str, Any]] = []
     for spec_id, group in sorted(by_spec.items()):
-        total_runs = sum(c.n_runs for c in group)
-        if total_runs == 0:
+        if sum(c.n_runs for c in group) == 0:
             continue
-
-        pass_rate = _mean([c.pass_rate for c in group])
-        score = _mean([c.score_mean for c in group])
-        turns = _mean([c.turns_mean for c in group])
-        dbg = _mean([c.debugger_used_rate for c in group])
-        rev_ok = _mean([c.reviewer_ok_rate for c in group])
-        rev_agree = _mean([c.reviewer_agreement_rate for c in group])
-
-        first = group[0]
-        rows.append(
-            {
-                "spec_id": spec_id,
-                "backend": first.backend,
-                "device": first.device,
-                "pass_rate": pass_rate,
-                "score": score,
-                "turns": turns,
-                "debugger_used": dbg,
-                "reviewer_ok": rev_ok,
-                "reviewer_agree": rev_agree,
-            }
-        )
+        rows.append(_build_spec_row(spec_id, group))
 
     return rows
-
 
 def aggregate_by_task(
     cells: list[CellSummaryAgentic],
@@ -438,6 +481,47 @@ def _fmt_pct(x: float) -> str:
 def _fmt_bool(x: bool) -> str:
     return "✅" if x else "❌"
 
+
+def _fmt_delta(delta: Optional[float]) -> str:
+    """Formate un delta pylint avec signe et couleur emoji."""
+    if delta is None:
+        return "—"
+    if delta > 0.5:
+        return f"🟢 +{delta:.2f}"
+    if delta < -0.5:
+        return f"🔴 {delta:.2f}"
+    return f"{delta:+.2f}"
+
+def _render_spec_section(
+    cells: list[CellSummaryAgentic],
+) -> list[str]:
+    """Rend la section markdown « Résumé par spec »."""
+    out: list[str] = [
+        "## 📊 Résumé par spec",
+        "",
+        (
+            "| Spec | Backend | Device | Pass rate | Score | Turns | "
+            "Debugger | Reviewer OK | Accord | Pylint Δ | Régressions |"
+        ),
+        "|---|---|---|---|---|---|---|---|---|---|---|",
+    ]
+    for row in aggregate_by_spec(cells):
+        out.append(_render_spec_row(row))
+    out.append("")
+    return out
+
+
+def _render_spec_row(row: dict[str, Any]) -> str:
+    """Rend une ligne de tableau pour une spec."""
+    return (
+        f"| {row['spec_id']} | {row['backend']} | {row['device']} | "
+        f"{_fmt_pct(row['pass_rate'])} | {row['score']:.2f} | "
+        f"{row['turns']:.1f} | {_fmt_pct(row['debugger_used'])} | "
+        f"{_fmt_pct(row['reviewer_ok'])} | "
+        f"{_fmt_pct(row['reviewer_agree'])} | "
+        f"{_fmt_delta(row.get('pylint_delta'))} | "
+        f"{row.get('regressions', 0)} |"
+    )
 
 def render_markdown(
     cells: list[CellSummaryAgentic],
@@ -484,24 +568,7 @@ def render_markdown(
     lines.append("")
 
     # --- Résumé par spec ---
-    lines.append("## 📊 Résumé par spec")
-    lines.append("")
-    lines.append(
-        "| Spec | Backend | Device | Pass rate | Score | Turns | "
-        "Debugger | Reviewer OK | Accord |"
-    )
-    lines.append(
-        "|---|---|---|---|---|---|---|---|---|"
-    )
-    for row in aggregate_by_spec(cells):
-        lines.append(
-            f"| {row['spec_id']} | {row['backend']} | {row['device']} | "
-            f"{_fmt_pct(row['pass_rate'])} | {row['score']:.2f} | "
-            f"{row['turns']:.1f} | {_fmt_pct(row['debugger_used'])} | "
-            f"{_fmt_pct(row['reviewer_ok'])} | "
-            f"{_fmt_pct(row['reviewer_agree'])} |"
-        )
-    lines.append("")
+    lines.extend(_render_spec_section(cells))
 
     # --- Détail par tâche ---
     lines.append("## 📋 Détail par tâche")

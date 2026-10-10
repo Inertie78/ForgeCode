@@ -91,7 +91,7 @@ class TestAlerts:
     def test_no_alerts_on_perfect_run(self):
         cells = [_make_cell()]
         alerts = compute_alerts(cells)
-        assert len(alerts) == 9   # ← 9 maintenant
+        assert len(alerts) == 11  # 9 + 2 qualité (régression + complexité)
         assert all(isinstance(a, Alert) for a in alerts)
         assert all(a.level == "ok" for a in alerts)
 

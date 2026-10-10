@@ -77,6 +77,10 @@ DEFAULT_SANDBOX_TIMEOUT_S = 10.0
 # HELPERS STATISTIQUES
 # ---------------------------------------------------------------------------
 
+def _mean_optional(values: list[Any]) -> float:
+    """Moyenne en ignorant les None (retourne 0.0 si vide)."""
+    filtered = [v for v in values if v is not None]
+    return _mean_or_zero(filtered)
 
 def _mean_or_zero(values: list[float]) -> float:
     """Moyenne ou 0.0 si la liste est vide."""
@@ -106,7 +110,7 @@ def _mean_attr(items: list[Any], attr: str) -> float:
 
 
 @dataclass
-class CellSummaryAgentic:
+class CellSummaryAgentic: # pylint: disable=too-many-instance-attributes
     """
     Résumé statistique d'une cellule (spec × tâche).
 
@@ -139,6 +143,15 @@ class CellSummaryAgentic:
     markdown_stripped_rate: float = 0.0
 
     total_time_mean_s: float = 0.0
+
+    # --- Phase 6 : qualité (optionnelle, agrégée si présente) ---
+    pylint_before_mean: float = 0.0
+    pylint_after_mean: float = 0.0
+    pylint_delta_mean: float = 0.0
+    quality_regressions: int = 0
+    quality_improvements: int = 0
+    complexity_introduced: int = 0
+    n_quality_measured: int = 0
 
     def finalize(self) -> None:
         """Calcule les stats agrégées à partir des runs."""
@@ -205,6 +218,48 @@ class CellSummaryAgentic:
         # --- Temps total ---
         self.total_time_mean_s = _mean_attr(score_objs, "total_time_s")
 
+        # --- Phase 6 : qualité (optionnelle) ---
+        self._finalize_quality(score_objs)
+
+    def _finalize_quality(self, score_objs: list[Any]) -> None:
+        """Agrège les métriques qualité (aucune si absentes)."""
+        quality_scores = [
+            s for s in score_objs
+            if s.quality_metrics is not None
+        ]
+        self.n_quality_measured = len(quality_scores)
+
+        if not quality_scores:
+            return
+
+        self._apply_quality_means(quality_scores)
+        self._apply_quality_counters(quality_scores)
+
+    def _apply_quality_means(self, scores: list[Any]) -> None:
+        """Calcule les 3 moyennes pylint."""
+        metrics = [s.quality_metrics for s in scores]
+        self.pylint_before_mean = _mean_optional(
+            [m.pylint_before for m in metrics]
+        )
+        self.pylint_after_mean = _mean_optional(
+            [m.pylint_after for m in metrics]
+        )
+        self.pylint_delta_mean = _mean_optional(
+            [m.pylint_delta for m in metrics]
+        )
+
+    def _apply_quality_counters(self, scores: list[Any]) -> None:
+        """Calcule les 3 compteurs qualité."""
+        self.quality_regressions = sum(
+            1 for s in scores if s.quality_regression
+        )
+        self.quality_improvements = sum(
+            1 for s in scores if s.quality_improved
+        )
+        self.complexity_introduced = sum(
+            1 for s in scores if s.complexity_introduced
+        )
+
     def to_dict(self, include_runs: bool = False) -> dict[str, Any]:
         d: dict[str, Any] = {
             "spec_id": self.spec_id,
@@ -228,6 +283,13 @@ class CellSummaryAgentic:
             "markdown_stripped_rate": round(
                 self.markdown_stripped_rate, 3
             ),
+            "pylint_before_mean": round(self.pylint_before_mean, 2),
+            "pylint_after_mean": round(self.pylint_after_mean, 2),
+            "pylint_delta_mean": round(self.pylint_delta_mean, 3),
+            "quality_regressions": self.quality_regressions,
+            "quality_improvements": self.quality_improvements,
+            "complexity_introduced": self.complexity_introduced,
+            "n_quality_measured": self.n_quality_measured,
             "total_time_mean_s": round(self.total_time_mean_s, 3),
         }
         if include_runs:
