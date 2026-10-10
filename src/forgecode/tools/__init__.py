@@ -51,6 +51,9 @@ from .system import (
     CreateDirectoryTool,
     RunCommandTool,
     RunTestsTool,
+    RunPylintTool,
+    RunXenonTool,
+    ExtractToFileTool,
 )
 
 # Git tools
@@ -95,4 +98,7 @@ __all__ = [
     "GitDiffTool",
     "GitRevertTool",
     "GitStatusTool",
+    "RunPylintTool",
+    "RunXenonTool",
+    "ExtractToFileTool",
 ]

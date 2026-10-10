@@ -20,6 +20,7 @@ from forgecode.tools.patch.generate_diff import GenerateDiffTool
 from forgecode.tools.patch.generate_patch_from_instructions import (
     GeneratePatchFromInstructionsTool,
 )
+from forgecode.tools.system.extract_to_file import ExtractToFileTool
 
 # ============================================================================
 # SYSTEM
@@ -117,6 +118,9 @@ CATALOG: dict[str, tuple[ToolFactory, ...]] = {
         _with_llm(GeneratePatchFromInstructionsTool),
         _no_llm(ApplyPatchTool),
         _no_llm(GenerateDiffTool),
+    ),
+    "extract": (
+        _with_llm(ExtractToFileTool),
     ),
     "ast": (
         _no_llm(ASTEditTool),

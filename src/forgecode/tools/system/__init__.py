@@ -13,6 +13,7 @@ from .run_command import RunCommandTool
 from .run_tests import RunTestsTool
 from .run_pylint import RunPylintTool
 from .run_xenon import RunXenonTool
+from .extract_to_file import ExtractToFileTool
 
 __all__ = [
     "ReadFileTool",
@@ -28,4 +29,5 @@ __all__ = [
     "RunTestsTool",
     "RunPylintTool",
     "RunXenonTool",
+    "ExtractToFileTool",
 ]
