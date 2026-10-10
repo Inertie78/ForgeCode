@@ -34,6 +34,7 @@ from forgecode.tools.system.list_files import ListFilesTool
 from forgecode.tools.system.read_file import ReadFileTool
 from forgecode.tools.system.run_command import RunCommandTool
 from forgecode.tools.system.run_tests import RunTestsTool
+from forgecode.tools.system.run_pylint import RunPylintTool
 from forgecode.tools.system.search_in_files import SearchInFilesTool
 from forgecode.tools.system.write_file import WriteFileTool
 
@@ -147,6 +148,9 @@ CATALOG: dict[str, tuple[ToolFactory, ...]] = {
         _no_llm(SearchInFilesTool),
         _no_llm(FileExistsTool),
         _no_llm(CreateDirectoryTool),
+    ),
+    "quality": (
+        _no_llm(RunPylintTool),
     ),
     "system": (
         _no_llm(RunCommandTool),

@@ -11,6 +11,7 @@ from .file_exists import FileExistsTool
 from .create_directory import CreateDirectoryTool
 from .run_command import RunCommandTool
 from .run_tests import RunTestsTool
+from .run_pylint import RunPylintTool
 
 __all__ = [
     "ReadFileTool",
@@ -24,4 +25,5 @@ __all__ = [
     "CreateDirectoryTool",
     "RunCommandTool",
     "RunTestsTool",
+    "RunPylintTool",
 ]
