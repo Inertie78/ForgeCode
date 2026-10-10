@@ -18,6 +18,7 @@ META_TIMELINE_KEY: str = "timeline"
 # STEP KEYS
 # ---------------------------------------------------------------------------
 
+# STEP KEYS
 TOOL_KEY: str = "tool"
 PATH_KEY: str = "path"
 CONTENT_KEY: str = "content"
@@ -26,7 +27,9 @@ INSTRUCTIONS_KEY: str = "instructions"
 SYMBOL_KEY: str = "symbol"
 QUERY_KEY: str = "query"
 URL_KEY: str = "url"
-
+SOURCE_KEY: str = "source"
+TARGET_KEY: str = "target"
+LANGUAGE_KEY: str = "language"
 
 # ---------------------------------------------------------------------------
 # ERROR MESSAGES
@@ -60,6 +63,14 @@ ERROR_MISSING_QUERY_TEMPLATE: str = (
 
 ERROR_MISSING_URL_TEMPLATE: str = (
     "Missing 'url' for {tool_name}"
+)
+
+ERROR_MISSING_SOURCE_TEMPLATE: str = (
+    "Missing 'source' for {tool_name}"
+)
+
+ERROR_MISSING_TARGET_TEMPLATE: str = (
+    "Missing 'target' for {tool_name}"
 )
 
 ERROR_TOOLS_UNAVAILABLE: str = (
@@ -139,6 +150,9 @@ TIMELINE_GIT_DIFF_TEMPLATE: str = (
     "[GitDiff] Diff for: {path}"
 )
 
+TIMELINE_EXTRACT_TO_FILE_TEMPLATE: str = (
+    "[ExtractToFile] Extracted from {source} to {target}"
+)
 
 # ---------------------------------------------------------------------------
 # KNOWN TOOLS (pour le message d'erreur "unknown")
@@ -149,6 +163,7 @@ KNOWN_EDIT_TOOLS: tuple[str, ...] = (
     "edit_file",
     "append_file",
     "generate_patch_from_instructions",
+    "extract_to_file",
     "create_directory",
     "delete_file",
     "summarize_project",

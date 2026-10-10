@@ -64,11 +64,12 @@ class TestGetEditHandler:
 class TestListEditTools:
     """Tests pour list_edit_tools."""
 
-    def test_returns_15_tools(self):
-        """Retourne 15 tools."""
+    def test_returns_16_tools(self):
+        """Retourne 16 tools."""
         tools = list_edit_tools()
 
-        assert len(tools) == 15
+        assert len(tools) == 16
+        assert "extract_to_file" in tools
 
     def test_sorted(self):
         """La liste est triée."""

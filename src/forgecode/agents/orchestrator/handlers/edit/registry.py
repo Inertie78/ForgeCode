@@ -12,10 +12,13 @@ from .tools.append_file import AppendFileHandler
 from .tools.analyze_dependencies import AnalyzeDependenciesHandler
 from .tools.base import BaseEditTool
 from .tools.create_directory import CreateDirectoryHandler
+
 from .tools.delete_file import DeleteFileHandler
 from .tools.edit_file import EditFileHandler
+from .tools.extract_to_file import ExtractToFileHandler
 from .tools.file_exists import FileExistsHandler
 from .tools.find_symbol import FindSymbolHandler
+
 from .tools.generate_architecture import GenerateArchitectureHandler
 from .tools.generate_patch import GeneratePatchHandler
 from .tools.git_diff import GitDiffHandler
@@ -35,6 +38,7 @@ _EDIT_HANDLERS: dict[str, BaseEditTool] = {
     "create_directory": CreateDirectoryHandler(),
     "write_file": WriteFileHandler(),
     "generate_patch_from_instructions": GeneratePatchHandler(),
+    "extract_to_file": ExtractToFileHandler(),
     "edit_file": EditFileHandler(),
     "append_file": AppendFileHandler(),
     "summarize_project": SummarizeProjectHandler(),
