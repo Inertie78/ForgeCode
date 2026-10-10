@@ -714,6 +714,85 @@ Ajout aussi d'une section `IMPORTS NOTE` dans la description.
 
 ---
 
+---
+
+## #32 — `StepsCleanup` inverse source/target
+
+**Statut** : 🟡 Fix temporaire (2026-10-10) — commit à venir
+**Priorité** : 🟡 Moyenne
+
+### Contexte
+
+Sur la nouvelle tâche `refactor_complex_class` (3 `extract_to_file`
+depuis un même fichier `shapes.py`), le bench échouait systématiquement
+avec :
+
+```
+ERROR 🚨 [EXECUTOR] Result: '{"success": false,
+  "error": "Source file does not exist: base.py"}'
+```
+
+### Cause
+
+`StepsCleanup` corrige les steps `generate_patch_from_instructions`
+mal routés en `extract_to_file`. Il infère `source` et `target` via
+`_extract_source` / `_extract_target` qui cherchent des `.py` dans
+les **instructions**, puis en fallback dans le **user_input**.
+
+**Problème** : quand les instructions ne mentionnent pas de `.py`
+(cas `refactor_complex_class`), `_extract_source` tombe sur le
+`user_input` qui contient **tous les noms de fichiers**
+(`shapes.py`, `base.py`, `shapes_impl.py`, `factory.py`).
+
+Il retourne `base.py` (le 1er matché dans le texte). Puis
+`base.py` est **propagé** comme `source` pour les 3 étapes
+(via `used_targets` qui confond les notions).
+
+**Conséquence** : les 3 `extract_to_file` échouent avec
+`"Source file does not exist: base.py"`.
+
+### Fix temporaire (appliqué)
+
+Ajouter dans les instructions :
+
+- Un préfixe `SOURCE FILE: <source>.py.`
+- Une phrase `Extract from <source>.py ...`
+- Une section `CRITICAL — SOURCE FILE` dans la description
+
+**Résultat** : `_extract_source(instructions)` trouve `shapes.py`
+**avant** le fallback `user_input`.
+
+**Score** : 0.510 → **0.910** sur `refactor_complex_class`.
+
+### Fix propre (à faire — #32-bis)
+
+**Deux options** :
+
+**Option A** — Distinguer cascade vs extraction multiple :
+- Analyser si le `target` d'une étape est utilisé comme `source`
+  d'une étape suivante → cascade
+- Sinon → extraction multiple (garder `source` constant)
+
+**Option B** — Toujours utiliser le **premier fichier `.py` du
+workspace initial** comme `source` par défaut :
+- Plus simple
+- Risque de mauvais choix si plusieurs sources
+
+**Option A recommandée** — plus robuste.
+
+**Effort estimé** : 30-60 min.
+
+### Leçon
+
+Le LLM peut oublier de mentionner le fichier source. **Il faut
+systématiquement** :
+- Soit l'inclure dans les instructions
+- Soit le déduire du plan initial (`initial_files`)
+
+**Documenté comme dette #32-bis.**
+
+---
+
 ## Dette Xenon post-v0.7.0
 
 **Date** : 2026-10-03

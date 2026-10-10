@@ -89,6 +89,53 @@ Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
 ---
 
+## [v0.8.4] — 2026-10-10 — Bench étendu + 6 nouvelles tâches
+
+### Ajouté
+
+- **6 nouvelles tâches de bench** :
+  - `refactor_complex_class` : 3 classes ABC + héritage + factory
+  - `extract_class_with_decorators` : @property/@setter/@staticmethod
+  - `fix_subtle_bug` : piège subtil (off-by-one)
+  - `refactor_algorithmic` : O(n²) → O(n)
+  - `async_conversion` : sync → async (asyncio.gather)
+  - `refactor` : refactoring simple
+- **`docs/BENCH.md`** : guide complet + résultats multi-modèles
+- **Makefile** : 20+ cibles pour le bench
+  - `bench-7b`, `bench-14b`, `bench-32b`
+  - `bench-multi`, `bench-all`
+  - `bench-task TASK=X MODEL=Y`
+  - `bench-refactor`, `bench-quality`
+  - `bench-verify`, `bench-summary`, `bench-report`
+  - `bench-clean`, `bench-clean-reports`
+- **`scripts/bench_compare.py`** : script de comparaison des runs
+
+### Corrigé
+
+- **#32** : `StepsCleanup` inverse source/target sur les tâches avec
+  3+ `extract_to_file` → fix temporaire via `SOURCE FILE:` dans les
+  instructions. Dette #32-bis (fix propre).
+
+### Résultat bench
+
+- **7b = 14b = 32b** sur les 7 tâches mesurées (score ~0.91)
+- **`qwen2.5-coder:7b-instruct` recommandé** :
+  - Score max
+  - 5× plus rapide que le 32b
+  - 100% GPU (pas de swap)
+
+### Métriques
+
+| Indicateur | v0.8.3 | v0.8.4 |
+|---|---|---|
+| Tests | 2611 | 2611 (stables) |
+| Pylint | 10.00/10 | 10.00/10 |
+| Pyright | 0 erreur | 0 erreur |
+| Tâches de bench | 10 | **16** (+6) |
+| Cibles Makefile bench | 0 | **20+** |
+
+---
+
 ## [v0.8.3] — 2026-10-10 — Bench multi-modèles + scorer granulaire
 
 ### Ajouté

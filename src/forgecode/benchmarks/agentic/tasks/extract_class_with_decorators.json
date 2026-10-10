@@ -1,0 +1,20 @@
+{
+  "id": "extract_class_with_decorators",
+  "description": "Extract the User class WITH all its decorators from app.py into user.py. Use EXACTLY these 4 steps:\n\n1. {\"type\": \"edit\", \"tool\": \"extract_to_file\", \"source\": \"app.py\", \"target\": \"user.py\", \"instructions\": \"Extract the User class WITH all its decorators (@property, @setter, @staticmethod) and type hints. Include imports: from dataclasses import dataclass, field and from typing import Optional.\"}\n\n2. {\"type\": \"edit\", \"tool\": \"auto_refactor\", \"path\": \"user.py\", \"max_rank\": \"B\", \"normalize\": true}\n\n3. {\"type\": \"edit\", \"tool\": \"write_file\", \"path\": \"app.py\", \"new_content\": \"from user import User\\n\\n\\ndef main():\\n    u = User(email='alice@example.com', name='Alice')\\n    print(u.display_name)\\n    u.name = 'Alice Smith'\\n    print(u.display_name)\\n\\n\\nif __name__ == '__main__':\\n    main()\\n\"}\n\n4. {\"type\": \"finish\"}\n\nCRITICAL — DECORATOR PRESERVATION:\n- @property methods MUST be preserved EXACTLY.\n- @setter MUST be preserved EXACTLY (bound to the property).\n- @staticmethod MUST be preserved EXACTLY.\n- Type hints MUST be preserved.\n- The class behavior MUST be IDENTICAL.\n\nSTRATEGY:\n- Extract to user.py keeping the SAME public API.\n- Use auto_refactor to clean the extracted file.\n- Rewrite app.py with a minimal main() that uses User.\n- NEVER use generate_patch_from_instructions with path=null.\n\nIMPORTS NOTE:\n- user.py is self-contained (dataclasses + typing only).\n- app.py imports User from user.py.",
+  "initial_files": {
+    "app.py": "from dataclasses import dataclass, field\nfrom typing import Optional\n\n\n@dataclass\nclass User:\n    \"\"\"A user with validation and computed properties.\"\"\"\n\n    email: str\n    name: str\n    _active: bool = field(default=True, repr=False)\n\n    @property\n    def display_name(self) -> str:\n        \"\"\"Formatted display name.\"\"\"\n        return self.name.title()\n\n    @display_name.setter\n    def display_name(self, value: str) -> None:\n        \"\"\"Set display name (updates name).\"\"\"\n        if not value or len(value.strip()) < 2:\n            raise ValueError(\"Name too short\")\n        self.name = value.strip()\n\n    @property\n    def is_active(self) -> bool:\n        \"\"\"Whether the user is active.\"\"\"\n        return self._active\n\n    @is_active.setter\n    def is_active(self, value: bool) -> None:\n        \"\"\"Set active flag.\"\"\"\n        self._active = bool(value)\n\n    @property\n    def domain(self) -> Optional[str]:\n        \"\"\"Extract domain from email.\"\"\"\n        if \"@\" not in self.email:\n            return None\n        return self.email.split(\"@\")[1]\n\n    @staticmethod\n    def validate_email(email: str) -> bool:\n        \"\"\"Check if email looks valid.\"\"\"\n        if not email or \"@\" not in email:\n            return False\n        local, _, domain = email.partition(\"@\")\n        return bool(local) and bool(domain) and \".\" in domain\n\n\ndef main():\n    u = User(email='alice@example.com', name='Alice')\n    print(u.display_name)\n    u.name = 'Alice Smith'\n    print(u.display_name)\n\n\nif __name__ == '__main__':\n    main()\n"
+  },
+  "expected": {
+    "external_tests": "external_tests/extract_class_with_decorators.py",
+    "min_tests": 8,
+    "quality": {
+      "pylint_min_score": 10.0,
+      "xenon_max_rank": "B",
+      "files": ["user.py"]
+    }
+  },
+  "config": {
+    "temperature": 0.0,
+    "max_tokens": 4096
+  }
+}

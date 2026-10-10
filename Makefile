@@ -53,7 +53,11 @@ AUTOMATED_TIMEOUT := 3600
 	test-web test-git test-autonomous test-system test-slash \
 	test-full \
 	quality complexity maintainability size lint \
-	clean clean-docker clean-workspace reset compile config
+	clean clean-docker clean-workspace reset compile config \
+	bench-quick bench-7b bench-14b bench-32b \
+	bench-refactor bench-refactor-7b bench-quality bench-quality-7b \
+	bench-task bench-all bench-multi bench-multi-14b bench-multi-32b \
+	bench-verify bench-summary bench-report bench-clean bench-clean-reports bench-list
 
 
 # ============================================
@@ -292,6 +296,192 @@ compile:
 		$(AUTOMATED_TEST) \
 		tools/system/run_tests.py \
 		tools/system/run_command.py
+
+
+# ============================================
+# BENCHMARKS
+# ============================================
+
+# Tâches par catégorie
+BENCH_TASKS_REFACTOR := \
+	refactor \
+	refactor_split \
+	refactor_complex_class \
+	refactor_algorithmic \
+	extract_class_with_decorators
+
+BENCH_TASKS_QUALITY := \
+	fix_subtle_bug \
+	async_conversion
+
+BENCH_TASKS_QUICK := \
+	refactor_split \
+	extract_class_with_decorators \
+	refactor_complex_class
+
+BENCH_TASKS_ALL := \
+	$(BENCH_TASKS_REFACTOR) \
+	$(BENCH_TASKS_QUALITY)
+
+BENCH_MODELS := 7b 14b 32b
+
+
+# --- Bench mono-modèle (7 tâches ciblées, ~15-80 min) ---
+
+bench-quick: bench-7b
+
+bench-7b:
+	@echo "🚀 Bench 7b sur 7 tâches..."
+	@bash -c 'for task in $(BENCH_TASKS_REFACTOR) $(BENCH_TASKS_QUALITY); do \
+		echo "  --- $$task ---"; \
+		rm -rf workspace/* 2>/dev/null; \
+		forge benchmark --mode orch --task $$task --runs 1 \
+			--models-config config/models_7b.json 2>&1 | tail -2; \
+	done'
+
+bench-14b:
+	@echo "🚀 Bench 14b sur 7 tâches..."
+	@bash -c 'for task in $(BENCH_TASKS_REFACTOR) $(BENCH_TASKS_QUALITY); do \
+		echo "  --- $$task ---"; \
+		rm -rf workspace/* 2>/dev/null; \
+		forge benchmark --mode orch --task $$task --runs 1 \
+			--models-config config/models_14b.json 2>&1 | tail -2; \
+	done'
+
+bench-32b:
+	@echo "🚀 Bench 32b sur 7 tâches (peut être lent + timeout Ollama)..."
+	@echo "ℹ️  Préchargement du 32b..."
+	@bash -c 'ollama run qwen2.5-coder:32b-instruct-q4_K_M "test" > /dev/null 2>&1 & \
+		PID=$$!; \
+		sleep 45; \
+		kill $$PID 2>/dev/null || true'
+	@bash -c 'for task in $(BENCH_TASKS_REFACTOR) $(BENCH_TASKS_QUALITY); do \
+		echo "  --- $$task ---"; \
+		rm -rf workspace/* 2>/dev/null; \
+		forge benchmark --mode orch --task $$task --runs 1 \
+			--models-config config/models_32b.json 2>&1 | tail -2; \
+	done'
+
+
+# --- Bench par catégorie de tâches (7b par défaut) ---
+
+bench-refactor: bench-refactor-7b
+
+bench-refactor-7b:
+	@echo "🚀 Bench refactor (7b)..."
+	@bash -c 'for task in $(BENCH_TASKS_REFACTOR); do \
+		echo "  --- $$task ---"; \
+		rm -rf workspace/* 2>/dev/null; \
+		forge benchmark --mode orch --task $$task --runs 1 \
+			--models-config config/models_7b.json 2>&1 | tail -2; \
+	done'
+
+bench-refactor-14b:
+	@echo "🚀 Bench refactor (14b)..."
+	@bash -c 'for task in $(BENCH_TASKS_REFACTOR); do \
+		echo "  --- $$task ---"; \
+		rm -rf workspace/* 2>/dev/null; \
+		forge benchmark --mode orch --task $$task --runs 1 \
+			--models-config config/models_14b.json 2>&1 | tail -2; \
+	done'
+
+bench-quality: bench-quality-7b
+
+bench-quality-7b:
+	@echo "🚀 Bench quality (7b)..."
+	@bash -c 'for task in $(BENCH_TASKS_QUALITY); do \
+		echo "  --- $$task ---"; \
+		rm -rf workspace/* 2>/dev/null; \
+		forge benchmark --mode orch --task $$task --runs 1 \
+			--models-config config/models_7b.json 2>&1 | tail -2; \
+	done'
+
+bench-quality-14b:
+	@echo "🚀 Bench quality (14b)..."
+	@bash -c 'for task in $(BENCH_TASKS_QUALITY); do \
+		echo "  --- $$task ---"; \
+		rm -rf workspace/* 2>/dev/null; \
+		forge benchmark --mode orch --task $$task --runs 1 \
+			--models-config config/models_14b.json 2>&1 | tail -2; \
+	done'
+
+
+# --- Bench mono-tâche ---
+# Usage : make bench-task TASK=refactor_split MODEL=7b
+bench-task:
+	@if [ -z "$(TASK)" ] || [ -z "$(MODEL)" ]; then \
+		echo "❌ Usage: make bench-task TASK=<task_id> MODEL=<7b|14b|32b>"; \
+		echo "   Exemples :"; \
+		echo "     make bench-task TASK=refactor_split MODEL=7b"; \
+		echo "     make bench-task TASK=fix_subtle_bug MODEL=14b"; \
+		exit 1; \
+	fi; \
+	echo "🚀 Bench $(MODEL) sur task=$(TASK)..."; \
+	rm -rf workspace/* 2>/dev/null; \
+	forge benchmark --mode orch --task $(TASK) --runs 1 \
+		--models-config config/models_$(MODEL).json 2>&1 | tail -5
+
+
+# --- Bench complet (3 modèles × 16 tâches, ~2-5h) ---
+
+bench-all:
+	@echo "🚀 Bench COMPLET : 3 modèles × $(words $(BENCH_TASKS_ALL)) tâches..."
+	@echo "⚠️  Durée estimée : 2h (7b) + 4h (14b) + 10h (32b) = ~16h"
+	@echo ""
+	@for model in $(BENCH_MODELS); do \
+		echo "════════════════════════════════════════"; \
+		echo "  MODÈLE : $$model"; \
+		echo "════════════════════════════════════════"; \
+		for task in $(BENCH_TASKS_ALL); do \
+			echo "  --- Task: $$task ---"; \
+			rm -rf workspace/* 2>/dev/null; \
+			forge benchmark --mode orch --task $$task --runs 1 \
+				--models-config config/models_$$model.json 2>&1 | tail -2; \
+		done; \
+	done
+
+
+# --- Bench multi-modèles ciblé ---
+
+bench-multi: bench-7b bench-14b bench-32b
+	@echo "✅ Bench multi-modèles terminé (7b + 14b + 32b sur 7 tâches)."
+
+bench-multi-14b: bench-7b bench-14b
+	@echo "✅ Bench multi-modèles terminé (7b + 14b sur 7 tâches)."
+
+bench-multi-32b: bench-7b bench-32b
+	@echo "✅ Bench multi-modèles terminé (7b + 32b sur 7 tâches)."
+
+
+# --- Diagnostic et rapports ---
+
+bench-verify:
+	@echo "🔍 Vérification des tâches de bench..."
+	@python3 -c 'import json; from pathlib import Path; \
+tasks_dir = Path("src/forgecode/benchmarks/agentic/tasks"); \
+[print(f"  {'\''❌'\'' if not (tasks_dir / d.get('\''expected'\'', {}).get('\''external_tests'\'', '\'''\'')) .exists() else '\''✅'\''} {f.stem:<35} : {d.get('\''expected'\'', {}).get('\''external_tests'\'', '\''(pas de tests externes)'\'')}") for f in sorted(tasks_dir.glob("*.json")) for d in [json.loads(f.read_text())] if True]'
+
+bench-summary:
+	@echo "📊 Résumé court des derniers runs..."
+	@python3 scripts/bench_compare.py --last 7
+
+bench-report:
+	@echo "📊 Comparaison complète..."
+	@python3 scripts/bench_compare.py
+
+bench-clean:
+	@echo "🧹 Nettoyage des runs de benchmark..."
+	@rm -f src/forgecode/benchmarks/agentic/runs/*.json
+	@rm -f src/forgecode/benchmarks/agentic/report.md
+	@echo "✅ Runs nettoyés."
+
+bench-clean-reports:
+	@echo "🧹 Nettoyage des rapports markdown (préserve les JSON)..."
+	@rm -f src/forgecode/benchmarks/agentic/report.md
+	@echo "✅ Rapports nettoyés."
+
+bench-list:
+	@forge benchmark --list-tasks
 
 
 # ============================================

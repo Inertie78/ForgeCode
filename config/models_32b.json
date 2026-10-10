@@ -1,0 +1,156 @@
+{
+  "models": [
+    {
+      "name": "planner_model",
+      "backend": "ollama",
+      "model_name": "qwen2.5-coder:14b-instruct-q4_K_M",
+      "role": "planner",
+      "tier": "heavy",
+      "temperature": 0.0,
+      "max_tokens": 2048,
+      "extra": {
+        "description": "Planner JSON — Qwen 2.5 Coder 14B",
+        "api_url": "http://localhost:11434",
+        "response_format": "json",
+        "tags": ["planner", "json"],
+        "heavy": true,
+        "notes": "Partagé avec coding_deepseek et architect_qwen14b (dette technique assumée Phase 1)"
+      }
+    },
+
+    {
+      "name": "coding_qwen32b",
+      "backend": "ollama",
+      "model_name": "qwen2.5-coder:32b-instruct-q4_K_M",
+      "role": "coding",
+      "tier": "heavy",
+      "temperature": 0.0,
+      "max_tokens": 2048,
+      "extra": {
+        "description": "Qwen 2.5 Coder 32B — variant bench multi-modèles",
+        "api_url": "http://localhost:11434",
+        "tags": ["coding", "reasoning"],
+        "heavy": true
+      }
+    },
+
+    {
+      "name": "reasoning_deepseek14b",
+      "backend": "ollama",
+      "model_name": "deepseek-r1:14b",
+      "role": "reasoning",
+      "tier": "heavy",
+      "temperature": 0.2,
+      "max_tokens": 2048,
+      "extra": {
+        "description": "DeepSeek R1 14B — meilleur modèle reasoning. Actif en scoring/fallback, non ciblé directement par un agent.",
+        "api_url": "http://localhost:11434",
+        "tags": ["reasoning", "analysis", "architect"],
+        "heavy": true,
+        "notes": "Rôle 'reasoning' sélectionné par scoring (task_score) et fallback (fallback_rules), non ciblé par un agent."
+      }
+    },
+
+    {
+      "name": "reasoning_light_qwen7b",
+      "backend": "ollama",
+      "model_name": "deepseek-r1:7b",
+      "role": "reasoning_light",
+      "tier": "core",
+      "temperature": 0.2,
+      "max_tokens": 1024,
+      "extra": {
+        "description": "DeepSeek R1 7B — reasoning léger. Actif en scoring/fallback, non ciblé directement par un agent.",
+        "api_url": "http://localhost:11434",
+        "tags": ["reasoning_light", "debug", "fast"],
+        "heavy": false,
+        "notes": "Rôle 'reasoning_light' cible du fallback reasoning (fallback_rules:39), actif en scoring."
+      }
+    },
+
+    {
+      "name": "debugger_deepseek",
+      "backend": "ollama",
+      "model_name": "deepseek-r1:14b",
+      "role": "debugger",
+      "tier": "heavy",
+      "temperature": 0.2,
+      "max_tokens": 2048,
+      "extra": {
+        "description": "DeepSeek R1 14B — debugger reasoning. Modèle dédié au DebuggerAgent.",
+        "api_url": "http://localhost:11434",
+        "tags": ["debugger", "reasoning"],
+        "heavy": true,
+        "notes": "Ajouté Phase 5 — corrige le fallback silencieux vers reviewer_llama (backend llama_cpp incompatible avec debugger ollama)."
+      }
+    },
+
+    {
+      "name": "analysis_deepseek",
+      "backend": "ollama",
+      "model_name": "deepseek-r1:14b",
+      "role": "analysis",
+      "tier": "heavy",
+      "temperature": 0.2,
+      "max_tokens": 2048,
+      "extra": {
+        "description": "DeepSeek R1 14B — analyse de code et exploration de projet.",
+        "api_url": "http://localhost:11434",
+        "tags": ["analysis", "reasoning"],
+        "heavy": true,
+        "notes": "Ajouté Phase 5 — corrige le fallback silencieux pour role='analysis'."
+      }
+    },
+
+    {
+      "name": "reviewer_llama",
+      "backend": "llama_cpp",
+      "model_name": "llama3.1-8b-gguf",
+      "role": "reviewer",
+      "tier": "core",
+      "temperature": 0.2,
+      "max_tokens": 512,
+      "extra": {
+        "description": "Llama 3.1 8B GGUF — reviewer GPU, contexte 32K. Partagé avec reviewer_strict.",
+        "model_path": "/home/inertie/models/gguf/Llama-3.1-8B-Instruct-Q4_K_M.gguf",
+        "n_ctx": 8192,
+        "n_threads": 12,
+        "n_gpu_layers": -1,
+        "tags": ["review", "analysis", "review_strict"],
+        "heavy": false
+      }
+    },
+
+    {
+      "name": "architect_qwen14b",
+      "backend": "ollama",
+      "model_name": "qwen2.5-coder:14b-instruct-q4_K_M",
+      "role": "architect",
+      "tier": "heavy",
+      "temperature": 0.2,
+      "max_tokens": 2048,
+      "extra": {
+        "description": "Qwen 2.5 Coder 14B — modèle optimal pour l'analyse de projet et l'architecture logicielle.",
+        "api_url": "http://localhost:11434",
+        "tags": ["architect", "analysis", "code"],
+        "heavy": true
+      }
+    },
+
+    {
+      "name": "fallback_phi3",
+      "backend": "ollama",
+      "model_name": "phi3:medium",
+      "role": "fallback",
+      "tier": "ephemeral",
+      "temperature": 0.1,
+      "max_tokens": 256,
+      "extra": {
+        "description": "Phi-3 Medium — fallback léger et rapide.",
+        "api_url": "http://localhost:11434",
+        "tags": ["fallback", "light"],
+        "heavy": false
+      }
+    }
+  ]
+}

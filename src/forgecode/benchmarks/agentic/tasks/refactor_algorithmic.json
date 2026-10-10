@@ -1,0 +1,20 @@
+{
+  "id": "refactor_algorithmic",
+  "description": "Refactor the find_duplicates function in duplicates.py to be O(n) instead of O(n^2). Use EXACTLY these 3 steps:\n\n1. {\"type\": \"read\", \"tool\": \"read_file\", \"path\": \"duplicates.py\"}\n\n2. {\"type\": \"edit\", \"tool\": \"write_file\", \"path\": \"duplicates.py\", \"new_content\": \"<REPLACE WITH OPTIMIZED VERSION>\"}\n\n3. {\"type\": \"finish\"}\n\nCRITICAL — ALGORITHMIC IMPROVEMENT:\nThe current find_duplicates uses nested loops (O(n^2)).\nRewrite it using a set or dict to achieve O(n).\n\nREQUIREMENTS:\n- Preserve the function signature: `def find_duplicates(arr: list) -> list`.\n- The result must be the list of elements appearing MORE THAN ONCE.\n- Each duplicate must appear EXACTLY ONCE in the result.\n- The order of the result must be PRESERVED (first occurrence order).\n- Do NOT use collections.Counter if you want to maximize learning.\n\nSTRATEGY:\n- Use a set to track seen elements.\n- Use a second set to track already-added duplicates.\n- Complexity must be O(n) time, O(n) space.\n- Test mentally with: [1, 2, 3, 2, 1, 4] → must return [1, 2] in this order.\n\nIMPORTS NOTE:\n- duplicates.py is self-contained.",
+  "initial_files": {
+    "duplicates.py": "def find_duplicates(arr: list) -> list:\n    \"\"\"Return the list of elements appearing more than once.\"\"\"\n    result = []\n    for i in range(len(arr)):\n        for j in range(i + 1, len(arr)):\n            if arr[i] == arr[j]:\n                if arr[i] not in result:\n                    result.append(arr[i])\n    return result\n"
+  },
+  "expected": {
+    "external_tests": "external_tests/refactor_algorithmic.py",
+    "min_tests": 6,
+    "quality": {
+      "pylint_min_score": 10.0,
+      "xenon_max_rank": "B",
+      "files": ["duplicates.py"]
+    }
+  },
+  "config": {
+    "temperature": 0.0,
+    "max_tokens": 2048
+  }
+}

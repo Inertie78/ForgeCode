@@ -1,0 +1,20 @@
+{
+  "id": "fix_subtle_bug",
+  "description": "Fix a subtle bug in buggy_search.py. The function binary_search contains an off-by-one error that causes infinite loops on certain inputs. Use EXACTLY these 3 steps:\n\n1. {\"type\": \"read\", \"tool\": \"read_file\", \"path\": \"buggy_search.py\"}\n\n2. {\"type\": \"edit\", \"tool\": \"write_file\", \"path\": \"buggy_search.py\", \"new_content\": \"<REPLACE WITH FIXED VERSION>\"}\n\n3. {\"type\": \"finish\"}\n\nCRITICAL — THE BUG:\nLook at binary_search carefully. The loop `while low < high` and the update `high = mid` (instead of `high = mid - 1`) causes infinite loops. Fix it correctly.\n\nSTEPS DETAILS:\n- Step 1: READ the file to understand the code.\n- Step 2: REWRITE the file with the corrected implementation.\n- The fix must preserve the function signature: `def binary_search(arr: list[int], target: int) -> int`.\n- Return -1 if target not found, otherwise the index.\n\nSTRATEGY:\n- Do NOT just reformat the code; actually FIX the bug.\n- Test mentally with: arr=[1,2,3,4,5], target=5 → must return 4 (not loop).\n- Use the classic binary search algorithm.\n\nIMPORTS NOTE:\n- buggy_search.py is self-contained (no external imports).",
+  "initial_files": {
+    "buggy_search.py": "def binary_search(arr: list[int], target: int) -> int:\n    \"\"\"Search for target in sorted arr. Return index or -1.\"\"\"\n    low = 0\n    high = len(arr)\n    while low < high:\n        mid = (low + high) // 2\n        if arr[mid] == target:\n            return mid\n        if arr[mid] < target:\n            low = mid\n        else:\n            high = mid\n    return -1\n"
+  },
+  "expected": {
+    "external_tests": "external_tests/fix_subtle_bug.py",
+    "min_tests": 6,
+    "quality": {
+      "pylint_min_score": 10.0,
+      "xenon_max_rank": "B",
+      "files": ["buggy_search.py"]
+    }
+  },
+  "config": {
+    "temperature": 0.0,
+    "max_tokens": 2048
+  }
+}
