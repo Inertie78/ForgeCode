@@ -110,12 +110,10 @@ def _mean_attr(items: list[Any], attr: str) -> float:
 
 
 @dataclass
-class CellSummaryAgentic: # pylint: disable=too-many-instance-attributes
+class CellSummaryAgentic:  # pylint: disable=too-many-instance-attributes
     """
     Résumé statistique d'une cellule (spec × tâche).
-
-    Porte les WorkflowResult bruts (audit) et les stats agrégées
-    (rapport).
+    ...
     """
 
     spec_id: str
@@ -143,6 +141,7 @@ class CellSummaryAgentic: # pylint: disable=too-many-instance-attributes
     markdown_stripped_rate: float = 0.0
 
     total_time_mean_s: float = 0.0
+    total_power_mean_wh: float = 0.0   # ← NOUVEAU (énergie moyenne Wh)
 
     # --- Phase 6 : qualité (optionnelle, agrégée si présente) ---
     pylint_before_mean: float = 0.0
@@ -197,7 +196,6 @@ class CellSummaryAgentic: # pylint: disable=too-many-instance-attributes
                 lambda r: bool(r.score.reviewer_agrees_with_sandbox),
             )
         else:
-            # Pas de reviewer (mode orch) → neutre
             self.reviewer_agreement_rate = 1.0
 
         # --- Debugger ---
@@ -217,6 +215,15 @@ class CellSummaryAgentic: # pylint: disable=too-many-instance-attributes
 
         # --- Temps total ---
         self.total_time_mean_s = _mean_attr(score_objs, "total_time_s")
+
+        # --- NOUVEAU : puissance moyenne ---
+        power_values = [
+            s.total_power_wh for s in score_objs
+            if s.total_power_wh and s.total_power_wh > 0
+        ]
+        self.total_power_mean_wh = (
+            _mean_or_zero(power_values) if power_values else 0.0
+        )
 
         # --- Phase 6 : qualité (optionnelle) ---
         self._finalize_quality(score_objs)
@@ -291,6 +298,7 @@ class CellSummaryAgentic: # pylint: disable=too-many-instance-attributes
             "complexity_introduced": self.complexity_introduced,
             "n_quality_measured": self.n_quality_measured,
             "total_time_mean_s": round(self.total_time_mean_s, 3),
+            "total_power_mean_wh": self.total_power_mean_wh,   # ← NOUVEAU
         }
         if include_runs:
             d["runs"] = [r.to_dict() for r in self.runs]
@@ -351,6 +359,7 @@ async def _run_cell(
     Warmup : runs jetés (chauffage du modèle).
     Runs : runs mesurés.
     """
+
     cell = CellSummaryAgentic(
         spec_id=spec.spec_id,
         task_id=task.get("id", "unknown"),

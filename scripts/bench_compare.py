@@ -39,7 +39,7 @@ def parse_args() -> argparse.Namespace:
 
 
 def load_runs(last: int) -> list[tuple[Path, dict]]:
-    """Charge les N derniers runs JSON."""
+    """Charge les N derniers runs JSON (hors symlink current.json)."""
     if not RUNS_DIR.exists():
         print(f"❌ Répertoire introuvable : {RUNS_DIR}")
         return []
@@ -47,29 +47,31 @@ def load_runs(last: int) -> list[tuple[Path, dict]]:
     runs = sorted(
         RUNS_DIR.glob("*.json"),
         key=lambda p: p.stat().st_mtime,
+        reverse=True,
     )
-    result = []
+
+    result: list[tuple[Path, dict]] = []
     for run_file in runs:
+        # Ignorer le symlink current.json
         if run_file.name == "current.json":
             continue
+
         try:
             data = json.loads(run_file.read_text())
             result.append((run_file, data))
-        except (json.JSONDecodeError, OSError):
+        except (OSError, json.JSONDecodeError):
             continue
-    return result[-last:]
 
+        if len(result) >= last:
+            break
+
+    return result
 
 def build_table(
     runs: list[tuple[Path, dict]],
     models_filter: set[str],
 ) -> dict[str, dict[str, dict]]:
-    """
-    Construit le tableau task → model → {score, external}.
-
-    Returns:
-        dict {task_id: {model: {"score": float, "external": bool|None}}}
-    """
+    """..."""
     table: dict[str, dict[str, dict]] = {}
     for _, data in runs:
         cells = data.get("cells", [])
@@ -90,9 +92,9 @@ def build_table(
         table.setdefault(cell["task_id"], {})[model] = {
             "score": cell.get("score_mean", 0.0),
             "external": coder.get("external_passed"),
+            "power_wh": cell.get("total_power_mean_wh", 0.0),   # ← NOUVEAU
         }
     return table
-
 
 def format_cell(entry: dict | None) -> str:
     """Formate une cellule du tableau."""
@@ -104,7 +106,7 @@ def format_cell(entry: dict | None) -> str:
     return f"{icon} {score:.3f}"
 
 
-def print_table(table: dict[str, dict[str, dict]], models: list[str]) -> None:
+def print_table(table: dict, models: list[str]) -> None:
     """Affiche le tableau comparatif."""
     if not table:
         print("❌ Aucun run trouvé.")
@@ -136,8 +138,19 @@ def print_table(table: dict[str, dict[str, dict]], models: list[str]) -> None:
         total = len(scores)
         if total:
             avg = sum(scores) / total
+            # ← NOUVEAU : énergie
+            powers = [
+                table[t][m].get("power_wh", 0.0)
+                for t in table
+                if m in table[t] and table[t][m].get("power_wh")
+            ]
+            power_total = sum(powers)
+            power_str = (
+                f" | énergie = {power_total:.3f} Wh"
+                if powers else ""
+            )
             print(f"  {m:>7} : moyenne = {avg:.3f} | "
-                  f"external pass = {passed}/{total}")
+                  f"external pass = {passed}/{total}{power_str}")
 
 
 def main() -> None:

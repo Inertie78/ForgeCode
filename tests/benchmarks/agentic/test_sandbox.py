@@ -260,9 +260,11 @@ class TestSandboxResultShape:
             "error",
             "markdown_stripped",
             "external_passed",
-            "external_score",           # ← AJOUTÉ (#31-bis)
+            "external_score",
             "external_output",
             "external_error",
+            "power_wh",                 # ← AJOUTÉ (mesure énergie)
+            "power_details",            # ← AJOUTÉ (détails GPU/CPU)
         }
         assert d["passed"] is True
         assert d["external_passed"] is None

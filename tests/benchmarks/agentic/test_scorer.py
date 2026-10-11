@@ -419,6 +419,8 @@ class TestToDict:
             "turns",
             "total_time_s",
             "total_tokens",
+            "total_power_wh",               # ← AJOUTÉ
+            "power_details",                # ← AJOUTÉ
             "details",
             # Phase 5 : instrumentation agents
             "architect_used",

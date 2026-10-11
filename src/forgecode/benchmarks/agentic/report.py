@@ -91,7 +91,6 @@ class Alert:
 # HELPERS UTILITAIRES
 # ---------------------------------------------------------------------------
 
-
 def _ratio(numerator: int, denominator: int) -> float:
     return numerator / denominator if denominator else 0.0
 
@@ -417,6 +416,9 @@ def _build_spec_row(
     """Construit une ligne agrégée pour une spec."""
     first = group[0]
     pylint_delta, regressions = _aggregate_quality(group)
+    power_mean = _mean(
+        [c.total_power_mean_wh for c in group if c.total_power_mean_wh]
+    )
     return {
         "spec_id": spec_id,
         "backend": first.backend,
@@ -431,7 +433,9 @@ def _build_spec_row(
         ),
         "pylint_delta": pylint_delta,
         "regressions": regressions,
+        "power_mean_wh": power_mean,   # ← NOUVEAU
     }
+
 
 
 def aggregate_by_spec(
@@ -501,9 +505,10 @@ def _render_spec_section(
         "",
         (
             "| Spec | Backend | Device | Pass rate | Score | Turns | "
-            "Debugger | Reviewer OK | Accord | Pylint Δ | Régressions |"
+            "Debugger | Reviewer OK | Accord | Pylint Δ | Régressions | "
+            "Énergie (Wh) |"   # ← NOUVEAU
         ),
-        "|---|---|---|---|---|---|---|---|---|---|---|",
+        "|---|---|---|---|---|---|---|---|---|---|---|---|",
     ]
     for row in aggregate_by_spec(cells):
         out.append(_render_spec_row(row))
@@ -513,6 +518,10 @@ def _render_spec_section(
 
 def _render_spec_row(row: dict[str, Any]) -> str:
     """Rend une ligne de tableau pour une spec."""
+    power_str = (
+        f"{row.get('power_mean_wh', 0):.3f}"
+        if row.get("power_mean_wh") else "—"
+    )
     return (
         f"| {row['spec_id']} | {row['backend']} | {row['device']} | "
         f"{_fmt_pct(row['pass_rate'])} | {row['score']:.2f} | "
@@ -520,7 +529,8 @@ def _render_spec_row(row: dict[str, Any]) -> str:
         f"{_fmt_pct(row['reviewer_ok'])} | "
         f"{_fmt_pct(row['reviewer_agree'])} | "
         f"{_fmt_delta(row.get('pylint_delta'))} | "
-        f"{row.get('regressions', 0)} |"
+        f"{row.get('regressions', 0)} | "
+        f"{power_str} |"
     )
 
 def render_markdown(

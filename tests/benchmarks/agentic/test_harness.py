@@ -163,6 +163,7 @@ class TestCellSummaryAgentic:
             "reviewer_ok_rate", "reviewer_agreement_rate",
             "debugger_used_rate", "markdown_stripped_rate",
             "total_time_mean_s",
+            "total_power_mean_wh",          # ← AJOUTÉ
             # Phase 6 : qualité
             "pylint_before_mean", "pylint_after_mean", "pylint_delta_mean",
             "quality_regressions", "quality_improvements",

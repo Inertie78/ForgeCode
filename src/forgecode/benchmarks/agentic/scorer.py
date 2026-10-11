@@ -273,6 +273,8 @@ class WorkflowScore: # pylint: disable=too-many-instance-attributes
     turns: int = 0
     total_time_s: float = 0.0
     total_tokens: int = 0
+    total_power_wh: float = 0.0           # ← NOUVEAU
+    power_details: Optional[dict] = None  # ← NOUVEAU
 
     # --- Détail ---
     details: list[dict[str, Any]] = field(default_factory=list)
@@ -306,6 +308,8 @@ class WorkflowScore: # pylint: disable=too-many-instance-attributes
             "turns": self.turns,
             "total_time_s": round(self.total_time_s, 3),
             "total_tokens": self.total_tokens,
+            "total_power_wh": self.total_power_wh,           # ← NOUVEAU
+            "power_details": self.power_details,             # ← NOUVEAU
             "quality_metrics": (
                 self.quality_metrics.to_dict()
                 if self.quality_metrics is not None
@@ -586,17 +590,7 @@ def score_workflow(
     *,
     threshold: float = DEFAULT_THRESHOLD,
 ) -> WorkflowScore:
-    """
-    Score un workflow complet à partir de ses étapes.
-
-    Args:
-        steps     : étapes du workflow (ordre chronologique)
-        task      : spécification de la tâche (issue de tasks/*.json)
-        threshold : seuil pour considérer score_final comme "passed"
-
-    Returns:
-        WorkflowScore
-    """
+    """..."""
     if not steps:
         return WorkflowScore()
 
@@ -606,7 +600,6 @@ def score_workflow(
         if step.sandbox is not None:
             final_step = step
 
-    # Phase 6 : reconstruire les métriques qualité si présentes
     quality_metrics = QualityMetrics.from_dict(
         task.get("_quality_metrics")
     )
@@ -623,7 +616,24 @@ def score_workflow(
     )
     total_tokens = int(task.get("_total_tokens", 0) or 0)
 
-    # Détail par étape
+    # ✅ NOUVEAU : priorité à la mesure du workflow complet
+    # (LLM + sandbox), fallback sur la somme des sandbox
+    total_power_wh = float(task.get("_total_power_wh", 0.0))
+    power_details = task.get("_power_details")
+
+    # Fallback : si le workflow n'a pas été mesuré, sommer les sandbox
+    if not total_power_wh:
+        total_power_wh = sum(
+            s.sandbox.power_wh or 0.0
+            for s in steps
+            if s.sandbox is not None
+        )
+        for step in steps:
+            if step.sandbox and step.sandbox.power_details:
+                power_details = step.sandbox.power_details
+                break
+
+    # Détail par étape (ajouter power_wh)
     details: list[dict[str, Any]] = []
     for step in steps:
         entry: dict[str, Any] = {
@@ -636,16 +646,16 @@ def score_workflow(
             entry["sandbox_timed_out"] = step.sandbox.timed_out
             entry["markdown_stripped"] = step.sandbox.markdown_stripped
             entry["external_passed"] = step.sandbox.external_passed
+            entry["power_wh"] = step.sandbox.power_wh           # ← NOUVEAU
+            entry["power_details"] = step.sandbox.power_details # ← NOUVEAU
         details.append(entry)
 
-    # Reviewer : verdict optionnel fourni par le workflow
     reviewer_signals = _compute_reviewer_signals(
         task.get("_reviewer_verdict"),
         success_final,
         final_step,
     )
 
-    # Phase 5 : récupérer les flags agents depuis task_for_score
     agents_used = _compute_agents_used(task)
 
     return WorkflowScore(
@@ -657,6 +667,8 @@ def score_workflow(
         turns=len(steps),
         total_time_s=total_time_s,
         total_tokens=total_tokens,
+        total_power_wh=total_power_wh,       # ← NOUVEAU
+        power_details=power_details,         # ← NOUVEAU
         details=details,
         **reviewer_signals,
         **agents_used,

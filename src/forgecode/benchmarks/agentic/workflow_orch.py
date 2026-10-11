@@ -57,7 +57,9 @@ from forgecode.benchmarks.agentic.workflow_llm import (
 )
 
 from forgecode.benchmarks.agentic.tasks import load_external_tests
+from forgecode.benchmarks.agentic.power_monitor import measure_power
 from forgecode.core.logger import LoggerManager
+
 
 # Désactive l'injection automatique du reviewer en mode benchmark.
 # Le reviewer est un mécanisme de sécurité pour le chat/autonome,
@@ -330,10 +332,16 @@ def _write_initial_files(
     Les chemins sont validés : refus des évasions hors workspace.
     """
     # --- 1a. initial_code (mono-fichier, rétrocompat) ---
-    initial_code = task.get("initial_code", "") or ""
-    if initial_code:
+    # Note : on crée TOUJOURS solution.py pour les tâches mono-fichier
+    # (même si initial_code est vide). Sinon le LLM crée un fichier
+    # avec un autre nom (ex: fibonacci.py) et le test externe qui
+    # importe solution.py échoue.
+    initial_code = task.get("initial_code")
+    has_initial_files = bool(task.get("initial_files"))
+    if initial_code is not None and not has_initial_files:
         (workspace / "solution.py").write_text(
-            initial_code, encoding="utf-8"
+            initial_code or "# TODO: implement\n",
+            encoding="utf-8",
         )
 
     # --- 1b. initial_files (multi-fichiers) ---
@@ -494,129 +502,137 @@ async def run_workflow_orch(  # pylint: disable=too-many-locals
     if solution_path.exists():
         solution_path.unlink()
 
-    try:
-        # --- 1. Écrire les fichiers initiaux ---
-        _write_initial_files(workspace, task)
 
-        # --- 2. Prompt ---
-        description = task.get("description", "") or task.get("user_prompt", "")
-        prompt = description
-
-        # --- 3. Lancer l'orchestrateur ---
+    with measure_power() as power_total:
         try:
-            ctx = orchestrator.context_factory.create(prompt)
+            # --- 1. Écrire les fichiers initiaux ---
+            _write_initial_files(workspace, task)
 
-            start = time.perf_counter()
-            result, meta = await orchestrator.handle_with_meta(ctx)
-            _elapsed = time.perf_counter() - start
-        except Exception as exc:  # noqa: BLE001
-            error = f"{type(exc).__name__}: {exc}"
-            return WorkflowResult(
+            # --- 2. Prompt ---
+            description = task.get("description", "") or task.get("user_prompt", "")
+            prompt = description
+
+            # --- 3. Lancer l'orchestrateur ---
+            try:
+                ctx = orchestrator.context_factory.create(prompt)
+
+                start = time.perf_counter()
+                result, meta = await orchestrator.handle_with_meta(ctx)
+                _elapsed = time.perf_counter() - start
+            except Exception as exc:  # noqa: BLE001
+                error = f"{type(exc).__name__}: {exc}"
+                return WorkflowResult(
+                    task_id=task_id,
+                    score=score,
+                    steps=steps,
+                    error=error,
+                )
+
+            # Phase 5 — instrumentation : extraire les flags d'agents du meta
+            meta_agents = {
+                "architect_used": bool(meta.get("architect_used", False)),
+                "analysis_used": bool(meta.get("analysis_used", False)),
+                "debugger_used": meta.get("debug_result") is not None,
+                "reviewer_used": meta.get("review_result") is not None,
+                "timeline": list(meta.get("timeline", [])),
+            }
+            logger.info(
+                "🧪 [BENCH] task=%s agents_used=%s",
+                task_id,
+                {k: v for k, v in meta_agents.items() if k != "timeline"},
+            )
+
+            # --- 4. Enregistrer l'étape orchestrateur ---
+            orch_step = WorkflowStep(STEP_ORCH, code=str(result)[:500])
+            steps.append(orch_step)
+
+            # --- 5. Extraire le code produit ---
+            extraction = _extract_solution(
+                workspace=workspace,
+                task=task,
                 task_id=task_id,
-                score=score,
-                steps=steps,
-                error=error,
             )
 
-        # Phase 5 — instrumentation : extraire les flags d'agents du meta
-        meta_agents = {
-            "architect_used": bool(meta.get("architect_used", False)),
-            "analysis_used": bool(meta.get("analysis_used", False)),
-            "debugger_used": meta.get("debug_result") is not None,
-            "reviewer_used": meta.get("review_result") is not None,
-            "timeline": list(meta.get("timeline", [])),
-        }
-        logger.info(
-            "🧪 [BENCH] task=%s agents_used=%s",
-            task_id,
-            {k: v for k, v in meta_agents.items() if k != "timeline"},
-        )
+            if extraction.error:
+                steps.append(WorkflowStep("no_code", code=""))
+                score = score_workflow(steps, task)
+                return WorkflowResult(
+                    task_id=task_id,
+                    score=score,
+                    steps=steps,
+                    error=extraction.error,
+                )
 
-        # --- 4. Enregistrer l'étape orchestrateur ---
-        orch_step = WorkflowStep(STEP_ORCH, code=str(result)[:500])
-        steps.append(orch_step)
+            # Garantie d'invariant : code_step n'est jamais None
+            # quand extraction.error est None (voir _extract_solution).
+            if extraction.code_step is None:
+                error = "Internal error: extraction returned no code_step"
+                return WorkflowResult(
+                    task_id=task_id,
+                    score=score,
+                    steps=steps,
+                    error=error,
+                )
 
-        # --- 5. Extraire le code produit ---
-        extraction = _extract_solution(
-            workspace=workspace,
-            task=task,
-            task_id=task_id,
-        )
+            code = extraction.code
+            extra_files = extraction.extra_files
+            code_step = extraction.code_step
+            steps.append(code_step)
 
-        if extraction.error:
-            steps.append(WorkflowStep("no_code", code=""))
-            score = score_workflow(steps, task)
-            return WorkflowResult(
-                task_id=task_id,
-                score=score,
-                steps=steps,
-                error=extraction.error,
+            # --- 6. Tests par défaut + tests externes ---
+            tests = _build_default_tests(task, code)
+            tests_step = WorkflowStep(STEP_TESTER, code=tests)
+            steps.append(tests_step)
+
+            external_tests = load_external_tests(task)
+
+            # --- 7. Sandbox (2 runs pytest : LLM + externes) ---
+            sandbox: SandboxResult = await run_code(
+                code,
+                tests,
+                external_tests,
+                timeout_s=sandbox_timeout_s,
+                extra_files=extra_files,
             )
+            code_step.sandbox = sandbox
 
-        # Garantie d'invariant : code_step n'est jamais None
-        # quand extraction.error est None (voir _extract_solution).
-        if extraction.code_step is None:
-            error = "Internal error: extraction returned no code_step"
-            return WorkflowResult(
-                task_id=task_id,
-                score=score,
-                steps=steps,
-                error=error,
+            # Diagnostic : si les external_tests échouent, logguer la sortie
+            # pour comprendre POURQUOI (import error, assertion, syntaxe).
+            if sandbox.external_passed is False:
+                logger.warning(
+                    "🔴 [BENCH] external_tests ON ÉCHOUÉ :\n"
+                    "  external_error = %s\n"
+                    "  external_output (tronqué 2000 chars) :\n%s",
+                    sandbox.external_error,
+                    (sandbox.external_output or "")[:2000],
+                )
+
+            # --- 8. Scorer ---
+            task_for_score = dict(task)
+            task_for_score["_generated_tests"] = tests
+            task_for_score["_reviewer_verdict"] = None
+            task_for_score["_meta_agents"] = meta_agents  # Phase 5
+
+            score = score_workflow(steps, task_for_score)
+
+            # Phase 5 — audit run (utilise OrchRunContext, jusqu'ici mort)
+            run_ctx = OrchRunContext(
+                workspace=workspace,
+                prompt=prompt,
+                result=result,
+                meta=meta,
+                elapsed_s=_elapsed,
             )
+            logger.debug("🧪 [BENCH] run_ctx=%s", run_ctx.to_dict())
 
-        code = extraction.code
-        extra_files = extraction.extra_files
-        code_step = extraction.code_step
-        steps.append(code_step)
+        finally:
+            # Nettoyer UNIQUEMENT les fichiers créés par cette tâche
+            _cleanup_new_files(workspace, files_before)
 
-        # --- 6. Tests par défaut + tests externes ---
-        tests = _build_default_tests(task, code)
-        tests_step = WorkflowStep(STEP_TESTER, code=tests)
-        steps.append(tests_step)
+    # ✅ Après le with : injecter la mesure complète dans le score
+    score.total_power_wh = power_total.total_wh
+    score.power_details = power_total.to_dict()
 
-        external_tests = load_external_tests(task)
-
-        # --- 7. Sandbox (2 runs pytest : LLM + externes) ---
-        sandbox: SandboxResult = await run_code(
-            code,
-            tests,
-            external_tests,
-            timeout_s=sandbox_timeout_s,
-            extra_files=extra_files,
-        )
-        code_step.sandbox = sandbox
-
-        # Diagnostic : si les external_tests échouent, logguer la sortie
-        # pour comprendre POURQUOI (import error, assertion, syntaxe).
-        if sandbox.external_passed is False:
-            logger.warning(
-                "🔴 [BENCH] external_tests ON ÉCHOUÉ :\n"
-                "  external_error = %s\n"
-                "  external_output (tronqué 2000 chars) :\n%s",
-                sandbox.external_error,
-                (sandbox.external_output or "")[:2000],
-            )
-
-        # --- 8. Scorer ---
-        task_for_score = dict(task)
-        task_for_score["_generated_tests"] = tests
-        task_for_score["_reviewer_verdict"] = None
-        task_for_score["_meta_agents"] = meta_agents  # Phase 5
-        score = score_workflow(steps, task_for_score)
-
-        # Phase 5 — audit run (utilise OrchRunContext, jusqu'ici mort)
-        run_ctx = OrchRunContext(
-            workspace=workspace,
-            prompt=prompt,
-            result=result,
-            meta=meta,
-            elapsed_s=_elapsed,
-        )
-        logger.debug("🧪 [BENCH] run_ctx=%s", run_ctx.to_dict())
-
-    finally:
-        # Nettoyer UNIQUEMENT les fichiers créés par cette tâche
-        _cleanup_new_files(workspace, files_before)
 
     return WorkflowResult(
         task_id=task_id,

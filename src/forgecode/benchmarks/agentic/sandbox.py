@@ -42,6 +42,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Optional
 
+from forgecode.benchmarks.agentic.power_monitor import measure_power
+
 
 # ---------------------------------------------------------------------------
 # CONSTANTES
@@ -137,6 +139,8 @@ class SandboxResult:
     external_score: Optional[float] = None
     external_output: str = ""
     external_error: Optional[str] = None
+    power_wh: Optional[float] = None           # ← NOUVEAU (énergie totale Wh)
+    power_details: Optional[dict] = None       # ← NOUVEAU (détails GPU/CPU)
 
     def to_dict(self) -> dict[str, object]:
         return {
@@ -152,6 +156,8 @@ class SandboxResult:
             "external_score": self.external_score,
             "external_output": self.external_output,
             "external_error": self.external_error,
+            "power_wh": self.power_wh,           # ← NOUVEAU
+            "power_details": self.power_details, # ← NOUVEAU
         }
 
 
@@ -329,21 +335,16 @@ def run_code_sync(  # pylint: disable=too-many-locals
     Exécute code + tests dans un sous-processus isolé.
 
     Args:
-        code                : code Python généré par le LLM (écrit
-                              dans solution.py)
+        code                : code Python généré par le LLM
         tests               : tests pytest générés par le LLM
         external_tests      : tests externes (vérité terrain), optionnel
         timeout_s           : timeout par exécution (SIGKILL)
         strip_markdown_flag : stripper un éventuel bloc markdown
-        extra_files         : dict {nom_fichier: contenu} de fichiers
-                              additionnels à écrire dans le tmpdir.
-                              Utilisé par les tâches multi-fichiers
-                              (refactor_split, etc.). Les fichiers
-                              sont écrits À CÔTÉ de solution.py.
+        extra_files         : dict {nom_fichier: contenu} additionnels
 
     Returns:
-        SandboxResult avec `passed` (tests LLM) et `external_passed`
-        (tests externes, si fournis).
+        SandboxResult avec `passed` (tests LLM), `external_passed`
+        (tests externes), `external_score` (ratio), et `power_wh`.
     """
     md_code = False
     md_tests = False
@@ -360,46 +361,49 @@ def run_code_sync(  # pylint: disable=too-many-locals
         (tmpdir / SOLUTION_FILENAME).write_text(code, encoding="utf-8")
         (tmpdir / TEST_FILENAME).write_text(tests, encoding="utf-8")
 
-        # Écrire les fichiers additionnels (multi-fichiers)
         if extra_files:
             for name, content in extra_files.items():
                 target = tmpdir / name
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_text(content, encoding="utf-8")
 
-        # --- Run 1 : tests générés (LLM) ---
-        (
-            passed,
-            exit_code,
-            stdout,
-            stderr,
-            timed_out,
-            error,
-            duration_s,
-        ) = _run_pytest(tmpdir, TEST_FILENAME, timeout_s)
-
-        # --- Run 2 : tests externes (si présents) ---
-        external_passed: Optional[bool] = None
-        external_score: Optional[float] = None
-        external_output: str = ""
-        external_error: Optional[str] = None
-
-        if external_tests:
-            (tmpdir / EXTERNAL_TEST_FILENAME).write_text(
-                external_tests, encoding="utf-8"
-            )
+        # ═══════════════════════════════════════════════════════════════
+        # MESURE DE PUISSANCE AUTOUR DE TOUTE L'EXÉCUTION
+        # ═══════════════════════════════════════════════════════════════
+        with measure_power() as power:
+            # --- Run 1 : tests générés (LLM) ---
             (
-                external_passed,
-                _ext_exit,
-                external_output,
-                _ext_stderr,
-                _ext_timeout,
-                external_error,
-                _ext_duration,
-            ) = _run_pytest(tmpdir, EXTERNAL_TEST_FILENAME, timeout_s)
+                passed,
+                exit_code,
+                stdout,
+                stderr,
+                timed_out,
+                error,
+                duration_s,
+            ) = _run_pytest(tmpdir, TEST_FILENAME, timeout_s)
 
-            # ✅ NOUVEAU (#31-bis) : calculer le ratio granulaire
-            external_score = _parse_external_score(external_output)
+            # --- Run 2 : tests externes (si présents) ---
+            external_passed: Optional[bool] = None
+            external_score: Optional[float] = None
+            external_output: str = ""
+            external_error: Optional[str] = None
+
+            if external_tests:
+                (tmpdir / EXTERNAL_TEST_FILENAME).write_text(
+                    external_tests, encoding="utf-8"
+                )
+                (
+                    external_passed,
+                    _ext_exit,
+                    external_output,
+                    _ext_stderr,
+                    _ext_timeout,
+                    external_error,
+                    _ext_duration,
+                ) = _run_pytest(tmpdir, EXTERNAL_TEST_FILENAME, timeout_s)
+
+                # Calculer le ratio granulaire (#31-bis)
+                external_score = _parse_external_score(external_output)
 
         return SandboxResult(
             passed=passed,
@@ -414,10 +418,11 @@ def run_code_sync(  # pylint: disable=too-many-locals
             external_score=external_score,
             external_output=external_output,
             external_error=external_error,
+            power_wh=power.total_wh,
+            power_details=power.to_dict(),
         )
     finally:
         shutil.rmtree(tmpdir_path, ignore_errors=True)
-
 
 async def run_code(
     code: str,
