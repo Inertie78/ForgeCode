@@ -793,6 +793,105 @@ systématiquement** :
 
 ---
 
+## #33 — Mesure de puissance n'englobait pas le LLM
+
+**Statut** : ✅ Résolu (2026-10-11)
+**Priorité** : 🟡 Moyenne
+
+### Contexte
+
+Implémentation de la mesure d'énergie dans le bench (NVML GPU + TDP CPU).
+La mesure retournait `0.01 Wh / 0.3s` au lieu de `1.08 Wh / 20s`.
+
+### Cause
+
+Le `measure_power` (context manager) finalise ses calculs dans le
+`finally` du `@contextmanager`. Or, `score_workflow` était appelé
+**avant** la sortie du `with`, donc lisait `power_total.total_wh = 0.0`.
+
+```python
+with measure_power() as power_total:
+    ...
+    task_for_score["_total_power_wh"] = power_total.total_wh   # ← 0.0
+    score = score_workflow(steps, task_for_score)              # ← score avec 0.0
+# ICI seulement power_total.total_wh est calculé
+```
+
+### Solution
+
+Modifier `score` **après** le `with` :
+
+```python
+with measure_power() as power_total:
+    ...
+    score = score_workflow(steps, task_for_score)
+# ← Sortie du with : power_total.total_wh est prêt
+
+score.total_power_wh = power_total.total_wh
+score.power_details = power_total.to_dict()
+```
+
+### Résultat
+
+- **Avant** : 0.01 Wh / 0.3s (sandbox uniquement)
+- **Après** : 1.08 Wh / 20s (workflow complet)
+
+### Tests
+
+- `pytest tests/benchmarks/agentic/test_harness.py` (1 test shape)
+- `pytest tests/benchmarks/agentic/test_sandbox.py` (1 test shape)
+- `pytest tests/benchmarks/agentic/test_scorer.py` (1 test shape)
+
+---
+
+## #34 — `async_conversion` échoue sur le 7b
+
+**Statut** : 🟡 Dette ouverte (2026-10-11)
+**Priorité** : 🟢 Basse
+
+### Contexte
+
+La tâche `async_conversion` (convertir une fonction sync en async)
+échoue avec le 7b à **0.587**.
+
+### Symptôme
+
+```
+sync_processor.py:5
+    await asyncio.sleep(0.1)
+    ^^^^^^^^^^^^^^^^^^^^^^^^
+SyntaxError: 'await' outside async function
+```
+
+**Le LLM a écrit `await` dans une fonction `def` (non-async).**
+
+### Tentatives de fix
+
+1. **Prompt initial** : `async def process_items(...)` → échoue
+2. **Prompt enrichi** : code de référence exact → échoue
+3. **Prompt ultra-explicite** : ❌/✅ pour illustrer → échoue
+
+**Le 7b ne maîtrise pas `async def`** malgré un prompt très guidé.
+
+### Hypothèses
+
+- **Limite du 7b** : raisonnement de niveau 2 (`await` → nécessite `async`)
+- **Possible discrimination** : le 14b ou 32b pourrait passer
+
+### Décision
+
+**Garder la tâche** pour le bench complet (3 modèles) :
+- Si 14b/32b passent → preuve que les gros modèles sont meilleurs
+- Si tous échouent → limite des LLM locaux
+
+### Dette
+
+- **#34-bis** : retenter avec un prompt encore plus direct (hardcoder `new_content`)
+  - Risque : ce n'est plus un test de LLM
+- **Alternative** : supprimer la tâche si aucun modèle ne passe
+
+---
+
 ## Dette Xenon post-v0.7.0
 
 **Date** : 2026-10-03

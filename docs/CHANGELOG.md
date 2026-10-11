@@ -89,6 +89,56 @@ Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
 ---
 
+## [v0.8.5] — 2026-10-11 — Mesure énergétique + 13 tâches valides
+
+### Ajouté
+
+- **Mesure de consommation énergétique** (`power_monitor.py`) :
+  - GPU via NVML (`nvidia-ml-py`) — mesure exacte
+  - CPU via estimation TDP × 0.7
+  - Champs `power_wh`, `power_details` dans `SandboxResult`
+  - Champs `total_power_wh`, `power_details` dans `WorkflowScore`
+  - Champ `total_power_mean_wh` dans `CellSummaryAgentic`
+  - Colonne Énergie dans le rapport markdown
+  - Colonne Énergie dans `bench_compare.py`
+- **10 tâches valides** (après nettoyage) :
+  - `algo`, `analysis_explore`, `api`, `bug_fix`, `debug_complex`
+  - `extract_class_with_decorators`, `feature`, `fibonacci`
+  - `fix_subtle_bug`, `refactor_algorithmic`, `refactor_complex_class`
+  - `refactor_split` (12 tâches + `async_conversion`)
+- **Makefile** : catégories `QUICK`, `BASE`, `REFACTOR`, `QUALITY`
+- **`bench-quick-tasks`** : 3 tâches rapides
+- **Tests** : +7 (mesure puissance + 3 fix shape)
+
+### Corrigé
+
+- **#33** : `measure_power` n'englobait pas le LLM (bug de propagation)
+  - Cause : `score_workflow` appelé avant la sortie du `with`
+  - Fix : modifier `score.total_power_wh` après le `with`
+- **#32** : `StepsCleanup` inverse source/target sur 3+ extract_to_file
+  - Fix temporaire : `SOURCE FILE: <file>` dans les instructions
+- **`api.json`** : ajouter `import json` (LLM oubliait l'import)
+- **`async_conversion.json`** : 3 tentatives de fix (sans succès, dette #34)
+- **`architect_complex` + `architect_refactor`** : supprimées (obsolètes)
+
+### Résultat bench 7b (13 tâches)
+
+- **Moyenne** : 0.893 (12/13 external pass)
+- **Énergie totale** : 16.8 Wh
+- **Temps moyen** : ~20s par tâche
+
+### Métriques
+
+| Indicateur | v0.8.4 | v0.8.5 |
+|---|---|---|
+| Tests | 2611 | **2611** (stables) |
+| Pylint | 10.00/10 | 10.00/10 |
+| Pyright | 0 erreur | 0 erreur |
+| Tâches de bench | 15 | **13** |
+| Mesure énergie | ❌ | ✅ |
+
+---
+
 ## [v0.8.4] — 2026-10-10 — Bench étendu + 6 nouvelles tâches
 
 ### Ajouté

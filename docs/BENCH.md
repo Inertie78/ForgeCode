@@ -1,20 +1,20 @@
 # Bench agentique — Guide et résultats
 
-**Dernière mise à jour** : 2026-10-10
-**Version** : v0.8.4
+**Dernière mise à jour** : 2026-10-11
+**Version** : v0.8.5
 
 ---
 
 ## 📋 Vue d'ensemble
 
 Le bench agentique ForgeCode mesure la performance des workflows
-multi-agents (planner → coder → tester → debugger → reviewer) sur
-des tâches de refactoring, d'extraction et de génération de code.
+multi-agents sur des tâches de refactoring, d'extraction et de
+génération de code.
 
 **Composants** :
 
 - `src/forgecode/benchmarks/agentic/` — harness, scorer, sandbox, tasks
-- `src/forgecode/benchmarks/agentic/tasks/*.json` — tâches (16)
+- `src/forgecode/benchmarks/agentic/tasks/*.json` — tâches (13)
 - `src/forgecode/benchmarks/agentic/tasks/external_tests/*.py` — vérité terrain
 - `config/models*.json` — configs multi-modèles
 
@@ -23,41 +23,41 @@ des tâches de refactoring, d'extraction et de génération de code.
 | Critère | Poids | Description |
 |---|---|---|
 | `SANDBOX` | 0.40 | Les tests LLM passent |
-| `EXTERNAL_TESTS` | 0.40 | Les tests externes passent (granulaire depuis v0.8.2) |
+| `EXTERNAL_TESTS` | 0.40 | Les tests externes passent (granulaire) |
 | `TESTS_COUNT` | 0.10 | Respect de la spec (`min_tests`) |
 | `NAMING` | 0.05 | Noms de fonctions/classes attendus |
 | `TYPES` | 0.05 | Type hints / docstrings |
 | `QUALITY` | 0.25 | pylint + xenon (opt-in via `expected.quality`) |
 
+**Énergie** : mesurée via NVML (GPU) + estimation TDP (CPU).
+
 ---
 
-## 📚 Liste des 16 tâches
+## 📚 Liste des 13 tâches valides
 
-| Tâche | Catégorie | Description | Difficile ? |
-|---|---|---|---|
-| `algo` | Basic | Quicksort | Non |
-| `api` | Basic | Parse JSON safe | Non |
-| `bug_fix` | Basic | Corriger `add` (a-b au lieu de a+b) | Non |
-| `feature` | Basic | Ajouter méthode à une classe | Non |
-| `fibonacci` | Basic | Fibonacci | Non |
-| `refactor` | Basic | Fonction → classe | Non |
-| `analysis_explore` | Advanced | Analyse de code | Moyen |
-| `architect_complex` | Advanced | Refactoring multi-fichiers complexe | Moyen |
-| `architect_refactor` | Advanced | Refactoring multi-fichiers | Moyen |
-| `debug_complex` | Advanced | Débugger fonction complexe | Moyen |
-| `refactor_split` | Refactor | Split monolithe en 3 fichiers | Moyen |
-| **`refactor_complex_class`** | Refactor | 3 classes ABC + héritage + factory | **Difficile** |
-| **`refactor_algorithmic`** | Refactor | O(n²) → O(n) | **Difficile** |
-| `extract_class_with_decorators` | Refactor | @property / @setter / @staticmethod | Moyen |
-| **`fix_subtle_bug`** | Quality | Piège subtil (off-by-one) | **Difficile** |
-| **`async_conversion`** | Quality | Sync → async (asyncio.gather) | **Difficile** |
+| Tâche | Catégorie | Description |
+|---|---|---|
+| `fibonacci` | Quick | Fibonacci |
+| `algo` | Quick | Quicksort |
+| `bug_fix` | Quick | Corriger `add` (a-b au lieu de a+b) |
+| `api` | Base | Parse JSON safe |
+| `feature` | Base | Ajouter méthode à une classe |
+| `debug_complex` | Base | Débugger fonction complexe |
+| `analysis_explore` | Base | Analyse de code |
+| `refactor_split` | Refactor | Split monolithe en 3 fichiers |
+| `refactor_complex_class` | Refactor | 3 classes ABC + héritage + factory |
+| `refactor_algorithmic` | Refactor | O(n²) → O(n) |
+| `extract_class_with_decorators` | Refactor | @property/@setter/@staticmethod |
+| `fix_subtle_bug` | Quality | Piège subtil (off-by-one) |
+| `async_conversion` | Quality | Sync → async (asyncio.gather) |
 
 **Catégories** (Makefile) :
 
-- `BENCH_TASKS_REFACTOR` : refactor + refactor_split + refactor_complex_class + refactor_algorithmic + extract_class_with_decorators (5)
-- `BENCH_TASKS_QUALITY` : fix_subtle_bug + async_conversion (2)
-- `BENCH_TASKS_QUICK` : refactor_split + extract_class_with_decorators + refactor_complex_class (3)
-- `BENCH_TASKS_ALL` : 7 tâches clés
+- `BENCH_TASKS_QUICK` : fibonacci, algo, bug_fix (3)
+- `BENCH_TASKS_BASE` : api, feature, debug_complex, analysis_explore (4)
+- `BENCH_TASKS_REFACTOR` : refactor_split, refactor_complex_class, refactor_algorithmic, extract_class_with_decorators (4)
+- `BENCH_TASKS_QUALITY` : fix_subtle_bug, async_conversion (2)
+- **Total : 13 tâches**
 
 ---
 
@@ -69,101 +69,109 @@ des tâches de refactoring, d'extraction et de génération de code.
 # Diagnostic
 make bench-list           # Lister les tâches
 make bench-verify         # Vérifier les tests externes
-make bench-summary        # Résumé court (7 derniers runs)
+make bench-summary        # Résumé court
 
 # Bench mono-modèle
-make bench-7b             # 7b sur 7 tâches (~15 min)
-make bench-14b            # 14b sur 7 tâches (~30 min)
-make bench-32b            # 32b sur 7 tâches (~1h, préchargement auto)
+make bench-7b             # 7b sur 13 tâches (~30 min)
+make bench-14b            # 14b sur 13 tâches (~1h)
+make bench-32b            # 32b sur 13 tâches (~1h30, préchargement auto)
+
+# Bench par catégorie
+make bench-quick-tasks    # 3 tâches rapides
+make bench-refactor       # 4 tâches de refactoring
+make bench-quality        # 2 tâches de qualité
+
+# Bench multi-modèles
+make bench-multi          # 7b + 14b + 32b (~3h)
+make bench-multi-14b      # 7b + 14b (~1h30)
+make bench-multi-32b      # 7b + 32b (~2h)
 
 # Bench mono-tâche
 make bench-task TASK=refactor_split MODEL=7b
-make bench-task TASK=fix_subtle_bug MODEL=14b
 
-# Bench par catégorie
-make bench-refactor       # Refactor (7b)
-make bench-quality        # Quality (7b)
-
-# Bench multi-modèles
-make bench-multi          # 7b + 14b + 32b sur 7 tâches (~2h)
-make bench-multi-14b      # 7b + 14b
-make bench-multi-32b      # 7b + 32b
-
-# Rapports
-make bench-report         # Tableau comparatif complet
-make bench-summary        # Résumé court
+# Rapport
+make bench-report         # Tableau comparatif avec énergie
 
 # Nettoyage
 make bench-clean          # Supprime TOUS les runs
-make bench-clean-reports  # Rapports markdown uniquement
 ```
 
-### Directement avec `forge`
-
-```bash
-forge benchmark --mode orch --task refactor_split --runs 3
-forge benchmark --mode orch --task refactor_split --runs 3 \
-    --models-config config/models_7b.json
-forge benchmark --list-tasks
-forge benchmark --list-specs
-```
-
-### Options utiles
+### Options `forge benchmark`
 
 | Option | Description |
 |---|---|
-| `--mode orch` | Mode orchestrateur (planner → coder → tester) |
+| `--mode orch` | Mode orchestrateur |
 | `--task TASK_ID` | Cibler une seule tâche |
-| `--runs N` | N runs par cellule (défaut 1) |
-| `--warmup N` | Warmups jetés (défaut 0) |
-| `--models-config PATH` | Fichier de config modèles alternatif |
-| `--no-save` | Ne pas écrire les rapports |
-| `-q` | Mode silencieux (utile en arrière-plan) |
+| `--runs N` | N runs par cellule |
+| `--models-config PATH` | Config alternative |
+| `-q` | Mode silencieux |
 
 ### Sortie
 
-- `src/forgecode/benchmarks/agentic/report.md` — rapport lisible
-- `src/forgecode/benchmarks/agentic/runs/*.json` — archivage JSON complet
-- `src/forgecode/benchmarks/agentic/runs/current.json` — symlink vers le dernier
+- `report.md` — rapport lisible
+- `runs/*.json` — archivage JSON complet
+- `runs/current.json` — symlink vers le dernier
 
 ---
 
-## 📊 Résultats — Bench multi-modèles (2026-10-10)
+## 📊 Résultats — Bench 7b sur 13 tâches (2026-10-11)
 
 ### Protocole
 
-- **Tâches** : 7 tâches clés (refactor_split, extract_class_with_decorators,
-  refactor_complex_class, refactor, refactor_algorithmic, fix_subtle_bug,
-  async_conversion)
-- **Modèles** : Qwen 2.5 Coder 7b / 14b / 32b (Q4_K_M)
-- **Configs invariantes** : planner, reasoning, architect, reviewer identiques
-- **Runs** : 1 par (tâche × modèle)
+- **Modèle** : `qwen2.5-coder:7b-instruct`
+- **Tâches** : 13 (toutes les tâches valides)
+- **Runs** : 1 par tâche
 - **Machine** : Debian 12, Ryzen 7600X, RTX 3060 12 GB
 
-### Résultats préliminaires
+### Résultats
 
-| Tâche | 7b | 14b | 32b |
-|---|---|---|---|
-| `refactor_split` | ✅ 0.913 | ✅ 0.913 | ✅ 0.913 |
-| `extract_class_with_decorators` | ✅ 0.913 | ✅ 0.913 | ✅ 0.913 |
-| `refactor_complex_class` | ✅ 0.910 | ✅ 0.910 | ✅ 0.910 |
-| `fix_subtle_bug` | ? | ? | ? |
-| `refactor_algorithmic` | ? | ? | ? |
-| `async_conversion` | ? | ? | ? |
-| `refactor` | ? | ? | ? |
+| Tâche | 7b | External |
+|---|---|---|
+| `analysis_explore` | ✅ 0.925 | — |
+| `debug_complex` | ✅ 0.933 | — |
+| `api` | ✅ 0.933 | — |
+| `bug_fix` | ✅ 0.925 | — |
+| `feature` | ✅ 0.925 | — |
+| `fix_subtle_bug` | ✅ 0.917 | — |
+| `refactor_algorithmic` | ✅ 0.917 | — |
+| `extract_class_with_decorators` | ✅ 0.913 | — |
+| `refactor_split` | ✅ 0.913 | — |
+| `refactor_complex_class` | ✅ 0.910 | — |
+| `algo` | ✅ 0.908 | — |
+| `fibonacci` | ✅ 0.908 | — |
+| **`async_conversion`** | ❌ **0.587** | ❌ |
 
-*Résultats à compléter après `make bench-multi`.*
+**Moyenne 7b** : **0.893** (12/13 external pass)
 
-### Conclusion provisoire
+---
 
-**Sur les 3 tâches déjà mesurées, les 3 modèles se valent** (0.910-0.913).
+## 🔋 Mesure de consommation énergétique
 
-**Analyse** :
-- Les tâches **structurées** (multi-fichiers, décorateurs) ne discriminent pas
-- ForgeCode **compense** les faiblesses des petits modèles via :
-  - Plans explicites (`StepsCleanup`)
-  - Outils déterministes (`auto_refactor`, `extract_to_file`)
-  - Quality gate
+### Principe
+
+- **GPU** : via NVML (`nvidia-ml-py`) — mesure en Joules (exacte)
+- **CPU** : estimation TDP × temps × facteur de charge (0.7)
+- **Mesure englobante** : tout le workflow (LLM + sandbox)
+
+### Limites
+
+- NVML mesure le GPU TOTAL (toutes apps confondues)
+- Le CPU est **estimé** (TDP × 0.7)
+- Les valeurs ne sont **pas comparables** entre machines
+
+### Résultats 7b
+
+| Tâche | Énergie | Temps |
+|---|---|---|
+| `refactor_split` | 2.58 Wh | 42s |
+| `refactor_complex_class` | 2.18 Wh | 35s |
+| `analysis_explore` | 2.76 Wh | 48s |
+| `api` | 1.06 Wh | 19s |
+| `fibonacci` | 1.07 Wh | 20s |
+| ... | ... | ... |
+| **TOTAL** | **16.8 Wh** | ~5 min |
+
+**Énergie moyenne par tâche** : ~1.3 Wh.
 
 ---
 
@@ -175,12 +183,6 @@ forge benchmark --list-specs
 | qwen2.5-coder:14b-instruct-q4_K_M | 9.0 GB | 100% GPU | ~2 min | 🥈 Alternative |
 | qwen2.5-coder:32b-instruct-q4_K_M | 21 GB | **50/50 CPU/GPU** | ~5 min | 🚫 Non viable |
 
-**Le 32b n'est pas viable** sur RTX 3060 12 GB :
-- Modèle à 21 GB → Ollama splitte 50/50 CPU/GPU
-- **5× plus lent** que le 7b
-- **503 server busy** sans préchargement manuel
-- `ollama ps` : `PROCESSOR: 50%/50% CPU/GPU` sur 21 GB
-
 **Config recommandée** : `qwen2.5-coder:7b-instruct` pour le rôle `coding`.
 
 ---
@@ -189,48 +191,34 @@ forge benchmark --list-specs
 
 ### #31 — Imports croisés manquants (2026-10-10)
 
-**Symptôme** : tous les modèles scoraient 0.513 (plafond) car le
-test externe échouait sur `TestUtils`.
+**Symptôme** : tous les modèles scoraient 0.513.
 
-**Cause** : le prompt `refactor_split.json` demandait uniquement
-`from re import sub` pour `utils.py`, mais `validate_user` utilise
-le type `User` → `NameError`.
+**Cause** : le prompt `refactor_split.json` omettait `from models import User`.
 
-**Fix** : ajouter `from models import User` dans les instructions
-de l'étape 4.
+**Fix** : ajouter l'import dans les instructions.
 
-**Résultat** : score passe de 0.513 → **0.913** (+0.40).
+**Résultat** : 0.513 → **0.913** (+0.40).
 
-### #31-bis — Scorer binaire trop grossier (2026-10-10)
+### #31-bis — Scorer binaire (2026-10-10)
 
-**Symptôme** : `external_passed: bool` binaire → un seul test raté
-sur 24 = 0 sur 40% du score.
-
-**Fix** :
-
-- `SandboxResult.external_score: Optional[float]` (ratio [0, 1])
-- `_parse_external_score()` : parse la sortie pytest
-- `_score_external_tests()` granulaire avec fallback binaire
-
-**Résultat** : discrimination granulaire entre modèles.
+**Fix** : `external_score` granulaire (ratio passed/total).
 
 ### #32 — `StepsCleanup` inverse source/target (2026-10-10)
 
-**Symptôme** : sur `refactor_complex_class`, les 3 `extract_to_file`
-échouaient avec `"Source file does not exist: base.py"`.
+**Symptôme** : les 3 `extract_to_file` échouaient sur `refactor_complex_class`.
 
-**Cause** : `StepsCleanup` propage le `target` de la 1ère étape comme
-`source` des étapes suivantes (confond cascade et extraction multiple).
+**Fix** : ajouter `SOURCE FILE: shapes.py` dans les instructions.
 
-**Fix temporaire** : ajouter `SOURCE FILE: shapes.py` et
-`From shapes.py,` dans les instructions pour que `_extract_source`
-trouve le bon fichier **avant** le fallback `user_input`.
+### #33 — Mesure de puissance n'englobait pas le LLM (2026-10-11)
 
-**Résultat** : score passe de 0.510 → **0.785** → **0.910** (avec
-fix `from base import Shape` pour les type hints).
+**Symptôme** : `measure_power` retournait 0.3s au lieu de 20s.
 
-**Dette résiduelle** : corriger `StepsCleanup` pour distinguer
-proprement extraction multiple vs cascade (voir #32-bis).
+**Cause** : `score_workflow` était appelé **avant** que `power_total.total_wh`
+ne soit calculé (le `@contextmanager` finalise à la sortie du `with`).
+
+**Fix** : déplacer `score.total_power_wh = power_total.total_wh` **après** le `with`.
+
+**Résultat** : mesure correcte (1.08 Wh / 20s au lieu de 0.01 Wh / 0.3s).
 
 ---
 
@@ -247,7 +235,7 @@ proprement extraction multiple vs cascade (voir #32-bis).
 
 ```bash
 cp config/models.json config/models_custom.json
-# Éditer le bloc "coding_*" pour changer le modèle
+# Éditer le bloc "coding_*"
 ```
 
 **Important** : garder `"role": "coding"` pour le routage.
@@ -262,15 +250,25 @@ cp config/models.json config/models_custom.json
 | `scorer.py` | Calcul du score |
 | `sandbox.py` | Exécution isolée (pytest) |
 | `workflow_orch.py` | Pipeline AgentOrchestrator |
-| `tasks/*.json` | Définition des tâches (16) |
+| `power_monitor.py` | Mesure énergie (NVML + TDP) |
+| `tasks/*.json` | Définition des tâches (13) |
 | `tasks/external_tests/*.py` | Vérité terrain |
-| `scripts/bench_compare.py` | Script de comparaison |
+| `scripts/bench_compare.py` | Comparaison des runs |
 
 ---
 
 ## 🔗 Voir aussi
 
-- `docs/BUGS.md` — bugs connus (#31, #31-bis, #32)
-- `docs/QUALITY.md` — quality gate (pylint + xenon)
-- `docs/CHANGELOG.md` — historique des versions
-- `README.md` — vue d'ensemble du projet
+- `docs/BUGS.md` — bugs connus (#31, #32, #33)
+- `docs/QUALITY.md` — quality gate
+- `docs/CHANGELOG.md` — historique
+- `README.md` — vue d'ensemble
+
+---
+
+## 🎯 Prochaines étapes
+
+- **Bench complet 3 modèles** (7b + 14b + 32b)
+- **Comparaison énergétique** : 7b vs 14b vs 32b
+- **Documenter** la discrimination entre les modèles
+- **Dette #34** : `async_conversion` échoue sur le 7b (limite du modèle)
