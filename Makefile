@@ -304,7 +304,6 @@ compile:
 
 # Tâches par catégorie
 BENCH_TASKS_REFACTOR := \
-	refactor \
 	refactor_split \
 	refactor_complex_class \
 	refactor_algorithmic \

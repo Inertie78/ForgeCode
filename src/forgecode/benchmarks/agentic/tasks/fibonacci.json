@@ -1,7 +1,9 @@
 {
   "id": "fibonacci",
   "description": "Écrire une fonction fibonacci(n: int) -> int qui retourne le n-ième nombre de Fibonacci. Convention : fibonacci(0) = 0, fibonacci(1) = 1.",
-  "initial_code": "",
+  "initial_files": {
+    "solution.py": "# Implement fibonacci here\n"
+  },
   "expected": {
     "function_name": "fibonacci",
     "test_file": "tests/test_fibonacci.py",
