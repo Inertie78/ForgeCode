@@ -1,7 +1,9 @@
 {
   "id": "api",
-  "description": "Écrire une fonction parse_json_safe(s: str) -> dict | None qui parse une chaîne JSON et retourne le dictionnaire correspondant, ou None si le JSON est invalide. Ne doit jamais lever d'exception.",
-  "initial_code": "",
+  "description": "Écrire une fonction parse_json_safe(s: str) -> dict | None qui parse une chaîne JSON et retourne le dictionnaire correspondant, ou None si le JSON est invalide. Ne doit jamais lever d'exception.\n\nIMPORTS OBLIGATOIRES :\nLe fichier solution.py DOIT commencer par :\n```python\nimport json\n```\nSans cet import, l'appel `json.loads()` échouera avec `NameError: name 'json' is not defined`.\n\nCODE DE RÉFÉRENCE (génère cette structure exacte) :\n```python\nimport json\n\n\ndef parse_json_safe(s: str) -> dict | None:\n    \"\"\"Parse a JSON string safely, returning None on error.\"\"\"\n    try:\n        return json.loads(s)\n    except (json.JSONDecodeError, TypeError):\n        return None\n```\n\nTESTS MENTAUX :\n- parse_json_safe('{\"a\": 1}') == {\"a\": 1}\n- parse_json_safe('invalid') is None\n- parse_json_safe('') is None\n- parse_json_safe(None) is None",
+  "initial_files": {
+    "solution.py": "import json\n\n\ndef parse_json_safe(s: str) -> dict | None:\n    \"\"\"Parse a JSON string safely.\"\"\"\n    # TODO: implement\n    pass\n"
+  },
   "expected": {
     "function_name": "parse_json_safe",
     "external_tests": "external_tests/api.py",
