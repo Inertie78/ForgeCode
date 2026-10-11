@@ -19,14 +19,6 @@ AUTOMATED_TEST := scripts/test_forgecode_automated.py
 # ============================================
 # ENVIRONMENT
 # ============================================
-# ENVIRONMENT détermine quel .env est chargé :
-#   - test   → .env.test    (LOG_LEVEL=WARNING)
-#   - dev    → .env.dev     (LOG_LEVEL=INFO)
-#   - debug  → .env.debug   (LOG_LEVEL=DEBUG, verbeux)
-#   - prod   → .env.prod    (LOG_LEVEL=INFO)
-#
-# Les cibles de test forcent ENVIRONMENT=test.
-# Surchargeable : ENVIRONMENT=debug make test-automated
 TEST_ENV := ENVIRONMENT=test
 
 # ============================================
@@ -55,7 +47,8 @@ AUTOMATED_TIMEOUT := 3600
 	quality complexity maintainability size lint \
 	clean clean-docker clean-workspace reset compile config \
 	bench-quick bench-7b bench-14b bench-32b \
-	bench-refactor bench-refactor-7b bench-quality bench-quality-7b \
+	bench-refactor bench-refactor-7b bench-refactor-14b \
+	bench-quality bench-quality-7b bench-quality-14b \
 	bench-task bench-all bench-multi bench-multi-14b bench-multi-32b \
 	bench-verify bench-summary bench-report bench-clean bench-clean-reports bench-list
 
@@ -219,8 +212,6 @@ test:
 # ============================================
 # FORGECODE AUTOMATED TESTS
 # ============================================
-# Toutes les cibles de test forcent ENVIRONMENT=test.
-# Surcharge : ENVIRONMENT=debug make test-automated
 
 test-automated:
 	@echo "🧪 Running ForgeCode automated tests..."
@@ -302,36 +293,50 @@ compile:
 # BENCHMARKS
 # ============================================
 
-# Tâches par catégorie
+# --- Tâches par catégorie ---
+
+# Catégorie "quick" : 3 tâches très rapides (~5 min)
+BENCH_TASKS_QUICK := \
+	fibonacci \
+	algo \
+	bug_fix
+
+# Catégorie "refactor" : 4 tâches de refactoring (~30 min)
 BENCH_TASKS_REFACTOR := \
 	refactor_split \
 	refactor_complex_class \
 	refactor_algorithmic \
 	extract_class_with_decorators
 
+# Catégorie "quality" : 2 tâches de qualité (~15 min)
 BENCH_TASKS_QUALITY := \
 	fix_subtle_bug \
 	async_conversion
 
-BENCH_TASKS_QUICK := \
-	refactor_split \
-	extract_class_with_decorators \
-	refactor_complex_class
+# Catégorie "base" : 4 tâches simples (~15 min)
+BENCH_TASKS_BASE := \
+	api \
+	feature \
+	debug_complex \
+	analysis_explore
 
+# Toutes les tâches valides (13)
 BENCH_TASKS_ALL := \
+	$(BENCH_TASKS_QUICK) \
+	$(BENCH_TASKS_BASE) \
 	$(BENCH_TASKS_REFACTOR) \
 	$(BENCH_TASKS_QUALITY)
 
 BENCH_MODELS := 7b 14b 32b
 
 
-# --- Bench mono-modèle (7 tâches ciblées, ~15-80 min) ---
+# --- Bench mono-modèle (13 tâches, ~25-40 min) ---
 
 bench-quick: bench-7b
 
 bench-7b:
-	@echo "🚀 Bench 7b sur 7 tâches..."
-	@bash -c 'for task in $(BENCH_TASKS_REFACTOR) $(BENCH_TASKS_QUALITY); do \
+	@echo "🚀 Bench 7b sur $(words $(BENCH_TASKS_ALL)) tâches..."
+	@bash -c 'for task in $(BENCH_TASKS_ALL); do \
 		echo "  --- $$task ---"; \
 		rm -rf workspace/* 2>/dev/null; \
 		forge benchmark --mode orch --task $$task --runs 1 \
@@ -339,8 +344,8 @@ bench-7b:
 	done'
 
 bench-14b:
-	@echo "🚀 Bench 14b sur 7 tâches..."
-	@bash -c 'for task in $(BENCH_TASKS_REFACTOR) $(BENCH_TASKS_QUALITY); do \
+	@echo "🚀 Bench 14b sur $(words $(BENCH_TASKS_ALL)) tâches..."
+	@bash -c 'for task in $(BENCH_TASKS_ALL); do \
 		echo "  --- $$task ---"; \
 		rm -rf workspace/* 2>/dev/null; \
 		forge benchmark --mode orch --task $$task --runs 1 \
@@ -348,13 +353,13 @@ bench-14b:
 	done'
 
 bench-32b:
-	@echo "🚀 Bench 32b sur 7 tâches (peut être lent + timeout Ollama)..."
+	@echo "🚀 Bench 32b sur $(words $(BENCH_TASKS_ALL)) tâches (peut être lent + timeout Ollama)..."
 	@echo "ℹ️  Préchargement du 32b..."
 	@bash -c 'ollama run qwen2.5-coder:32b-instruct-q4_K_M "test" > /dev/null 2>&1 & \
 		PID=$$!; \
 		sleep 45; \
 		kill $$PID 2>/dev/null || true'
-	@bash -c 'for task in $(BENCH_TASKS_REFACTOR) $(BENCH_TASKS_QUALITY); do \
+	@bash -c 'for task in $(BENCH_TASKS_ALL); do \
 		echo "  --- $$task ---"; \
 		rm -rf workspace/* 2>/dev/null; \
 		forge benchmark --mode orch --task $$task --runs 1 \
@@ -364,10 +369,19 @@ bench-32b:
 
 # --- Bench par catégorie de tâches (7b par défaut) ---
 
+bench-quick-tasks:
+	@echo "🚀 Bench quick (7b) sur $(words $(BENCH_TASKS_QUICK)) tâches..."
+	@bash -c 'for task in $(BENCH_TASKS_QUICK); do \
+		echo "  --- $$task ---"; \
+		rm -rf workspace/* 2>/dev/null; \
+		forge benchmark --mode orch --task $$task --runs 1 \
+			--models-config config/models_7b.json 2>&1 | tail -2; \
+	done'
+
 bench-refactor: bench-refactor-7b
 
 bench-refactor-7b:
-	@echo "🚀 Bench refactor (7b)..."
+	@echo "🚀 Bench refactor (7b) sur $(words $(BENCH_TASKS_REFACTOR)) tâches..."
 	@bash -c 'for task in $(BENCH_TASKS_REFACTOR); do \
 		echo "  --- $$task ---"; \
 		rm -rf workspace/* 2>/dev/null; \
@@ -376,7 +390,7 @@ bench-refactor-7b:
 	done'
 
 bench-refactor-14b:
-	@echo "🚀 Bench refactor (14b)..."
+	@echo "🚀 Bench refactor (14b) sur $(words $(BENCH_TASKS_REFACTOR)) tâches..."
 	@bash -c 'for task in $(BENCH_TASKS_REFACTOR); do \
 		echo "  --- $$task ---"; \
 		rm -rf workspace/* 2>/dev/null; \
@@ -387,7 +401,7 @@ bench-refactor-14b:
 bench-quality: bench-quality-7b
 
 bench-quality-7b:
-	@echo "🚀 Bench quality (7b)..."
+	@echo "🚀 Bench quality (7b) sur $(words $(BENCH_TASKS_QUALITY)) tâches..."
 	@bash -c 'for task in $(BENCH_TASKS_QUALITY); do \
 		echo "  --- $$task ---"; \
 		rm -rf workspace/* 2>/dev/null; \
@@ -396,7 +410,7 @@ bench-quality-7b:
 	done'
 
 bench-quality-14b:
-	@echo "🚀 Bench quality (14b)..."
+	@echo "🚀 Bench quality (14b) sur $(words $(BENCH_TASKS_QUALITY)) tâches..."
 	@bash -c 'for task in $(BENCH_TASKS_QUALITY); do \
 		echo "  --- $$task ---"; \
 		rm -rf workspace/* 2>/dev/null; \
@@ -421,7 +435,7 @@ bench-task:
 		--models-config config/models_$(MODEL).json 2>&1 | tail -5
 
 
-# --- Bench complet (3 modèles × 16 tâches, ~2-5h) ---
+# --- Bench complet (3 modèles × 13 tâches, ~16h) ---
 
 bench-all:
 	@echo "🚀 Bench COMPLET : 3 modèles × $(words $(BENCH_TASKS_ALL)) tâches..."
@@ -443,13 +457,13 @@ bench-all:
 # --- Bench multi-modèles ciblé ---
 
 bench-multi: bench-7b bench-14b bench-32b
-	@echo "✅ Bench multi-modèles terminé (7b + 14b + 32b sur 7 tâches)."
+	@echo "✅ Bench multi-modèles terminé (7b + 14b + 32b sur $(words $(BENCH_TASKS_ALL)) tâches)."
 
 bench-multi-14b: bench-7b bench-14b
-	@echo "✅ Bench multi-modèles terminé (7b + 14b sur 7 tâches)."
+	@echo "✅ Bench multi-modèles terminé (7b + 14b sur $(words $(BENCH_TASKS_ALL)) tâches)."
 
 bench-multi-32b: bench-7b bench-32b
-	@echo "✅ Bench multi-modèles terminé (7b + 32b sur 7 tâches)."
+	@echo "✅ Bench multi-modèles terminé (7b + 32b sur $(words $(BENCH_TASKS_ALL)) tâches)."
 
 
 # --- Diagnostic et rapports ---
@@ -462,7 +476,7 @@ tasks_dir = Path("src/forgecode/benchmarks/agentic/tasks"); \
 
 bench-summary:
 	@echo "📊 Résumé court des derniers runs..."
-	@python3 scripts/bench_compare.py --last 7
+	@python3 scripts/bench_compare.py --last 13
 
 bench-report:
 	@echo "📊 Comparaison complète..."
