@@ -8,101 +8,36 @@ Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
 ## [Unreleased]
 
-### Added
-
-- **#31-bis — `quality_metrics` alimentées dans le bench** :
-  nouveau module `workflow_orch/quality_measure.py` qui mesure
-  pylint (moyenne) et xenon (rang max) avant/après le workflow,
-  via les tools `run_pylint` / `run_xenon`. Intégration dans
-  `runner.py` (chemins normal et erreur). Le poids `WEIGHT_QUALITY`
-  (25%) du scorer est désormais actif pour les tâches qui
-  déclarent `expected.quality`.
-  - Rétrocompat stricte : pas de `expected.quality` → comportement
-    inchangé.
-  - +22 tests (`test_quality_measure.py`).
-- **Tests orchestrateur avec LLM factice** (`tests/benchmarks/orchestrator/`) :
-  7 tests déterministes <1s, sans Ollama. `OrchFakeLLM` +
-  `FakeModelManager` injectés via `OrchestratorConfig.model_manager`.
-  Permet de tester le pipeline complet (planner → executor → review →
-  finish) en CI.
-- **`canonical_id` obligatoire** dans `LLMSpec` : identité sémantique
-  du modèle (modèle + quantization), indépendante du backend et du
-  device. Ex. `llama3.1-8b-q4km`. Validation `__post_init__`.
-- **Sortie JSON du benchmark simple** : `runs/<ts>.json` +
-  symlink `runs/current.json`. Format aligné sur l'agentic
-  (`{"metadata": {...}, "cells": [...]}`). Nouvelle API
-  `report.render_json()`, `report.write_runs()`.
-- **Jointure cross-benchmark** : `loader.merge_cells` joint désormais
-  sur `(canonical_id, backend, device)` au lieu de `spec_id` brut.
-  Fallback `spec_id` + dérivation best-effort + `log.info` pour les
-  données historiques.
-- **Options CLI simple** : `--runs-dir` (dossier d'archivage) et
-  `--no-save` (désactive markdown + JSON).
-- **Affichage ranking** : `canonical_id (backend, device)` au lieu du
-  seul `spec_id`.
-- **`test_canonical.py`** : 5 tests (dérivation suffixe, jointure 1↔1,
-  distinction device).
-- **Support multi-fichiers** : `initial_files` dans `workflow_orch.py`.
-  Permet de fournir un workspace à N fichiers au benchmark.
-- **4 tâches complexes** (`benchmarks/agentic/tasks/`) :
-  - `analysis_explore` : force `analysis_used=True`
-  - `debug_complex` : force `debugger_used=True`
-  - `architect_complex` : force `architect_used=True` (10+ steps)
-  - `architect_refactor` : refactoring multi-fichiers réussi
+## [v0.8.6] — 2026-10-13 — Nettoyage dettes
 
 ### Fixed
-- **#29-ter** : `auto_refactor` ne duplique plus les setups partagés
-  entre helpers. Les setups sont calculés une seule fois dans la
-  fonction principale et passés en paramètres aux helpers `_check_N`.
-  +4 tests, 1 test adapté. Résultat : 2642 passed, pylint 10/10.
+
+- **#10** : newline finale standardisée sur 15 fichiers (docs,
+  README, 2 modules `src/`). Le conflit entre `end-of-file-fixer`
+  et pylint `C0305` est résolu : exactement une newline finale
+  par fichier. Commit `84d6bff`.
 - **#32-bis** : `StepsCleanup` distingue désormais cascade et
   extraction multiple. Les cibles sont inférées du `user_input`
   (patterns `into`/`vers`/`dans` avec séparateurs `,` / `and` /
   `et` / `puis` / espaces) et exclues des candidats source dans
   `_extract_source`. Corrige le cas `refactor_complex_class` où
   `base.py` était choisi à tort comme source à la place de
-  `shapes.py`.
-- **#10** : newline finale standardisée sur 15 fichiers (docs,
-  README, 2 modules `src/`). Le conflit entre `end-of-file-fixer`
-  et pylint `C0305` est résolu : exactement une newline finale
-  par fichier.
-- **`loader.load_simple_cells`** : ne retournait jamais rien (le
-  benchmark simple ne produisait pas de JSON `cells[]`). Code mort
-  fonctionnel rendu vivant par la sortie JSON du simple.
-- **Ligne trop longue** `ranking/report.py:114` (102 chars).
-- **Patch** : validation Python via `ast.parse` au lieu du check naïf
-  `"def" not in code`. Accepte les scripts sans fonction (imports purs,
-  `if __name__ == "__main__":`).
-- **Executor** : `NO_TESTS` n'est plus traité comme erreur technique
-  (pytest retourne 5 quand aucun test n'est collecté).
-- **Typage pyright** : 14 erreurs historiques corrigées.
-  - `BaseAgent.run` : `-> str` → `-> Dict[str, Any]`
-    (7 sous-classes retournaient déjà un `dict`).
-  - `BaseLLM.stream_completion` : base passée en `def` non-async
-    (`-> AsyncIterator[str]`) pour refléter le contrat async generator
-    des 3 impls (`lazy_llm`, `ollama`, `llama_cpp`). Résout aussi le
-    faux positif pylint `W0236` (`invalid-overridden-method`).
-  - `Tool.run` : base élargie à `*args, **kwargs` pour accepter les
-    signatures nommées des 3 tools patch (`apply_patch`,
-    `generate_diff`, `generate_patch_from_instructions`).
-  - `SearchArgs` : normalisation en `dict[str, Any]` dans
-    `handlers/search/handler.py` avant passage à `execute_search` et
-    `format_search_result`.
-- **Pylint** : faux positifs neutralisés localement sur les extensions
-  C — `no-member` (ollama), `no-name-in-module` + `import-error`
-  (llama_cpp). Correction des cosmétiques associés
-  (trailing whitespace, import dupliqué, `if` → `max()`,
-  indentation du séparateur).
-
-### Changed
-- **`LLMSpec`** : `canonical_id` est désormais un argument obligatoire.
-  Toutes les instanciations doivent le fournir.
-- **25 fixtures de tests** mises à jour (`canonical_id="test-canonical"`).
-- **`RankedCell` / `RankedModel` / `Recommendation`** : 3 nouveaux
-  champs (`canonical_id`, `backend`, `device`).
+  `shapes.py`. Commit `0ad9ad8`.
+- **#31-bis** : `quality_metrics` alimentées dans le bench. Nouveau
+  module `workflow_orch/quality_measure.py` qui mesure pylint
+  (moyenne) et xenon (rang max) avant/après le workflow via les
+  tools `run_pylint` / `run_xenon`. Le poids `WEIGHT_QUALITY` (25%)
+  du scorer est désormais actif pour les tâches qui déclarent
+  `expected.quality`. Rétrocompat stricte : sans `expected.quality`,
+  comportement inchangé. +22 tests. Commit `db8f158`.
+- **#29-ter** : `auto_refactor` ne duplique plus les setups partagés
+  entre helpers. Les setups sont calculés une seule fois dans la
+  fonction principale et passés en paramètres aux helpers `_check_N`.
+  +4 tests, 1 test adapté. Commit `e7edcee`.
 
 ### Refactoring
-- **`splitter.py` découpé en package** (2026-10-13) : le fichier
+
+- **`splitter.py` découpé en package** : le fichier
   `tools/system/auto_refactor/splitter.py` (590 LOC) dépassait le
   seuil de 500 LOC fixé au #35. Découpé en package :
   - `splitter/__init__.py` : API publique (`split_function`)
@@ -110,32 +45,27 @@ Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
   - `splitter/classic.py` : cas guards + 1 helper
   - `splitter/regions.py` : cas multi-régions avec paramètres
   Aucun changement fonctionnel.
-- **Xenon B partout + split des fichiers > 500 LOC** (2026-10-13) :
-  ramener tous les blocs sous le rank B (`xenon --max-absolute B`) et
-  splitter les fichiers > 500 LOC. **Résultat : 19 blocs C → 0.** Le
-  projet passe `make complexity` sans aucune erreur xenon pour la
-  première fois.
-  - **16 fichiers refactorés** (dont 10 hors périmètre initial).
-  - **9 packages créés** (30+ sous-modules) :
-    `benchmarks/agentic/{report,scorer,workflow_orch,harness,run,sandbox}/`,
-    `benchmarks/simple/scorer/`,
-    `tools/system/auto_refactor/analyzer/`,
-    `agents/orchestrator/planner_flow/steps_cleanup/`.
-  - **7 fichiers découpés en fonctions** (helpers extraits) :
-    `workflow_llm.py`, `ranking/run.py`, `simple/harness.py`,
-    `simple/report.py`, `reviewer_strict.py`, `system_commands.py`,
-    `auto_refactor/splitter.py`.
-  - **Dette #35 fermée.**
-  - **Validation** : 2611 tests, pylint 10.00/10, aucune régression.
-  - **Commits** : `cbda603` → `4994ffd`.
 
-### Planned
-- Extension du benchmark (20-30 tâches, 10+ specs).
-- Packaging final (PyPI, `install.sh`, wheel).
-- Robustesse (timeouts, reprise, parallélisation).
-- ~~Fix propre `#32-bis` (`StepsCleanup` source/target).~~ ✅ (2026-10-13)
-- ~~Alimenter `quality_metrics` dans le bench (`#31-bis`).~~ ✅ (2026-10-13)
-- ~~Redondance setups `auto_refactor` (`#29-ter`).~~ ✅ (2026-10-13)
+### Métriques
+
+| Indicateur | v0.8.5 | v0.8.6 |
+|---|---|---|
+| Tests | 2611 | **2642** (+31) |
+| Pylint | 10.00/10 | 10.00/10 |
+| Pyright | 0 | 0 |
+| Xenon | 0 C | 0 C |
+| Fichiers > 500 LOC | 0 | 0 |
+
+### Dettes fermées
+
+4 dettes ouvertes fermées en une session :
+
+- #10 (newline finale, `84d6bff`)
+- #32-bis (StepsCleanup cascade vs multiple, `0ad9ad8`)
+- #31-bis (quality_metrics dans le bench, `db8f158`)
+- #29-ter (setups partagés + split package, `e7edcee`)
+
+Dette restante : #34 (`async_conversion` sur 7b, décision après bench).
 
 ---
 
