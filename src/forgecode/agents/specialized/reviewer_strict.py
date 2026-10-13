@@ -3,7 +3,7 @@
 from __future__ import annotations
 import json
 
-from typing import Dict, Any
+from typing import Dict, Any, Optional
 
 from ..core.base_agent import BaseAgent, AgentContext
 from forgecode.utils.prompts.loader import PromptLoader
@@ -162,77 +162,131 @@ class ReviewerStrictAgent(BaseAgent):
             or self._is_step_type_auto_approved(ctx)
         )
 
-    async def run(self, ctx: AgentContext) -> Dict[str, Any]:
+    # ============================================================
+    # Helpers de run (un par responsabilité)
+    # ============================================================
 
-        # ============================================================
-        # AUTO-APPROVE
-        # ============================================================
-
-        if self._should_auto_approve(ctx):
-            logger.info("🔍 REVIEWER_STRICT: AUTO-APPROVING PATCH")
-            return {"score": 90, "verdict": "accept", "issues": [], "approve": True}
-
-        # Mode fallback si aucun LLM
-        if self.llm is None:
-            return {"score": 90, "verdict": "accept", "issues": [], "approve": True}
-
+    def _truncate_last_result(self, ctx: AgentContext) -> str:
+        """
+        Récupère last_result (fallback user_input) et le tronque
+        si nécessaire pour éviter le débordement du contexte Ollama.
+        """
         last_result = getattr(ctx, "last_result", ctx.user_input)
-
-        # Phase 5 — troncation pour éviter débordement contexte Ollama
-        # (num_ctx=4096 configuré ; au-delà, Ollama passe en mode dégradé)
-        if isinstance(last_result, str) and len(last_result) > MAX_REVIEWER_RESULT_LEN:
-            last_result = (
+        if (
+            isinstance(last_result, str)
+            and len(last_result) > MAX_REVIEWER_RESULT_LEN
+        ):
+            return (
                 last_result[:MAX_REVIEWER_RESULT_LEN]
                 + "\n\n... (content truncated by Phase 5 fix)"
             )
+        return last_result
 
+    async def _call_llm_for_review(
+        self, last_result: str
+    ) -> tuple[str, Optional[Dict[str, Any]]]:
+        """
+        Appelle le LLM pour un review.
+
+        Returns:
+            (text, error_response)
+            - text = réponse texte si OK
+            - error_response = dict de rejet si erreur LLM, sinon None
+        """
         req = self.llm.build_request(
             system_prompt=self.system_prompt,
             messages=[{"role": "user", "content": last_result}],
             tools=None,
             tool_choice=None,
         )
-
         try:
             response = await self.llm.complete(req)
-            text = response.text.strip()
-        except Exception as e:
+            return response.text.strip(), None
+        except Exception as e:  # noqa: BLE001
             logger.error(f"🚨 [ReviewerStrict] LLM error: {e}")
-            return {
+            return "", {
                 "score": 0,
                 "verdict": "reject",
                 "issues": ["LLM error during review."],
-                "approve": False
+                "approve": False,
             }
 
-        # Format ReAct strict
-        if "ActionInput:" in text:
-            try:
-                raw = text.split("ActionInput:", 1)[1].strip()
+    @staticmethod
+    def _reject_invalid_json() -> Dict[str, Any]:
+        """Réponse standard en cas de JSON invalide du modèle."""
+        logger.error("🚨 [ReviewerStrict] Invalid JSON returned by model")
+        return {
+            "score": 0,
+            "verdict": "reject",
+            "issues": ["ReviewerStrictAgent returned invalid JSON."],
+            "approve": False,
+        }
 
-                data = extract_json(raw)
+    def _try_parse_react_format(self, text: str) -> Optional[Dict[str, Any]]:
+        """Essaie le format ReAct `ActionInput:` puis JSON."""
+        if "ActionInput:" not in text:
+            return None
+        try:
+            raw = text.split("ActionInput:", 1)[1].strip()
+            data = extract_json(raw)
 
-                if isinstance(data, dict) and "output" in data:
-                    try:
-                        inner = json.loads(data["output"])
-                        data = inner
-                    except Exception:
-                        pass
+            if isinstance(data, dict) and "output" in data:
+                try:
+                    data = json.loads(data["output"])
+                except Exception:  # noqa: BLE001
+                    pass
 
-                return normalize_review(data)
+            return normalize_review(data)
+        except Exception:  # noqa: BLE001
+            return None
 
-            except Exception:
-                pass
-
-        # JSON direct
+    def _try_parse_direct_json(self, text: str) -> Optional[Dict[str, Any]]:
+        """Essaie le format JSON direct."""
         try:
             data = extract_json(text)
             return normalize_review(data)
-        except Exception:
-            logger.error("🚨 [ReviewerStrict] Invalid JSON returned by model")
+        except Exception:  # noqa: BLE001
+            return None
+
+    # ============================================================
+    # RUN
+    # ============================================================
+
+    async def run(self, ctx: AgentContext) -> Dict[str, Any]:
+        # 1. Auto-approve
+        if self._should_auto_approve(ctx):
+            logger.info("🔍 REVIEWER_STRICT: AUTO-APPROVING PATCH")
             return {
-                "score": 0,
-                "verdict": "reject",
-                "issues": ["ReviewerStrictAgent returned invalid JSON."],
-                "approve": False
+                "score": 90,
+                "verdict": "accept",
+                "issues": [],
+                "approve": True,
             }
+
+        # 2. Fallback sans LLM
+        if self.llm is None:
+            return {
+                "score": 90,
+                "verdict": "accept",
+                "issues": [],
+                "approve": True,
+            }
+
+        # 3. Préparer l'entrée (tronquée)
+        last_result = self._truncate_last_result(ctx)
+
+        # 4. Appel LLM
+        text, error_response = await self._call_llm_for_review(last_result)
+        if error_response is not None:
+            return error_response
+
+        # 5. Parsing : format ReAct puis JSON direct
+        parsed = self._try_parse_react_format(text)
+        if parsed is not None:
+            return parsed
+
+        parsed = self._try_parse_direct_json(text)
+        if parsed is not None:
+            return parsed
+
+        return self._reject_invalid_json()
