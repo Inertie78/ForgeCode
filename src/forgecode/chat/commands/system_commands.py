@@ -282,6 +282,69 @@ class SystemCommands:
 
         return orchestrator, None
 
+    def _prepare_auto_messages(self, renderer: Any) -> list:
+        """Récupère ou initialise renderer.messages."""
+        messages = getattr(renderer, "messages", None)
+        if messages is None:
+            messages = []
+            setattr(renderer, "messages", messages)
+        return messages
+
+    async def _run_autonomous_agent(
+        self,
+        autonomous: Any,
+        prompt: str,
+        messages: list,
+        model_name: str,
+    ) -> tuple[Any, dict | None]:
+        """
+        Exécute l'agent autonome.
+
+        Returns:
+            (result, None) si OK, (None, dict_erreur) sinon.
+        """
+        try:
+            result = await autonomous.run(prompt, messages)
+            return result, None
+        except Exception as exc:  # noqa: BLE001
+            error = f"Autonomous agent execution failed: {exc}"
+            self.ctx.console.error(error)
+            return None, self._auto_error(
+                error, model=model_name, exception=exc,
+            )
+
+    @staticmethod
+    def _normalize_auto_result(result: Any) -> str:
+        """Normalise le retour de l'agent en string."""
+        if result is None:
+            return "Autonomous agent completed without returning a result."
+        if isinstance(result, str):
+            return result
+        return str(result)
+
+    def _post_run_ui_update(
+        self,
+        renderer: Any,
+        messages: list,
+        normalized_result: str,
+        ui: Any,
+    ) -> None:
+        """Append le message assistant, reset scroll, render layout."""
+        if not messages or messages[-1] != ("assistant", normalized_result):
+            messages.append(("assistant", normalized_result))
+
+        if hasattr(renderer, "chat_scroll"):
+            renderer.chat_scroll = 0
+
+        render_layout = getattr(renderer, "render_layout", None)
+        if callable(render_layout) and ui is not None:
+            try:
+                render_layout(ui)  # pylint: disable=not-callable
+            except Exception:  # noqa: BLE001
+                # Le rendu UI ne doit jamais transformer une exécution
+                # réussie de l'agent en échec de commande.
+                pass
+
     def _build_auto_agent(
         self,
         agent_cls: Any,
@@ -314,10 +377,7 @@ class SystemCommands:
     # /auto
     # ------------------------------------------------------------------
 
-    async def auto(  # pylint: disable=too-many-branches
-        self,
-        prompt: str,
-    ):
+    async def auto(self, prompt: str):
         """
         Lance l'agent autonome avec le prompt fourni.
 
@@ -331,7 +391,7 @@ class SystemCommands:
         """
         prompt = prompt.strip()
 
-        # --- Validations rapides ---
+        # --- Validations ---
         if (err := self._validate_auto_prompt(prompt)) is not None:
             return err
 
@@ -341,19 +401,17 @@ class SystemCommands:
 
         ui = self._update_auto_status(renderer)
 
-        # --- Imports ---
+        # --- Imports + manager + model ---
         autonomous_agent_cls, agent_orchestrator_cls, err = (
             self._import_auto_agents()
         )
         if err is not None:
             return err
 
-        # --- Model manager ---
         model_manager, err = self._get_auto_model_manager()
         if err is not None:
             return err
 
-        # --- Model ---
         model, model_name, err = self._get_auto_model(model_manager)
         if err is not None:
             return err
@@ -363,7 +421,7 @@ class SystemCommands:
         if not workspace_root:
             workspace_root = "workspace"
 
-        # --- Orchestrateur ---
+        # --- Orchestrateur + agent ---
         orchestrator, err = self._build_auto_orchestrator(
             agent_orchestrator_cls, model, model_manager, workspace_root,
         )
@@ -372,54 +430,23 @@ class SystemCommands:
 
         self.ctx.orchestrator = orchestrator
 
-        # --- Autonomous agent ---
         autonomous, err = self._build_auto_agent(
             autonomous_agent_cls, orchestrator,
         )
         if err is not None:
             return err
 
-        # --- Messages ---
-        messages = getattr(renderer, "messages", None)
-        if messages is None:
-            messages = []
-            setattr(renderer, "messages", messages)
-
         # --- Exécution ---
-        try:
-            result = await autonomous.run(prompt, messages)
-        except Exception as exc:
-            error = f"Autonomous agent execution failed: {exc}"
-            self.ctx.console.error(error)
-            return self._auto_error(
-                error, model=model_name, exception=exc,
-            )
+        messages = self._prepare_auto_messages(renderer)
+        result, err = await self._run_autonomous_agent(
+            autonomous, prompt, messages, model_name,
+        )
+        if err is not None:
+            return err
 
-        # --- Normalisation du résultat ---
-        if result is None:
-            normalized_result = (
-                "Autonomous agent completed without returning a result."
-            )
-        elif isinstance(result, str):
-            normalized_result = result
-        else:
-            normalized_result = str(result)
-
-        if not messages or messages[-1] != ("assistant", normalized_result):
-            messages.append(("assistant", normalized_result))
-
-        if hasattr(renderer, "chat_scroll"):
-            renderer.chat_scroll = 0
-
-        # --- Render layout (tolérant) ---
-        render_layout = getattr(renderer, "render_layout", None)
-        if callable(render_layout) and ui is not None:
-            try:
-                render_layout(ui)  # pylint: disable=not-callable
-            except Exception:
-                # Le rendu UI ne doit jamais transformer une exécution
-                # réussie de l'agent en échec de commande.
-                pass
+        # --- Normalisation + UI ---
+        normalized_result = self._normalize_auto_result(result)
+        self._post_run_ui_update(renderer, messages, normalized_result, ui)
 
         return {
             "success": True,
