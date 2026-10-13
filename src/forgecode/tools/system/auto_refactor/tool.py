@@ -427,9 +427,8 @@ class AutoRefactorTool(Tool):
 
 
 def _is_bool_pat(pattern: FunctionPattern) -> bool:
-    """Wrapper local pour _is_bool_function."""
-    from .splitter import _is_bool_function  # pylint: disable=import-outside-toplevel
-    return _is_bool_function(pattern)
-
+    """Wrapper local pour is_bool_function."""
+    from .splitter.common import is_bool_function  # pylint: disable=import-outside-toplevel
+    return is_bool_function(pattern)
 
 __all__ = ["AutoRefactorTool"]

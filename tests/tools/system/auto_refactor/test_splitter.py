@@ -204,21 +204,24 @@ def _get_regions_pattern(source: str) -> FunctionPattern:
 
 class TestSplitRegions:
     def test_split_by_regions_creates_helpers(self):
-        """#29-bis : split par régions → helpers _check_N."""
+        """#29-ter : split par régions → helpers _check_N."""
         p = _get_regions_pattern(_IS_VALID_CHECK_SOURCE)
         result = split_function(_IS_VALID_CHECK_SOURCE, p)
         assert result is not None
-        # Au moins 2 régions → au moins 2 helpers
-        assert "def _check_1(self):" in result
-        assert "def _check_2(self):" in result
+        # Les helpers existent (avec ou sans paramètres)
+        assert "def _check_1(" in result
+        assert "def _check_2(" in result
 
     def test_main_function_calls_helpers(self):
-        """#29-bis : la fonction principale chaîne les appels."""
+        """#29-ter : la fonction principale chaîne les appels.
+
+        Les helpers peuvent avoir des paramètres (setups partagés).
+        """
         p = _get_regions_pattern(_IS_VALID_CHECK_SOURCE)
         result = split_function(_IS_VALID_CHECK_SOURCE, p)
         assert result is not None
-        assert "if not self._check_1():" in result
-        assert "if not self._check_2():" in result
+        assert "if not self._check_1" in result
+        assert "if not self._check_2" in result
 
     def test_helpers_return_true(self):
         """#29-bis : chaque helper retourne True à la fin."""
@@ -296,3 +299,69 @@ class TestSplitRegions:
         assert u4._is_valid_check() is False, (  # pylint: disable=protected-access
             "root inactif → doit retourner False"
         )
+
+    def test_no_duplication_between_helpers(self):
+        """#29-ter : aucun setup partagé n'est dupliqué entre helpers."""
+        p = _get_regions_pattern(_IS_VALID_CHECK_SOURCE)
+        result = split_function(_IS_VALID_CHECK_SOURCE, p)
+        assert result is not None
+
+        # Le setup "parts = ..." ne doit apparaître qu'UNE fois
+        n_parts = result.count("parts = self.email.split")
+        assert n_parts == 1, (
+            f"'parts = self.email.split' doit apparaître 1×, "
+            f"trouvé {n_parts}×"
+        )
+
+        # Le setup "local, domain = parts" ne doit apparaître qu'UNE fois
+        n_local_domain = result.count("local, domain = parts")
+        assert n_local_domain == 1, (
+            f"'local, domain = parts' doit apparaître 1×, "
+            f"trouvé {n_local_domain}×"
+        )
+
+    def test_helpers_receive_setups_as_params(self):
+        """#29-ter : les helpers reçoivent les setups en paramètres."""
+        p = _get_regions_pattern(_IS_VALID_CHECK_SOURCE)
+        result = split_function(_IS_VALID_CHECK_SOURCE, p)
+        assert result is not None
+
+        # _check_1 prend 'parts' en paramètre
+        assert "def _check_1(self, parts):" in result
+
+        # _check_2 prend 'local, domain' en paramètre
+        # (ordre peut varier)
+        assert "def _check_2(self, " in result
+        assert "local" in result and "domain" in result
+
+    def test_main_computes_setups_once(self):
+        """#29-ter : la fonction principale calcule les setups partagés."""
+        p = _get_regions_pattern(_IS_VALID_CHECK_SOURCE)
+        result = split_function(_IS_VALID_CHECK_SOURCE, p)
+        assert result is not None
+
+        # Extraire le corps de la fonction principale
+        # (tout ce qui est avant le premier "def _check_")
+        main_body = result.split("def _check_1")[0]
+
+        # Le setup "parts = ..." doit être dans la fonction principale
+        assert "parts = self.email.split" in main_body
+
+        # Le setup "local, domain = ..." doit être dans la fonction principale
+        assert "local, domain = parts" in main_body
+
+    def test_generated_code_size_reduced(self):
+        """#29-ter : le code généré est plus court qu'avant."""
+        p = _get_regions_pattern(_IS_VALID_CHECK_SOURCE)
+        result = split_function(_IS_VALID_CHECK_SOURCE, p)
+        assert result is not None
+
+        # Compter les lignes de setup dupliquées
+        lines = result.splitlines()
+        setup_lines = [
+            ln.strip() for ln in lines
+            if "parts = self.email.split" in ln
+            or "local, domain = parts" in ln
+        ]
+        # 2 setups × 1 occurrence = 2 lignes au total
+        assert len(setup_lines) == 2

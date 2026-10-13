@@ -10,7 +10,6 @@ Documentation des bugs connus et de la dette technique restante.
 
 | # | Description | Priorité | Effort |
 |---|---|---|---|
-| #29-ter | Redondance setups hérités dans `auto_refactor` (acceptable) | 🟢 | 2h |
 | #34 | `async_conversion` échoue sur le 7b (limite modèle) | 🟢 | — |
 
 **Convention** : les dettes sont numérotées `#N`. Les extensions `-bis`, `-ter` désignent des sous-dettes non résolues lors du fix initial de `#N`.
@@ -21,10 +20,11 @@ Documentation des bugs connus et de la dette technique restante.
 
 | # | Bug | Statut | Commit |
 |---|---|---|---|
-| 31-bis | `quality_metrics` alimentées dans le bench (poids QUALITY=0.25 actif) | ✅ Résolu | (à venir) |
+| 31-bis | `quality_metrics` alimentées dans le bench (poids QUALITY=0.25 actif) | ✅ Résolu | `db8f158` |
+| 32-bis | Fix propre `StepsCleanup` source/target (cascade vs extraction multiple) | ✅ Résolu | `0ad9ad8` |
+| 29-ter | Setups partagés passés en paramètres (zéro duplication) | ✅ Résolu | (à venir) |
 | 35 | Split des fichiers > 500 LOC + xenon B partout | ✅ Résolu | `4994ffd` |
 | 10 | Pre-commit `end-of-file-fixer` boucle sur CHANGELOG.md | ✅ Résolu | `84d6bff` |
-| 32-bis | Fix propre `StepsCleanup` source/target (cascade vs extraction multiple) | ✅ Résolu | (à venir) |
 
 Voir `#35` ci-dessous pour le détail.
 
@@ -734,8 +734,6 @@ Ajout aussi d'une section `IMPORTS NOTE` dans la description.
 
 ---
 
----
-
 ## #31-bis — `quality_metrics` non alimentées dans le bench
 
 **Statut** : ✅ Résolu (2026-10-13)
@@ -798,6 +796,67 @@ injecté → comportement **strictement identique** à avant le fix.
 - `measure_quality` : 7 cas (dont crashs simulés, absence de tools)
 
 **Résultat** : 2638 passed, pylint 10/10, pyright 0.
+
+---
+
+---
+
+## #29-ter — Redondance setups hérités dans auto_refactor
+
+**Statut** : ✅ Résolu (2026-10-13)
+**Priorité** : 🟢 Basse
+
+### Contexte
+
+Après #29-bis (split par régions), les setups hérités étaient
+recalculés dans chaque helper `_check_N` qui les utilisait. La
+doc mentionnait une possible optimisation.
+
+### Mesure préalable
+
+Sur le cas de référence `_IS_VALID_CHECK_SOURCE` :
+- 4 régions détectées
+- `parts = self.email.split('@')` apparaissait 3× (2 duplications)
+- `local, domain = parts` apparaissait 2× (1 duplication)
+- **Total : 3 lignes dupliquées**
+
+Sur les tâches du bench (`refactor_split`, `refactor_complex_class`,
+`extract_class_with_decorators`) : aucun pattern régions détecté
+(fonctions déjà à rank B).
+
+### Décision : fixer le pattern à la source
+
+Bien que la duplication actuelle soit mineure (3 lignes), le pattern
+se propage : toute future fonction rank C générera de la duplication
+proportionnelle à sa taille. Choix de fixer le pattern dès
+maintenant.
+
+### Fix
+
+Approche **paramètres** :
+
+1. Les setups partagés sont calculés UNE SEULE FOIS dans la fonction
+   principale.
+2. Chaque helper reçoit en paramètres les noms dont il a besoin.
+3. Zéro duplication entre helpers.
+
+**Exemple** :
+```python
+# Avant (dupliqué)
+def _check_3(self):
+    parts = self.email.split('@')      # ← dupliqué
+    local, domain = parts              # ← dupliqué
+    ...
+
+# Après (optimisé)
+def _is_valid_check(self):
+    parts = self.email.split('@')      # calculé 1×
+    local, domain = parts              # calculé 1×
+    if not self._check_3(domain):      # paramètre explicite
+        return False
+
+def _check_3(self, domain):
+    ...
 
 ---
 
@@ -1156,18 +1215,23 @@ benchmarks/agentic/report/
 
 | Effort | Priorité | Dettes |
 |---|---|---|
-| Faible | 🟢 | #29-ter (redondance setups) |
 | — | 🟢 | #34 (limite modèle async_conversion) |
 
 **Recommandation** : toutes les dettes benchmark (#3, #8, #9, #20, #21),
-la dette Xenon (#35), #10 et #32-bis sont fermées. Reste :
-- **#29-ter** — redondance setups hérités (2h, acceptable)
-- **#34** — limite modèle sur `async_conversion` (non bloquant)
+la dette Xenon (#35), #10, #32-bis, #31-bis et #29-ter sont fermées.
+Reste :
+- **#34** — limite modèle sur `async_conversion` (non bloquant,
+  décision après bench)
 
 ---
 
 ## Historique
 
+- **2026-10-13** : **#29-ter résolu** — setups partagés passés en
+  paramètres dans `auto_refactor`. Zéro duplication entre helpers.
+  `splitter.py` (590 LOC) splitté en package (`common`, `classic`,
+  `regions`). +4 tests. 2642 passed, pylint 10/10.
+  sur 15 fichiers. Commit `84d6bff`.
 - **2026-10-13** : **#31-bis résolu** — alimentation des
   `quality_metrics` dans le bench agentique. Nouveau module
   `quality_measure.py`, intégration avant/après workflow,

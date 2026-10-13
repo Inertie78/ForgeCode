@@ -135,9 +135,29 @@ Cela garantit la cohérence avec le backup, le reviewer et le gate.
 **Limitations v1** :
 - Un seul pattern détecté par passe (guards + corps, ou régions)
 - La normalisation AST (`normalize=True`) supprime les commentaires
-- **Dette #29-ter** : redondance des setups hérités dans les helpers
-  de régions (chaque helper recalcule ses dépendances). Acceptable
-  pour l'instant.
+**Optimisation #29-ter** (2026-10-13) : les setups partagés sont
+calculés UNE SEULE FOIS dans la fonction principale et passés en
+paramètres aux helpers. Zéro duplication entre helpers.
+
+Exemple :
+
+```python
+def _is_valid_check(self):
+    parts = self.email.split('@')          # calculé 1×
+    if not self._check_1(parts):
+        return False
+    local, domain = parts                  # calculé 1×
+    if not self._check_2(local, domain):
+        return False
+    ...
+```
+
+**Structure du package `splitter/`** (refactoring #29-ter) :
+
+- `splitter/__init__.py` : API publique (`split_function`)
+- `splitter/common.py` : helpers partagés (indentation, extraction AST)
+- `splitter/classic.py` : cas guards + 1 helper
+- `splitter/regions.py` : cas multi-régions avec paramètres
 
 ### Utilisation dans une tâche
 

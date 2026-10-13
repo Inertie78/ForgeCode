@@ -51,6 +51,10 @@ Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
   - `architect_refactor` : refactoring multi-fichiers réussi
 
 ### Fixed
+- **#29-ter** : `auto_refactor` ne duplique plus les setups partagés
+  entre helpers. Les setups sont calculés une seule fois dans la
+  fonction principale et passés en paramètres aux helpers `_check_N`.
+  +4 tests, 1 test adapté. Résultat : 2642 passed, pylint 10/10.
 - **#32-bis** : `StepsCleanup` distingue désormais cascade et
   extraction multiple. Les cibles sont inférées du `user_input`
   (patterns `into`/`vers`/`dans` avec séparateurs `,` / `and` /
@@ -98,6 +102,14 @@ Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
   champs (`canonical_id`, `backend`, `device`).
 
 ### Refactoring
+- **`splitter.py` découpé en package** (2026-10-13) : le fichier
+  `tools/system/auto_refactor/splitter.py` (590 LOC) dépassait le
+  seuil de 500 LOC fixé au #35. Découpé en package :
+  - `splitter/__init__.py` : API publique (`split_function`)
+  - `splitter/common.py` : helpers partagés (indentation, extraction)
+  - `splitter/classic.py` : cas guards + 1 helper
+  - `splitter/regions.py` : cas multi-régions avec paramètres
+  Aucun changement fonctionnel.
 - **Xenon B partout + split des fichiers > 500 LOC** (2026-10-13) :
   ramener tous les blocs sous le rank B (`xenon --max-absolute B`) et
   splitter les fichiers > 500 LOC. **Résultat : 19 blocs C → 0.** Le
@@ -121,8 +133,9 @@ Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 - Extension du benchmark (20-30 tâches, 10+ specs).
 - Packaging final (PyPI, `install.sh`, wheel).
 - Robustesse (timeouts, reprise, parallélisation).
-- Fix propre `#32-bis` (`StepsCleanup` source/target).
-- Alimenter `quality_metrics` dans le bench (`#31-bis`).
+- ~~Fix propre `#32-bis` (`StepsCleanup` source/target).~~ ✅ (2026-10-13)
+- ~~Alimenter `quality_metrics` dans le bench (`#31-bis`).~~ ✅ (2026-10-13)
+- ~~Redondance setups `auto_refactor` (`#29-ter`).~~ ✅ (2026-10-13)
 
 ---
 

@@ -282,8 +282,9 @@ splitter les fichiers > 500 LOC. Fermer la dette #35.
 8. **[FAIT]** Micro-dettes #10 + #32-bis (2026-10-13)
 9. **[ENSUITE]** Bench manuel multi-modèles sur `refactor_split`
    (mini-bench de validation)
-10. **[ENSUITE]** Micro-dettes restantes : #29-ter
-11. **[APRÈS]** Mémoires persistantes
+10. **[FAIT]** Micro-dettes #31-bis + #29-ter (2026-10-13)
+11. **[ENSUITE]** Décision #34 (async_conversion) après bench
+12. **[APRÈS]** Mémoires persistantes
 
 **Règle d'or** : ne **pas** sauter d'étape. Chaque phase **débloque**
 la suivante.
