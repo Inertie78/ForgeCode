@@ -9,6 +9,17 @@ Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 ## [Unreleased]
 
 ### Added
+
+- **#31-bis — `quality_metrics` alimentées dans le bench** :
+  nouveau module `workflow_orch/quality_measure.py` qui mesure
+  pylint (moyenne) et xenon (rang max) avant/après le workflow,
+  via les tools `run_pylint` / `run_xenon`. Intégration dans
+  `runner.py` (chemins normal et erreur). Le poids `WEIGHT_QUALITY`
+  (25%) du scorer est désormais actif pour les tâches qui
+  déclarent `expected.quality`.
+  - Rétrocompat stricte : pas de `expected.quality` → comportement
+    inchangé.
+  - +22 tests (`test_quality_measure.py`).
 - **Tests orchestrateur avec LLM factice** (`tests/benchmarks/orchestrator/`) :
   7 tests déterministes <1s, sans Ollama. `OrchFakeLLM` +
   `FakeModelManager` injectés via `OrchestratorConfig.model_manager`.

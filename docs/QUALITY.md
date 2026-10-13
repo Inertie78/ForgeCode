@@ -157,3 +157,38 @@ Cela garantit la cohérence avec le backup, le reviewer et le gate.
   "normalize": true
 }
 ```
+---
+## Mesure qualité dans le bench (#31-bis)
+
+Le bench agentique alimente désormais la dimension **qualité**
+(poids 25% opt-in) du scorer.
+
+### Comment ça marche
+
+Pour chaque tâche qui déclare `expected.quality`, le runner :
+
+1. **Avant** le workflow : mesure pylint + xenon sur
+   `expected.quality.files` (fichiers qui n'existent pas encore
+   → `(None, None)`).
+2. **Après** le workflow : mesure pylint + xenon sur les mêmes
+   fichiers (désormais produits).
+3. Injecte `_quality_metrics` dans la tâche → le scorer active
+   le poids `WEIGHT_QUALITY`.
+
+### Agrégation
+
+| Métrique | Méthode |
+|---|---|
+| Pylint | Moyenne des scores par fichier |
+| Xenon | Rang max (le pire fichier) |
+
+### Format `expected.quality` dans une tâche
+
+```json
+"expected": {
+  "quality": {
+    "pylint_min_score": 10.0,
+    "xenon_max_rank": "B",
+    "files": ["models.py", "utils.py", "main.py"]
+  }
+}

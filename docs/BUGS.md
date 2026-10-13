@@ -10,7 +10,6 @@ Documentation des bugs connus et de la dette technique restante.
 
 | # | Description | Priorité | Effort |
 |---|---|---|---|
-| #31-bis | `quality_metrics` non alimentées dans le bench (poids `QUALITY=0.25` inactif) | 🟡 | 2h |
 | #29-ter | Redondance setups hérités dans `auto_refactor` (acceptable) | 🟢 | 2h |
 | #34 | `async_conversion` échoue sur le 7b (limite modèle) | 🟢 | — |
 
@@ -22,6 +21,7 @@ Documentation des bugs connus et de la dette technique restante.
 
 | # | Bug | Statut | Commit |
 |---|---|---|---|
+| 31-bis | `quality_metrics` alimentées dans le bench (poids QUALITY=0.25 actif) | ✅ Résolu | (à venir) |
 | 35 | Split des fichiers > 500 LOC + xenon B partout | ✅ Résolu | `4994ffd` |
 | 10 | Pre-commit `end-of-file-fixer` boucle sur CHANGELOG.md | ✅ Résolu | `84d6bff` |
 | 32-bis | Fix propre `StepsCleanup` source/target (cascade vs extraction multiple) | ✅ Résolu | (à venir) |
@@ -732,15 +732,72 @@ Ajout aussi d'une section `IMPORTS NOTE` dans la description.
 - Pyright : 0 erreur
 - Pytest : **2611 passed**
 
-### Dette résiduelle
+---
 
-- **#31-bis** : la mesure de qualité (`quality_metrics`) n'est pas
-  encore alimentée par le pipeline bench. Le scorer supporte le poids
-  `QUALITY=0.25` (opt-in), mais aucune métrique n'est calculée.
-  À faire dans une prochaine session.
-- **Discrimination limitée** : sur `refactor_split`, les 3 modèles se
-  valent (score plafonné à 0.913). Il faut des tâches **plus complexes**
-  pour vraiment les différencier.
+---
+
+## #31-bis — `quality_metrics` non alimentées dans le bench
+
+**Statut** : ✅ Résolu (2026-10-13)
+**Priorité** : 🟡 Moyenne
+
+### Contexte
+
+Le scorer agentique supporte une dimension **qualité** (poids
+`WEIGHT_QUALITY=0.25`, opt-in via `expected.quality`), et
+`QualityMetrics` implémente toute la logique (score, delta pylint,
+complexité xenon). Mais **rien n'alimentait `task["_quality_metrics"]`** :
+le runner passait la tâche au scorer sans ces métriques → score
+qualité = 0 → poids inactif.
+
+### Cause
+
+`workflow_orch/runner.py::_score_and_finalize` construisait
+`task_for_score` avec `_generated_tests`, `_reviewer_verdict` et
+`_meta_agents`, mais **omettait `_quality_metrics`**.
+
+### Fix
+
+Nouveau module `workflow_orch/quality_measure.py` :
+
+- `measure_quality(tools, workspace, files)` : mesure pylint (moyenne
+  des scores par fichier) et xenon (rang max) via les tools
+  `run_pylint` / `run_xenon`.
+- `list_quality_files(task)` : retourne `expected.quality.files`
+  ou `[]` (rétrocompat stricte : pas de fallback sur `initial_files`).
+- `build_quality_metrics(before, after)` : construit le dict
+  `_quality_metrics` (ou None si aucune donnée).
+
+Intégration dans `runner.py` :
+
+1. Mesure **avant** le workflow (sur les fichiers `expected.quality.files`).
+2. Mesure **après** le workflow (sur les mêmes fichiers, désormais créés).
+3. Injection de `_quality_metrics` dans `task_for_score` (chemins
+   normal ET erreur).
+
+### Règles d'agrégation
+
+| Métrique | Agrégation | Justification |
+|---|---|---|
+| Pylint | **Moyenne** des scores par fichier | Vue d'ensemble de la qualité |
+| Xenon | **Rang max** (le pire) | Un seul fichier complexe suffit à dégrader |
+
+### Rétrocompat stricte
+
+Si `task["expected"]["quality"]` est absent → `list_quality_files`
+retourne `[]` → `measure_quality` retourne `(None, None)` →
+`build_quality_metrics` retourne `None` → `_quality_metrics` non
+injecté → comportement **strictement identique** à avant le fix.
+
+### Tests
+
++22 tests dans `tests/benchmarks/agentic/test_quality_measure.py` :
+- `list_quality_files` : 6 cas (dont rétrocompat)
+- `_max_rank` : 5 cas
+- `build_quality_metrics` : 4 cas
+- `measure_quality` : 7 cas (dont crashs simulés, absence de tools)
+
+**Résultat** : 2638 passed, pylint 10/10, pyright 0.
 
 ---
 
@@ -1099,13 +1156,11 @@ benchmarks/agentic/report/
 
 | Effort | Priorité | Dettes |
 |---|---|---|
-| Moyen | 🟡 | #31-bis (quality_metrics dans le bench) |
 | Faible | 🟢 | #29-ter (redondance setups) |
 | — | 🟢 | #34 (limite modèle async_conversion) |
 
 **Recommandation** : toutes les dettes benchmark (#3, #8, #9, #20, #21),
 la dette Xenon (#35), #10 et #32-bis sont fermées. Reste :
-- **#31-bis** — alimenter `quality_metrics` dans le bench (2h)
 - **#29-ter** — redondance setups hérités (2h, acceptable)
 - **#34** — limite modèle sur `async_conversion` (non bloquant)
 
@@ -1113,6 +1168,10 @@ la dette Xenon (#35), #10 et #32-bis sont fermées. Reste :
 
 ## Historique
 
+- **2026-10-13** : **#31-bis résolu** — alimentation des
+  `quality_metrics` dans le bench agentique. Nouveau module
+  `quality_measure.py`, intégration avant/après workflow,
+  +22 tests. 2638 passed, pylint 10/10.
 - **2026-10-13** : **#10 et #32-bis résolus** — newline finale
   standardisée (`84d6bff`), StepsCleanup distingue cascade vs
   extraction multiple. +5 tests, 2616 passed, pylint 10/10.

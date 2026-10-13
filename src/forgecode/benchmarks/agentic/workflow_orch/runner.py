@@ -26,6 +26,11 @@ from .audit import OrchRunContext
 from .constants import DEFAULT_SANDBOX_TIMEOUT_S, STEP_ORCH
 from .extraction import _ExtractionResult, _extract_solution
 from .generator import _build_default_tests
+from .quality_measure import (
+    build_quality_metrics,
+    list_quality_files,
+    measure_quality,
+)
 from .workspace import (
     _cleanup_new_files,
     _snapshot_files,
@@ -127,6 +132,7 @@ def _prepare_code_and_tests(
     steps.append(WorkflowStep(STEP_TESTER, code=tests))
     return None, extraction, tests
 
+
 async def _run_sandbox(
     extraction: _ExtractionResult,
     tests: str,
@@ -157,17 +163,26 @@ async def _run_sandbox(
             (sandbox.external_output or "")[:2000],
         )
 
+
 def _score_and_finalize(
     steps: list[WorkflowStep],
     task: dict[str, Any],
     tests: str,
     meta_agents: dict[str, Any],
+    quality_dict: Optional[dict[str, Any]] = None,
 ) -> WorkflowScore:
-    """Score le workflow avec les métadonnées nécessaires."""
+    """
+    Score le workflow avec les métadonnées nécessaires.
+
+    #31-bis : injecte `_quality_metrics` si fourni, pour activer
+    la dimension QUALITY (25% opt-in).
+    """
     task_for_score = dict(task)
     task_for_score["_generated_tests"] = tests
     task_for_score["_reviewer_verdict"] = None
     task_for_score["_meta_agents"] = meta_agents
+    if quality_dict is not None:
+        task_for_score["_quality_metrics"] = quality_dict
     return score_workflow(steps, task_for_score)
 
 
@@ -200,6 +215,11 @@ async def run_workflow_orch(  # pylint: disable=too-many-locals
 
     workspace, files_before = _prepare_workspace(orchestrator, task, workspace)
 
+    # #31-bis — mesure qualité AVANT
+    tools = getattr(orchestrator, "tools", None)
+    quality_files = list_quality_files(task)
+    quality_before = await measure_quality(tools, workspace, quality_files)
+
     with measure_power() as power_total:
         try:
             prompt = task.get("description", "") or task.get("user_prompt", "")
@@ -226,7 +246,17 @@ async def run_workflow_orch(  # pylint: disable=too-many-locals
                 workspace, task, task_id, steps,
             )
             if error or extraction is None:
-                score = score_workflow(steps, task)
+                # #31-bis — mesure qualité APRÈS (chemin d'erreur)
+                quality_after = await measure_quality(
+                    tools, workspace, quality_files,
+                )
+                quality_dict = build_quality_metrics(
+                    quality_before, quality_after,
+                )
+                task_with_q = dict(task)
+                if quality_dict is not None:
+                    task_with_q["_quality_metrics"] = quality_dict
+                score = score_workflow(steps, task_with_q)
                 return WorkflowResult(
                     task_id=task_id, score=score, steps=steps, error=error,
                 )
@@ -234,8 +264,18 @@ async def run_workflow_orch(  # pylint: disable=too-many-locals
             await _run_sandbox(
                 extraction, tests or "", task, sandbox_timeout_s,
             )
+
+            # #31-bis — mesure qualité APRÈS (chemin normal)
+            quality_after = await measure_quality(
+                tools, workspace, quality_files,
+            )
+            quality_dict = build_quality_metrics(
+                quality_before, quality_after,
+            )
+
             score = _score_and_finalize(
                 steps, task, tests or "", meta_agents,
+                quality_dict=quality_dict,
             )
 
             run_ctx = OrchRunContext(

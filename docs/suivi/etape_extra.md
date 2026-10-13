@@ -78,8 +78,6 @@ de `normalize=true`.
 
 Dettes **réellement ouvertes** :
 
-- **#31-bis** — `quality_metrics` non alimentées dans le bench
-  (poids `QUALITY=0.25` inactif) — 2h
 - **#29-ter** — Redondance des setups hérités dans `auto_refactor`
   (acceptable, non bloquant) — 2h
 - **#34** — `async_conversion` échoue sur le 7b (limite modèle)
@@ -264,7 +262,6 @@ splitter les fichiers > 500 LOC. Fermer la dette #35.
 
 À titre indicatif (pas engageant) :
 
-- **#31-bis — `quality_metrics`** alimentées dans le bench (2h)
 - **Phase C — Mémoires persistantes** : contexte entre sessions,
   apprentissage des préférences utilisateur
 - **Phase D — Plugins** : architecture pour étendre ForgeCode
@@ -285,7 +282,7 @@ splitter les fichiers > 500 LOC. Fermer la dette #35.
 8. **[FAIT]** Micro-dettes #10 + #32-bis (2026-10-13)
 9. **[ENSUITE]** Bench manuel multi-modèles sur `refactor_split`
    (mini-bench de validation)
-10. **[ENSUITE]** Micro-dettes restantes : #31-bis, #29-ter
+10. **[ENSUITE]** Micro-dettes restantes : #29-ter
 11. **[APRÈS]** Mémoires persistantes
 
 **Règle d'or** : ne **pas** sauter d'étape. Chaque phase **débloque**
