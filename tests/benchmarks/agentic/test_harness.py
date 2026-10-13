@@ -195,9 +195,9 @@ async def test_run_benchmark_one_spec_one_task():
     fake = FakeLLMFactory()
 
     with patch(
-        "forgecode.benchmarks.agentic.harness.build_llm", side_effect=lambda spec: fake()
+        "forgecode.benchmarks.agentic.harness.orchestration.build_llm", side_effect=lambda spec: fake()
     ), patch(
-        "forgecode.benchmarks.agentic.harness.unload_llm"
+        "forgecode.benchmarks.agentic.harness.orchestration.unload_llm"
     ):
         specs = [
             LLMSpec(
@@ -228,9 +228,9 @@ async def test_run_benchmark_two_specs():
     fake = FakeLLMFactory()
 
     with patch(
-        "forgecode.benchmarks.agentic.harness.build_llm", side_effect=lambda spec: fake()
+        "forgecode.benchmarks.agentic.harness.orchestration.build_llm", side_effect=lambda spec: fake()
     ), patch(
-        "forgecode.benchmarks.agentic.harness.unload_llm"
+        "forgecode.benchmarks.agentic.harness.orchestration.unload_llm"
     ) as mock_unload:
         specs = [
             LLMSpec(spec_id="s1", canonical_id="test-canonical", backend="ollama", model_id="m"),
@@ -273,8 +273,8 @@ async def test_run_benchmark_build_failure_continues():
 
         return _Ok()
 
-    with patch("forgecode.benchmarks.agentic.harness.build_llm", side_effect=_build), \
-         patch("forgecode.benchmarks.agentic.harness.unload_llm"):
+    with patch("forgecode.benchmarks.agentic.harness.orchestration.build_llm", side_effect=_build), \
+         patch("forgecode.benchmarks.agentic.harness.orchestration.unload_llm"):
         specs = [
             LLMSpec(spec_id="broken", canonical_id="test-canonical", backend="ollama", model_id="m"),
             LLMSpec(spec_id="ok", canonical_id="test-canonical", backend="ollama", model_id="m"),
@@ -297,9 +297,9 @@ async def test_run_benchmark_warmup_not_measured():
     fake = FakeLLMFactory()
 
     with patch(
-        "forgecode.benchmarks.agentic.harness.build_llm", side_effect=lambda spec: fake()
+        "forgecode.benchmarks.agentic.harness.orchestration.build_llm", side_effect=lambda spec: fake()
     ), patch(
-        "forgecode.benchmarks.agentic.harness.unload_llm"
+        "forgecode.benchmarks.agentic.harness.orchestration.unload_llm"
     ):
         specs = [LLMSpec(spec_id="s", canonical_id="test-canonical", backend="ollama", model_id="m")]
         cells = await run_benchmark_agentic(
@@ -336,7 +336,7 @@ async def test_run_benchmark_orch_one_spec(tmp_path: Path):
     fake = FakeOrchestrator(workspace_root=workspace)
 
     with patch(
-        "forgecode.benchmarks.agentic.harness.build_orchestrator",
+        "forgecode.benchmarks.agentic.harness.orchestration.build_orchestrator",
         return_value=fake,
     ):
         specs = [
@@ -374,7 +374,7 @@ async def test_run_benchmark_orch_handles_failure(tmp_path: Path):
     )
 
     with patch(
-        "forgecode.benchmarks.agentic.harness.build_orchestrator",
+        "forgecode.benchmarks.agentic.harness.orchestration.build_orchestrator",
         return_value=fake,
     ):
         specs = [
