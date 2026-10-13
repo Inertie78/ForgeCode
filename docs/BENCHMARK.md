@@ -1,6 +1,14 @@
 # Benchmark ForgeCode — Ollama vs llama.cpp
 
+> ⚠️ **Document historique.** Ce benchmark date de la **v0.4.x**
+> (2026-09-21), avant la refonte `src/` (v0.7.0) et les Phases B/C.
+> Il documente la **décision initiale** : pourquoi ForgeCode utilise
+> Ollama ET llama.cpp. Les commandes `python -m benchmarks.run` n'existent
+> plus (remplacées par `forge benchmark`). Conservé pour référence
+> historique.
+
 **Date** : 2026-09-21
+**Version** : v0.4.5
 **Machine** : Debian 12, AMD Ryzen 5 7600X, RTX 3060 12 GB, 61 GB RAM
 **Modèle** : `llama3.1:8b` (Ollama) vs `Llama-3.1-8B-Instruct-Q4_K_M.gguf` (llama.cpp)
 **Quantization** : Q4_K_M des deux côtés
@@ -153,11 +161,26 @@
 
 ## Reproduire le benchmark
 
+### Depuis v0.7.0+ (CLI unifié)
+
 ```bash
-cd ~/Documents/programation/ForgeCode
+cd ~/Documents/programmation/ForgeCode
 
-# Ollama
-python -m benchmarks.run --backends ollama --runs 5 --warmup 1
+# Benchmark simple (si supporté par forge benchmark, voir docs/BENCHMARK.md)
+forge benchmark --mode llm --runs 5 --warmup 1
 
-# llama.cpp
-python -m benchmarks.run --backends llama_cpp --gpu-variants -1 --runs 5 --warmup 1
+# Ou via Makefile
+make bench-quick-tasks
+```
+
+**Note** : les commandes historiques `python -m benchmarks.run --backends ...`
+n'existent plus depuis la refonte `src/` (v0.7.0). Voir `docs/BENCHMARK.md`
+pour l'état actuel du benchmark simple.
+
+---
+
+## Voir aussi
+
+- `docs/BENCHMARK.md` — benchmark simple (état actuel)
+- `docs/BENCHMARK_AGENTIC.md` — benchmark agentique
+- `docs/BENCH.md` — guide bench multi-modèles
