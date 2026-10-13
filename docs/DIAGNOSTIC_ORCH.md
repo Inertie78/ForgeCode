@@ -3,11 +3,17 @@
 Documentation des bugs corrigés, de l'architecture et des décisions
 techniques pour le mode `orch` (AgentOrchestrator) du benchmark agentique.
 
-**Dernière mise à jour** : 4 octobre 2026 (v0.7.1-phase5-fixes).
+**Dernière mise à jour** : 2026-10-13 (v0.8.6, post-#35).
+
+> ⚠️ **Document en partie historique.** Le récit des bugs corrigés
+> (sessions v0.5.8 → v0.7.1) est **conservé tel quel** car il documente
+> des décisions techniques importantes (deadlock sémaphore, double
+> traitement step review, etc.). Les métriques et les commandes ont
+> été **mises à jour** en tête de doc pour refléter l'état actuel.
 
 ---
 
-## Vue d'ensemble
+## État actuel (2026-10-13)
 
 Le mode `orch` teste le **système ForgeCode complet** :
 
@@ -16,12 +22,38 @@ Le mode `orch` teste le **système ForgeCode complet** :
 - config `models.json` (1 LLM par rôle)
 - écriture dans `workspace/`
 
-**État actuel** :
+**Métriques** :
 
-- **2284 tests** (pytest)
+- **2611 tests** (pytest)
 - **pylint 10.00/10**
-- **6/6 tâches passent** en mode orch
-- **scores 0.908-0.925** (avec critère `external_tests`)
+- **pyright 0 erreur**
+- **xenon 0 bloc C** (dette #35 résolue le 2026-10-13)
+- **12/13 tâches passent** en mode orch (seule `async_conversion` échoue, dette #34)
+
+**Score moyen** : 0.893 (bench 7b, 13 tâches, v0.8.5)
+
+---
+
+## Vue d'ensemble
+
+Le mode `orch` produit un `WorkflowResult` par tâche :
+
+- `score` : `WorkflowScore` (score_final + diagnostics + métriques)
+- `steps` : liste des étapes exécutées (auditable)
+- `error` : erreur technique hors-sandbox (rare)
+
+**Architecture du mode orch** (post-#35) :
+
+```
+workflow_orch/           (package, 8 modules)
+├── bootstrap.py         build_orchestrator (LazyLLM, pas de chargement eager)
+├── extraction.py        find_*_in_workspace, _extract_solution
+├── workspace.py         _write_initial_files, snapshot, cleanup
+├── generator.py         _build_default_tests
+├── audit.py             OrchRunContext
+├── runner.py            run_workflow_orch (découpée en 4 helpers)
+└── constants.py         chemins, timeout, STEP_ORCH
+```
 
 ---
 
@@ -107,6 +139,22 @@ Résultat du dispatcher
 | `phase5-patch` | `9a5d0ea` | `last_patch = None` + normalisation |
 | `phase5-pregen` | `9a5d0ea` | `pre_generation` cascade `last_result` |
 | `phase5-logs` | `9a5d0ea` | 4 warnings cosmétiques → debug |
+
+### Session v0.8.6 — Dette #35 (2026-10-13)
+
+**Chantier « Xenon B partout + split des fichiers > 500 LOC »** :
+**19 blocs C → 0**. Le mode `orch` est concerné par :
+
+- `workflow_orch.py` (736 LOC) → **package `workflow_orch/`** (8 modules)
+- `harness.py` (617 LOC) → **package `harness/`** (7 modules)
+- `scorer.py` (700 LOC) → **package `scorer/`** (7 modules)
+- `sandbox.py` (457 LOC) → **package `sandbox/`** (7 modules)
+- `report.py` (746 LOC) → **package `report/`** (6 modules)
+
+**Zéro régression** : 2611 tests passent, pylint 10.00/10, API publique
+inchangée grâce aux `__init__.py`.
+
+Voir `docs/BUGS.md` #35 pour le détail complet.
 
 #### Bug critique : deadlock `asyncio.Semaphore`
 
@@ -253,11 +301,23 @@ Il est déjà entièrement traité par `handle_review_step`.
 
 **Justification** : un seul traitement, un seul propriétaire du verdict.
 
+### 6. Découpage `workflow_orch.py` (Dette #35)
+
+**Avant** : 736 LOC, 6 responsabilités (bootstrap, extraction,
+workspace, tests par défaut, audit, runner).
+
+**Après** : package `workflow_orch/` (8 modules, chacun < 270 LOC).
+
+**Note importante** : le `TASKS_DIR = Path(__file__).parent.parent / "tasks"`
+a été conservé tel quel dans `workflow_orch/constants.py` — le
+`parent.parent` est correct car `constants.py` est désormais dans
+`workflow_orch/`, donc `parent.parent` remonte bien à `benchmarks/agentic/`.
+
 ---
 
 ## Métriques de la session
 
-### Session v0.6.0 → v0.6.5
+### Session v0.6.0 → v0.6.5 (historique)
 
 | Métrique | Avant (v0.6.0) | Après (v0.6.5) |
 |---|---|---|
@@ -273,7 +333,7 @@ Il est déjà entièrement traité par `handle_review_step`.
 | Variance (`--runs 3`) | inconnue | **0.0000** |
 | Warnings "patch LOST" | ~12/run | **0** |
 
-### Session v0.7.1-phase5-fixes (2026-10-04)
+### Session v0.7.1-phase5-fixes (historique)
 
 | Métrique | Avant | Après |
 |---|---|---|
@@ -285,36 +345,52 @@ Il est déjà entièrement traité par `handle_review_step`.
 | `debugger_used` | True (rejet) | **False** |
 | Warnings bench | 5+ | **0** |
 
+### Session v0.8.6 — Dette #35 (2026-10-13)
+
+| Métrique | Avant | Après |
+|---|---|---|
+| Blocs C (xenon) | 19 | **0** |
+| Tests | 2611 | 2611 |
+| Pylint | 10.00/10 | 10.00/10 |
+| Pyright | 0 | 0 |
+
 ---
 
 ## Commandes utiles
 
 ### Lancer le benchmark
 
+Depuis v0.7.0, le CLI unifié `forge` est recommandé :
+
 ```bash
 # Mode orch, 1 run
-python -m benchmarks.agentic.run --mode orch --runs 1
+forge benchmark --mode orch --runs 1
 
 # Mode orch, 3 runs (variance)
-python -m benchmarks.agentic.run --mode orch --runs 3
+forge benchmark --mode orch --runs 3
 
 # Mode llm (LLM direct, sans orchestrateur)
-python -m benchmarks.agentic.run --mode llm --runs 1
+forge benchmark --mode llm --runs 1
 
 # Tâche spécifique
-python -m benchmarks.agentic.run --mode orch --task fibonacci
+forge benchmark --mode orch --task fibonacci
 
 # Avec reviewer (Phase 5)
 FORGECODE_BENCH_WITH_REVIEW=1 forge benchmark --mode orch --task algo
 ```
 
+### Compatibilité `python -m`
+
+Les commandes `python -m forgecode.benchmarks.agentic.run` restent
+disponibles (compat historique).
+
 ### Vérification rapide
 
 ```bash
 make lint 2>&1 | grep "rated at"     # → 10.00/10
-pytest -q 2>&1 | tail -1             # → 2284 passed
-make complexity 2>&1 | tail -5       # → silencieux
-git log --oneline -5                 # → HEAD v0.7.1-phase5-fixes
+pytest -q 2>&1 | tail -1             # → 2611 passed
+make complexity 2>&1 | tail -5       # → silencieux (0 bloc C)
+git log --oneline -5                 # → HEAD post-#35
 ```
 
 ### Analyse des runs
@@ -323,7 +399,7 @@ git log --oneline -5                 # → HEAD v0.7.1-phase5-fixes
 python -c "
 import json
 from pathlib import Path
-latest = sorted(Path('benchmarks/agentic/runs').glob('*.json'))[-1]
+latest = sorted(Path('src/forgecode/benchmarks/agentic/runs').glob('*.json'))[-1]
 data = json.loads(latest.read_text())
 for c in data['cells']:
     print(f\"{c['task_id']:<12} {c['pass_rate']:.2f} {c['score_mean']:.4f}\")
@@ -345,13 +421,19 @@ for c in data['cells']:
    d'acquisition (le dispatcher). Les sous-appels reçoivent `None`.
 9. **Un step ne doit être traité qu'une fois** → pas de double
    analyse dispatcher + post_handler.
+10. **Un split de package ne casse pas les imports** grâce aux
+    `__init__.py` qui réexportent l'API publique (#35).
+11. **Un `Path(__file__).parent` doit être vérifié après un split**
+    (le chemin relatif change).
 
 ---
 
 ## Références
 
-- `doc/BENCHMARK_AGENTIC.md` — documentation du benchmark
-- `doc/BUGS.md` — dette technique restante
-- `doc/QUALITY.md` — politique de complexité
+- `docs/BENCHMARK_AGENTIC.md` — documentation du benchmark
+- `docs/BENCH.md` — guide bench multi-modèles
+- `docs/BUGS.md` — dette technique restante
+- `docs/QUALITY.md` — politique de complexité (0 bloc C)
 - `agents/orchestrator/executor/step/` — modules du step
+- `benchmarks/agentic/workflow_orch/` — package (post-#35)
 - `benchmarks/agentic/tasks/external_tests/` — tests de vérité terrain
