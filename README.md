@@ -125,16 +125,20 @@ src/forgecode/
 │       └── tool_registry/      # catalog.py (35+ tools)
 ├── tools/          # outils (ast, patch, git, web, system)
 │   └── system/
-│       ├── run_pylint.py       # quality gate : pylint 4.x (JSON json2)
-│       ├── run_xenon.py        # quality gate : radon cc
+│       ├── run_pylint/         # quality gate : pylint 4.x (JSON json2)
+│       ├── run_xenon/          # quality gate : radon cc
 │       ├── extract_to_file/    # extraction déterministe
 │       └── auto_refactor/      # split déterministe (pattern régions)
 ├── benchmarks/     # benchmarks (agentic, ranking, simple)
 │   └── agentic/
 │       ├── tasks/              # 16 tâches de bench
-│       ├── sandbox.py          # exécution isolée
-│       ├── scorer.py           # scoring pondéré (6 dimensions)
-│       └── report.py           # rapports markdown + JSON
+│       ├── sandbox/            # exécution isolée (package)
+│       ├── scorer/             # scoring pondéré (6 dimensions, package)
+│       ├── workflow_orch/      # workflow orchestrateur (package)
+│       ├── workflow_llm.py     # workflow LLM direct
+│       ├── harness/            # harnais bench (package)
+│       ├── report/             # rapports markdown + JSON (package)
+│       └── run/                # CLI benchmark (package)
 ├── core/           # config, logger, quality_config, événements
 ├── models/         # backends LLM (ollama, llama.cpp), sélection
 ├── memory/         # mémoire court terme
@@ -201,10 +205,28 @@ travail de manière **déterministe** :
 ## 🧪 Développement
 
 ```bash
+make quality       # suite complète : lint + complexity + maintainability + size + test
 make lint          # pylint 10.00/10
 make test          # 2611 tests
-make complexity    # radon + xenon
+make complexity    # radon + xenon (0 bloc C — dette #35 résolue)
+make maintainability
+make size
 ```
+
+### Qualité du projet (2026-10-13)
+
+ForgeCode applique à lui-même la politique qu'il impose à ses patchs :
+
+| Métrique | Valeur |
+|---|---|
+| Blocs xenon > B | **0** (dette #35 résolue) |
+| pylint | **10.00/10** |
+| pyright | **0 erreur** |
+| Tests | **2611 passed** |
+
+Le chantier #35 a refactoré **16 fichiers** (dont 9 transformés en
+packages, 30+ sous-modules) pour ramener tous les blocs sous le rank B.
+Voir [docs/QUALITY.md](docs/QUALITY.md) et [docs/BUGS.md](docs/BUGS.md).
 
 ### Benchmarks (Makefile)
 
