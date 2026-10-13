@@ -293,7 +293,7 @@ class TestMainExecution:
             return [cell]
 
         with patch(
-            "forgecode.benchmarks.agentic.run.run_benchmark_agentic",
+            "forgecode.benchmarks.agentic.run.llm_mode.run_benchmark_agentic",
             side_effect=fake_run,
         ):
             rc = main(
@@ -327,10 +327,10 @@ class TestMainExecution:
         json_path = tmp_path / "runs" / "x.json"
 
         with patch(
-            "forgecode.benchmarks.agentic.run.run_benchmark_agentic",
+            "forgecode.benchmarks.agentic.run.llm_mode.run_benchmark_agentic",
             side_effect=fake_run,
         ), patch(
-            "forgecode.benchmarks.agentic.run.save_report",
+            "forgecode.benchmarks.agentic.run.llm_mode.save_report",
             return_value=(report_path, json_path),
         ):
             rc = main(
@@ -358,7 +358,7 @@ class TestMainExecution:
             return [cell]
 
         with patch(
-            "forgecode.benchmarks.agentic.run.run_benchmark_agentic",
+            "forgecode.benchmarks.agentic.run.llm_mode.run_benchmark_agentic",
             side_effect=fake_run,
         ):
             rc = main(
