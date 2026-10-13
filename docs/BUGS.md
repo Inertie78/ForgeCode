@@ -9,6 +9,7 @@ Documentation des bugs connus et de la dette technique restante.
 
 | # | Bug | Statut | Commit |
 |---|---|---|---|
+| 35 | Split des fichiers > 500 LOC + xenon B partout | ✅ Résolu | `4994ffd` |
 | 31 | Bench multi-modèles non discriminant (imports + scorer binaire) | ✅ Résolu | `8f2fd84` |
 | 24 | Pipeline multi-fichiers (`extract_to_file`) | ✅ Résolu | `5a954cb` |
 | 25 | Scoring multi-fichiers (score 0.46 → 0.86) | ✅ Résolu | `5d6bdc5` |
@@ -892,7 +893,93 @@ SyntaxError: 'await' outside async function
 
 ---
 
-## Dette Xenon post-v0.7.0
+## #35 — Split des fichiers > 500 LOC + xenon B partout
+
+**Statut** : ✅ **Résolu** (2026-10-13) — commits `cbda603` → `4994ffd`
+
+### Contexte
+
+Le projet avait accumulé de la dette de maintenabilité :
+- 19 blocs en rank C (xenon `--max-absolute B` échouait)
+- 6 fichiers > 500 LOC listés dans la section « Fichiers à scinder »
+- En réalité 10 fichiers supplémentaires > 400 LOC découverts
+  pendant le chantier
+
+Objectif : ramener tous les blocs sous le rank B et splitter les
+fichiers > 500 LOC.
+
+### Méthode
+
+Pour chaque fichier :
+
+1. Analyse des responsabilités
+2. Découpage en sous-modules (ou découpe de fonctions)
+3. `__init__.py` réexporte l'API publique (compat imports externes)
+4. Ajustement des tests si des privés sont importés
+5. Validation (`pytest && make lint && make complexity`)
+6. Commit par fichier
+
+### Fichiers transformés en packages (9)
+
+| Fichier | LOC | Package | Modules |
+|---|---|---|---|
+| `benchmarks/agentic/report.py` | 746 | `report/` | 6 |
+| `benchmarks/agentic/scorer.py` | 700 | `scorer/` | 7 |
+| `benchmarks/agentic/workflow_orch.py` | 736 | `workflow_orch/` | 8 |
+| `benchmarks/agentic/harness.py` | 617 | `harness/` | 7 |
+| `benchmarks/agentic/run.py` | 572 | `run/` | 8 |
+| `benchmarks/agentic/sandbox.py` | 457 | `sandbox/` | 7 |
+| `benchmarks/simple/scorer.py` | 457 | `scorer/` | 8 |
+| `tools/system/auto_refactor/analyzer.py` | 833 | `analyzer/` | 8 |
+| `agents/orchestrator/planner_flow/steps_cleanup.py` | 537 | `steps_cleanup/` | 5 |
+
+### Fichiers découpés en fonctions (7)
+
+- `benchmarks/agentic/workflow_llm.py` (`_run_sandbox_with_retries`)
+- `benchmarks/ranking/run.py` (`main`)
+- `benchmarks/simple/harness.py` (`CellSummary.finalize`)
+- `benchmarks/simple/report.py` (`_aggregate_by_backend`)
+- `agents/specialized/reviewer_strict.py` (`ReviewerStrictAgent.run`)
+- `chat/commands/system_commands.py` (`SystemCommands.auto`)
+- `tools/system/auto_refactor/splitter.py` (`_render_regions_split`)
+
+### Pièges rencontrés et résolus
+
+1. **Imports de privés par les tests** (6 cas) → réexport dans
+   `__init__.py` (`_fmt_delta`, `_score_external_tests`, `_truncate`,
+   `_try_parse_json`, `_count_complexity`,
+   `_format_multi_files_for_scoring`).
+2. **Patches `unittest.mock` cassés par le split** (4 cas) → adaptation
+   du chemin du patch vers le sous-module où le nom est utilisé
+   (`bootstrap.load_models_from_config`,
+   `orchestration.{build_llm,unload_llm,build_orchestrator}`,
+   `llm_mode.{run_benchmark_agentic,save_report}`).
+3. **Chemins relatifs `Path(__file__)`** (2 cas) → `.parent.parent`
+   dans `report/constants.py` et `workflow_orch/constants.py`.
+4. **Nommage pytest** (2 cas) : `tests.py` → `generator.py`,
+   `tests_norm.py` → `normalization.py`.
+
+### Résultat
+
+| Métrique | Avant | Après |
+|---|---|---|
+| Blocs C (xenon) | 19 | **0** |
+| Tests | 2611 | 2611 |
+| Pylint | 10.00 | 10.00 |
+
+`make complexity` passe pour la première fois sans aucune erreur.
+
+### Impact
+
+- **Zéro régression** : 2611 tests passent, comportement inchangé.
+- **Compat API** : tous les imports externes inchangés grâce aux
+  `__init__.py` des nouveaux packages.
+- **Maintenabilité** : les modules font < 250 LOC, responsabilités
+  explicites.
+
+---
+
+## ~~Dette Xenon post-v0.7.0~~ — ✅ Résolue (2026-10-13, voir #35)
 
 **Date** : 2026-10-03
 **Priorité** : 🟡 (partiellement résolu)
@@ -929,12 +1016,28 @@ Voir `docs/QUALITY.md` pour l'audit complet.
 Toujours utiliser `make complexity 2>&1 | grep ERROR` (pas `tail -5`) pour voir
 la liste complète des blocs hors seuil.
 
+### Résolution finale (2026-10-13)
+
+Les 14 C documentés comme « acceptés » dans `docs/QUALITY.md` ont
+tous été résolus par le chantier #35 :
+
+- **19 blocs C → 0**
+- `make complexity` passe sans erreur
+
+Voir #35 pour le détail du chantier (16 fichiers refactorés,
+9 packages créés).
+
 ---
 
-## Fichiers à scinder (> 400 lignes)
+## ~~Fichiers à scinder (> 400 lignes)~~ — ✅ Résolue (2026-10-13, voir #35)
 
 **Date** : 2026-10-03
 **Priorité** : 🟡
+
+> ⚠️ **Section historique** — Résolue par le chantier #35.
+> Les 6 fichiers listés ci-dessous ont tous été splittés ou
+> découpés. Voir #35 pour le détail. Conservée pour référence
+> historique.
 
 ### Constat
 

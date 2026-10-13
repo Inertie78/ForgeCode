@@ -69,6 +69,23 @@ Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
   indentation du séparateur).
 
 ### Changed
+- **Refactoring — Xenon B partout** (2026-10-13) : ramener tous les blocs
+  sous le rank B (`xenon --max-absolute B`) et splitter les fichiers
+  > 500 LOC. **Résultat : 19 blocs C → 0.** Le projet passe
+  `make complexity` sans aucune erreur xenon pour la première fois.
+  - 16 fichiers refactorés (dont 10 hors périmètre initial).
+  - 9 packages créés (30+ sous-modules) :
+    `benchmarks/agentic/{report,scorer,workflow_orch,harness,run,sandbox}/`,
+    `benchmarks/simple/scorer/`,
+    `tools/system/auto_refactor/analyzer/`,
+    `agents/orchestrator/planner_flow/steps_cleanup/`.
+  - 7 fichiers découpés en fonctions (helpers extraits) :
+    `workflow_llm.py`, `ranking/run.py`, `simple/harness.py`,
+    `simple/report.py`, `reviewer_strict.py`, `system_commands.py`,
+    `auto_refactor/splitter.py`.
+  - Dette #35 fermée.
+  - Validation : 2611 tests, pylint 10.00/10, aucune régression.
+  - Commits : `cbda603` → `4994ffd`.
 - **`LLMSpec`** : `canonical_id` est désormais un argument obligatoire.
   Toutes les instanciations doivent le fournir.
 - **25 fixtures de tests** mises à jour (`canonical_id="test-canonical"`).
