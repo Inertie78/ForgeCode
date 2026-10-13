@@ -194,19 +194,29 @@ class CellSummary:
         if not valid:
             return
 
+        self._finalize_metrics(valid)
+        self._finalize_scores(valid)
+
+    def _finalize_metrics(self, valid: list["RunResult"]) -> None:
+        """Calcule les 5 moyennes de métriques."""
         latencies = _extract_metric(valid, "latency_s")
-        ttfts = _extract_metric(valid, "ttft_s")
-        tps = _extract_metric(valid, "tokens_per_s")
-        vram = _extract_metric(valid, "vram_peak_mb")
-        ram = _extract_metric(valid, "ram_peak_mb")
-        scores = [r.score.score for r in valid if r.score is not None]
 
         self.latency_mean_s = _mean_or_zero(latencies)
         self.latency_stdev_s = _stdev_or_zero(latencies)
-        self.ttft_mean_s = _mean_or_zero(ttfts)
-        self.tokens_per_s_mean = _mean_or_zero(tps)
-        self.vram_peak_mean_mb = _mean_or_zero(vram)
-        self.ram_peak_mean_mb = _mean_or_zero(ram)
+        self.ttft_mean_s = _mean_or_zero(_extract_metric(valid, "ttft_s"))
+        self.tokens_per_s_mean = _mean_or_zero(
+            _extract_metric(valid, "tokens_per_s")
+        )
+        self.vram_peak_mean_mb = _mean_or_zero(
+            _extract_metric(valid, "vram_peak_mb")
+        )
+        self.ram_peak_mean_mb = _mean_or_zero(
+            _extract_metric(valid, "ram_peak_mb")
+        )
+
+    def _finalize_scores(self, valid: list["RunResult"]) -> None:
+        """Calcule les stats de score (mean, stdev, pass rate)."""
+        scores = [r.score.score for r in valid if r.score is not None]
         self.score_mean = _mean_or_zero(scores)
         self.score_stdev = _stdev_or_zero(scores)
         self.pass_rate = (
