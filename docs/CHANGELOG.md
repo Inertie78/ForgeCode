@@ -69,40 +69,38 @@ Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
   indentation du séparateur).
 
 ### Changed
-- **Refactoring — Xenon B partout** (2026-10-13) : ramener tous les blocs
-  sous le rank B (`xenon --max-absolute B`) et splitter les fichiers
-  > 500 LOC. **Résultat : 19 blocs C → 0.** Le projet passe
-  `make complexity` sans aucune erreur xenon pour la première fois.
-  - 16 fichiers refactorés (dont 10 hors périmètre initial).
-  - 9 packages créés (30+ sous-modules) :
-    `benchmarks/agentic/{report,scorer,workflow_orch,harness,run,sandbox}/`,
-    `benchmarks/simple/scorer/`,
-    `tools/system/auto_refactor/analyzer/`,
-    `agents/orchestrator/planner_flow/steps_cleanup/`.
-  - 7 fichiers découpés en fonctions (helpers extraits) :
-    `workflow_llm.py`, `ranking/run.py`, `simple/harness.py`,
-    `simple/report.py`, `reviewer_strict.py`, `system_commands.py`,
-    `auto_refactor/splitter.py`.
-  - Dette #35 fermée.
-  - Validation : 2611 tests, pylint 10.00/10, aucune régression.
-  - Commits : `cbda603` → `4994ffd`.
 - **`LLMSpec`** : `canonical_id` est désormais un argument obligatoire.
   Toutes les instanciations doivent le fournir.
 - **25 fixtures de tests** mises à jour (`canonical_id="test-canonical"`).
 - **`RankedCell` / `RankedModel` / `Recommendation`** : 3 nouveaux
   champs (`canonical_id`, `backend`, `device`).
 
+### Refactoring
+- **Xenon B partout + split des fichiers > 500 LOC** (2026-10-13) :
+  ramener tous les blocs sous le rank B (`xenon --max-absolute B`) et
+  splitter les fichiers > 500 LOC. **Résultat : 19 blocs C → 0.** Le
+  projet passe `make complexity` sans aucune erreur xenon pour la
+  première fois.
+  - **16 fichiers refactorés** (dont 10 hors périmètre initial).
+  - **9 packages créés** (30+ sous-modules) :
+    `benchmarks/agentic/{report,scorer,workflow_orch,harness,run,sandbox}/`,
+    `benchmarks/simple/scorer/`,
+    `tools/system/auto_refactor/analyzer/`,
+    `agents/orchestrator/planner_flow/steps_cleanup/`.
+  - **7 fichiers découpés en fonctions** (helpers extraits) :
+    `workflow_llm.py`, `ranking/run.py`, `simple/harness.py`,
+    `simple/report.py`, `reviewer_strict.py`, `system_commands.py`,
+    `auto_refactor/splitter.py`.
+  - **Dette #35 fermée.**
+  - **Validation** : 2611 tests, pylint 10.00/10, aucune régression.
+  - **Commits** : `cbda603` → `4994ffd`.
+
 ### Planned
 - Extension du benchmark (20-30 tâches, 10+ specs).
 - Packaging final (PyPI, `install.sh`, wheel).
 - Robustesse (timeouts, reprise, parallélisation).
-
-
-### Résultats #3
-- Tests : 2287 → **2292** (+5).
-- pylint : 10.00/10.
-- pyright : 0 erreur.
-- Commit : `4bf7fbe`.
+- Fix propre `#32-bis` (`StepsCleanup` source/target).
+- Alimenter `quality_metrics` dans le bench (`#31-bis`).
 
 ---
 
