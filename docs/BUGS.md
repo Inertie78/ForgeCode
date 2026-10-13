@@ -2,29 +2,53 @@
 
 Documentation des bugs connus et de la dette technique restante.
 
-**Dernière mise à jour** : 9 octobre 2026 (v0.7.4-orch-fake).
+**Dernière mise à jour** : 13 octobre 2026 (post-#35).
 
 ---
-## Bugs résolus (session 2026-10-10 — Phase B + auto_refactor)
+
+## Dettes ouvertes (2026-10-13)
+
+| # | Description | Priorité | Effort |
+|---|---|---|---|
+| #32-bis | Fix propre `StepsCleanup` source/target (distinguer cascade vs extraction multiple) | 🟡 | 30-60 min |
+| #31-bis | `quality_metrics` non alimentées dans le bench (poids `QUALITY=0.25` inactif) | 🟡 | 2h |
+| #10 | Pre-commit `end-of-file-fixer` boucle sur `CHANGELOG.md` | 🟢 | 15 min |
+| #29-ter | Redondance setups hérités dans `auto_refactor` (acceptable) | 🟢 | 2h |
+| #34 | `async_conversion` échoue sur le 7b (limite modèle) | 🟢 | — |
+
+**Convention** : les dettes sont numérotées `#N`. Les extensions `-bis`, `-ter` désignent des sous-dettes non résolues lors du fix initial de `#N`.
+
+---
+
+## Bugs résolus (session 2026-10-13)
 
 | # | Bug | Statut | Commit |
 |---|---|---|---|
 | 35 | Split des fichiers > 500 LOC + xenon B partout | ✅ Résolu | `4994ffd` |
+
+Voir `#35` ci-dessous pour le détail.
+
+---
+
+## Bugs résolus (session 2026-10-10 — Phase B + auto_refactor)
+
+| # | Bug | Statut | Commit |
+|---|---|---|---|
 | 31 | Bench multi-modèles non discriminant (imports + scorer binaire) | ✅ Résolu | `8f2fd84` |
 | 24 | Pipeline multi-fichiers (`extract_to_file`) | ✅ Résolu | `5a954cb` |
 | 25 | Scoring multi-fichiers (score 0.46 → 0.86) | ✅ Résolu | `5d6bdc5` |
 | 26 | Quality gate sur `extract_to_file` | ✅ Résolu | `f2122cb` |
 | 28 | Prompt refactoring dans l'extraction | ✅ Résolu | `77fc2a0` |
 | 28-C | Tool `auto_refactor` déterministe | ✅ Résolu | `5c8026f` |
-| 29 | Split récursif dans `auto_refactor` | 🟡 Partiel | `71b8cc9` |
-| 30 | Superfluous-parens (normalize opt-in) | 🟡 Partiel | `06d235d` |
+| 29 | Split récursif dans `auto_refactor` | ✅ Résolu | `71b8cc9` |
+| 30 | Superfluous-parens (normalize opt-in) | ✅ Résolu | `06d235d` |
 | 21 | `write_file` sur fichier existant → review LLM | ✅ Résolu | `92d371a` |
 | 8 | Mode `llm-prod` (triangulation) | ✅ Résolu | `24a09b0` |
 | 9 | LLM factice pour tester l'orchestrateur en CI | ✅ Résolu | (à compléter) |
 | #3 | `canonical_id` manquant + jointure cassée | ✅ Résolu | `4bf7fbe` |
 | #20 | Rôles `reasoning`/`reasoning_light` (non-dette) | ✅ Fermée | `897607f` |
 
-**Détails** : voir les sections #24 à #30 ci-dessous.
+**Détails** : voir les sections #24 à #31 ci-dessous.
 
 ## Bugs résolus (session 2026-10-04 — Phase 5 polish)
 
@@ -242,6 +266,9 @@ agents reçoivent un LLM factice **sans toucher au code prod**.
 
 ### #10 — Pre-commit end-of-file-fixer boucle sur CHANGELOG.md
 
+**Statut** : 🟢 Dette ouverte (contournée)
+**Priorité** : 🟢 Basse
+
 **Description** : le hook `end-of-file-fixer` modifie `doc/CHANGELOG.md`
 à chaque passage, alors que le fichier est déjà correct (trailing newline
 présent, pas de CRLF).
@@ -249,8 +276,6 @@ présent, pas de CRLF).
 **Impact** : bloque les commits. Contourné avec `--no-verify`.
 
 **Effort** : Faible (investiguer la config du hook).
-
-**Priorité** : 🟢 (contourné, non bloquant).
 
 **Comment** : vérifier `.pre-commit-config.yaml` et l'ordre des hooks.
 Le problème est probablement lié au stash + restore des modifications
@@ -372,7 +397,7 @@ tout en maintenant la qualité (lint, complexité, tests).
   avec 2-3 modèles (bench à lancer manuellement)
 - [ ] Étendre le bench : `refactor_extract_class`, `refactor_move_function`
 - [ ] Mémoires persistantes (préférences seuils, exceptions qualité)
-- [ ] Split des fichiers > 500 lignes (voir section suivante)
+- [x] Split des fichiers > 500 lignes (voir #35)
 
 ---
 
@@ -715,8 +740,6 @@ Ajout aussi d'une section `IMPORTS NOTE` dans la description.
 
 ---
 
----
-
 ## #32 — `StepsCleanup` inverse source/target
 
 **Statut** : 🟡 Fix temporaire (2026-10-10) — commit à venir
@@ -847,7 +870,7 @@ score.power_details = power_total.to_dict()
 
 ## #34 — `async_conversion` échoue sur le 7b
 
-**Statut** : 🟡 Dette ouverte (2026-10-11)
+**Statut** : 🟢 Dette ouverte (2026-10-11)
 **Priorité** : 🟢 Basse
 
 ### Contexte
@@ -885,11 +908,7 @@ SyntaxError: 'await' outside async function
 - Si 14b/32b passent → preuve que les gros modèles sont meilleurs
 - Si tous échouent → limite des LLM locaux
 
-### Dette
-
-- **#34-bis** : retenter avec un prompt encore plus direct (hardcoder `new_content`)
-  - Risque : ce n'est plus un test de LLM
-- **Alternative** : supprimer la tâche si aucun modèle ne passe
+**Alternative** : supprimer la tâche si aucun modèle ne passe.
 
 ---
 
@@ -1084,20 +1103,29 @@ benchmarks/agentic/report/
 
 | Effort | Priorité | Dettes |
 |---|---|---|
-| Faible | 🟢 | #10 (pre-commit) |
-| Moyen | 🟡 | fichiers à scinder (>500 lignes) |
+| Faible | 🟡 | #32-bis (fix propre StepsCleanup) |
+| Moyen | 🟡 | #31-bis (quality_metrics dans le bench) |
+| Faible | 🟢 | #10 (pre-commit), #29-ter (redondance setups) |
+| — | 🟢 | #34 (limite modèle async_conversion) |
 
 **Recommandation** : toutes les dettes benchmark (#3, #8, #9, #20, #21)
-sont fermées. Reste :
-- **Phase B** : lint/xenon dans l'orchestrateur (voir
-  `docs/suivi/etape_extra.md`)
-- **Fichiers à scinder** (6 fichiers >500 lignes, ~6h)
-- **#10** (pre-commit cosmétique)
+et la dette Xenon (#35) sont fermées. Reste :
+- **#32-bis** — le fix propre de `StepsCleanup` (30-60 min)
+- **#31-bis** — alimenter `quality_metrics` dans le bench (2h)
+- **#10** — pre-commit cosmétique (15 min)
+- **#29-ter** — redondance setups hérités (2h, acceptable)
+- **#34** — limite modèle sur `async_conversion` (non bloquant)
 
 ---
 
 ## Historique
 
+- **2026-10-13** : **#35 résolu** — chantier « Xenon B partout ».
+  16 fichiers refactorés, 9 packages créés, 19 blocs C → 0.
+  `make complexity` passe pour la première fois sans erreur.
+  2611 tests, pylint 10.00/10. Commits `cbda603` → `4994ffd`.
+- **2026-10-11** : #33 résolu (mesure de puissance englobe le LLM).
+  Ajout de la mesure d'énergie (NVML GPU + TDP CPU).
 - **2026-10-10** : **Phase B terminée** (quality gate). Tools `run_pylint`
   + `run_xenon`, config `QualityGateConfig`, intégration pipeline patch,
   tâche `refactor_split`, dimension qualité dans le scorer, alertes
