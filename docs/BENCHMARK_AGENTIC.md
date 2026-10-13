@@ -1,6 +1,7 @@
 # Benchmark agentique ForgeCode
 
-Documentation du benchmark agentique (Phases 1 & 2 de la Phase 3).
+Documentation du benchmark agentique (workflow multi-agents, modes `llm`
+et `orch`).
 
 ---
 
@@ -25,18 +26,35 @@ modes `llm` et `orch`) et son **classement** (ranking).
 benchmarks/agentic/
 ├── protocols.py         Protocole LLMProtocol (typage structurel)
 ├── roles.py             5 rôles : planner, coder, tester, debugger, reviewer
-├── sandbox.py           Exécution isolée du code généré (1 ou 2 runs pytest)
-├── scorer.py            Score multi-critères + diagnostics par étape
+├── sandbox/             Exécution isolée du code généré (package)
+│   ├── core.py            run_code_sync / run_code
+│   ├── pytest_runner.py   2 runs pytest (LLM + externe) + parsing ratio
+│   └── ...
+├── scorer/              Score multi-critères + diagnostics (package)
+│   ├── criteria.py        critères (_score_*, _compute_score_final)
+│   ├── diagnostics.py     errors, false positives, reviewer, agents
+│   └── workflow.py        score_workflow
 ├── workflow_llm.py      Orchestration du workflow (LLM direct)
-├── workflow_orch.py     Orchestration via AgentOrchestrator (mode prod)
+├── workflow_orch/       Orchestration via AgentOrchestrator (package)
+│   ├── bootstrap.py       build_orchestrator
+│   ├── extraction.py      find_*_in_workspace
+│   ├── runner.py          run_workflow_orch
+│   └── ...
 ├── spec.py              Spécifications déclaratives des LLMs (mode llm)
 ├── orch_spec.py         Spécifications pour le mode orch
 ├── specs.json           4 specs fournies par défaut
-├── harness.py           Orchestration multi-specs × multi-tâches
-├── report.py            Rapport markdown + alertes
-├── run.py               CLI (--mode llm|orch)
+├── harness/             Orchestration multi-specs × multi-tâches (package)
+│   ├── summary.py         CellSummaryAgentic
+│   ├── orchestration.py   run_benchmark_agentic / orch
+│   └── ...
+├── report/              Rapport markdown + alertes (package)
+│   ├── alerts.py          Alert + compute_alerts (11 signaux)
+│   ├── aggregation.py     aggregate_by_spec / by_task
+│   ├── markdown.py        render_markdown
+│   └── persistence.py     save_report
+├── run/                 CLI (--mode llm|orch) (package)
 ├── workspace.py         Backup/restore du workspace (mode orch)
-└── tasks/               6 tâches JSON + external_tests/
+└── tasks/               13 tâches JSON + external_tests/
 ```
 
 ### Workflow exécuté (mode `llm`)
@@ -46,7 +64,9 @@ planner → coder → tester → sandbox
                               ↓
                          (si échec)
                               ↓
-                    debugger → sandbox  (boucle max 3×)
+                    tester_fix → sandbox  (max 1×)
+                              ↓
+                    debugger → sandbox    (boucle max 3×)
                               ↓
                          reviewer
                               ↓
@@ -82,7 +102,17 @@ benchmark). Mesure la performance **brute** du modèle sur le workflow
 multi-agents.
 
 ```bash
-python -m benchmarks.agentic.run --mode llm --runs 1
+forge benchmark --mode llm --runs 1
+```
+
+### Mode `llm-prod`
+
+Variante du mode `llm` qui utilise les **prompts de production**
+(`prompts/autonomous/*.md`). Sert à la triangulation : vérifier si les
+prompts prod sont autonomes (ils ne le sont pas — voir #8).
+
+```bash
+forge benchmark --mode llm-prod --runs 1
 ```
 
 ### Mode `orch`
@@ -92,7 +122,7 @@ de prod + prompts de prod + `config/models.json`). Mesure la performance
 **du système**, pas juste du modèle.
 
 ```bash
-python -m benchmarks.agentic.run --mode orch --runs 1
+forge benchmark --mode orch --runs 1
 ```
 
 **Différences clés** :
@@ -167,40 +197,49 @@ python -c "from llama_cpp import llama_cpp; print('CUDA:', llama_cpp.llama_suppo
 
 ## Utilisation
 
-### Lister les specs / tâches
+### CLI unifié `forge`
+
+Depuis v0.7.0, le CLI unifié `forge` est le point d'entrée recommandé :
 
 ```bash
-python -m benchmarks.agentic.run --list-specs
-python -m benchmarks.agentic.run --list-tasks
+forge benchmark --list-specs
+forge benchmark --list-tasks
+```
+
+### Compatibilité `python -m`
+
+Les commandes `python -m forgecode.benchmarks.agentic.run` restent
+disponibles (compat historique) :
+
+```bash
+python -m forgecode.benchmarks.agentic.run --list-specs
+python -m forgecode.benchmarks.agentic.run --list-tasks
 ```
 
 ### Run minimal (validation)
 
 ```bash
-python -m benchmarks.agentic.run \
-  --mode orch \
-  --task fibonacci \
-  --runs 1
+forge benchmark --mode orch --task fibonacci --runs 1
 ```
 
 ### Run complet
 
 ```bash
 # Mode llm (LLM direct)
-python -m benchmarks.agentic.run --mode llm --runs 1
+forge benchmark --mode llm --runs 1
 
 # Mode orch (système complet)
-python -m benchmarks.agentic.run --mode orch --runs 1
+forge benchmark --mode orch --runs 1
 
 # Avec variance (3 runs par cellule)
-python -m benchmarks.agentic.run --mode orch --runs 3
+forge benchmark --mode orch --runs 3
 ```
 
 ### Options utiles
 
 | Option | Effet |
 |---|---|
-| `--mode {llm,orch}` | Mode d'exécution |
+| `--mode {llm,llm-prod,orch}` | Mode d'exécution |
 | `--spec SPEC_ID` | Cibler une spec |
 | `--task TASK_ID` | Cibler une tâche |
 | `--runs N` | N runs mesurés par cellule |
@@ -214,21 +253,44 @@ python -m benchmarks.agentic.run --mode orch --runs 3
 
 ## Scoring multi-critères
 
-Le score final est une **moyenne pondérée** de 5 critères (∈ [0, 1]) :
+Le score final est une **moyenne pondérée** de 5 ou 6 critères (∈ [0, 1]).
+
+### Sans dimension qualité (défaut historique)
 
 | Critère | Poids | Sens |
 |---|---|---|
-| `WEIGHT_SANDBOX` | **0.4** | Les tests du LLM passent |
-| `WEIGHT_EXTERNAL_TESTS` | **0.4** | Les tests externes passent (vérité terrain) |
-| `WEIGHT_TESTS_COUNT` | 0.1 | Nombre de tests ≥ `min_tests` |
+| `WEIGHT_SANDBOX` | **0.40** | Les tests du LLM passent |
+| `WEIGHT_EXTERNAL_TESTS` | **0.40** | Les tests externes passent (vérité terrain) |
+| `WEIGHT_TESTS_COUNT` | 0.10 | Nombre de tests ≥ `min_tests` |
 | `WEIGHT_NAMING` | 0.05 | Le nom (`function_name` / `class_name`) est respecté |
 | `WEIGHT_TYPES` | 0.05 | Présence de type hints ou docstring |
 
 **Total** : 1.0.
 
+### Avec dimension qualité (opt-in)
+
+Activé si la tâche déclare `expected.quality` **et** qu'une
+`QualityMetrics` est fournie par le harness (voir Phase B).
+
+| Critère | Poids |
+|---|---|
+| `WEIGHT_SANDBOX_Q` | 0.30 |
+| `WEIGHT_EXTERNAL_TESTS_Q` | 0.30 |
+| `WEIGHT_QUALITY` | **0.25** (pylint + xenon) |
+| `WEIGHT_TESTS_COUNT_Q` | 0.05 |
+| `WEIGHT_NAMING_Q` | 0.05 |
+| `WEIGHT_TYPES_Q` | 0.05 |
+
+**Total** : 1.0.
+
+**Score qualité [0, 1]** :
+
+- 1.0 : `pylint_after >= 10.0` ET `xenon_after <= B`
+- 0.5 : un seul des deux critères satisfait
+- 0.0 : aucun (ou données manquantes)
+
 **Fallback pénalisant** : si `expected.external_tests` est absent, le
-score est **plafonné à 0.3** (pour ne pas récompenser les tâches sans
-vérité terrain).
+score est **plafonné à 0.30** (`FALLBACK_NO_EXTERNAL_TESTS_MAX`).
 
 ### Tests externes (vérité terrain)
 
@@ -258,11 +320,17 @@ def test_fibonacci_10():
 2. Si `external_tests` est présent, il écrit aussi `test_external.py`.
 3. Il lance **2 runs pytest** : un sur les tests du LLM, un sur les
    tests externes.
-4. Le `SandboxResult` porte `passed` (LLM) et `external_passed` (externe).
+4. Le `SandboxResult` porte `passed` (LLM), `external_passed` (booléen)
+   et `external_score` (ratio granulaire [0, 1]).
 
-**Nommage** : le dossier `external_tests/` contient un `conftest.py` avec
-`collect_ignore_glob = ["*.py"]` pour éviter que pytest ne les collecte
-directement (ils dépendent de `solution.py` qui n'existe pas dans le repo).
+**Score granulaire** (v0.8.3) : `external_score` est le ratio
+`passed / (passed + failed + errors)` extrait de la sortie pytest.
+Évite l'effet « tout ou rien » (`17 passed, 7 failed` → 0.708 au lieu de 0).
+
+**Nommage** : le dossier `external_tests/` contient un `conftest.py`
+avec `collect_ignore_glob = ["*.py"]` pour éviter que pytest ne les
+collecte directement (ils dépendent de `solution.py` qui n'existe pas
+dans le repo).
 
 ---
 
@@ -274,6 +342,7 @@ directement (ils dépendent de `solution.py` qui n'existe pas dans le repo).
 ```json
 {
   "spec_id": "qwen2.5-coder-7b-ollama",
+  "canonical_id": "qwen2.5-coder-7b-q4km",
   "backend": "ollama",
   "model_id": "qwen2.5-coder:7b",
   "device": "auto",
@@ -287,6 +356,7 @@ directement (ils dépendent de `solution.py` qui n'existe pas dans le repo).
 | Champ | Description |
 |---|---|
 | `spec_id` | Identifiant unique (apparaît dans le rapport) |
+| `canonical_id` | Identité sémantique (modèle + quantization) — **obligatoire** depuis v0.7.2 |
 | `backend` | `"ollama"` ou `"llama_cpp"` |
 | `model_id` | Nom du modèle côté backend |
 | `model_path` | GGUF (requis pour `llama_cpp`) |
@@ -294,6 +364,9 @@ directement (ils dépendent de `solution.py` qui n'existe pas dans le repo).
 | `n_gpu_layers` | Override explicite (llama_cpp) |
 | `temperature` | Température de génération |
 | `max_tokens` | Tokens max par appel |
+
+**Note** : `canonical_id` est utilisé pour la **jointure cross-benchmark**
+(agentic ↔ simple) sur `(canonical_id, backend, device)`.
 
 ---
 
@@ -327,6 +400,7 @@ Créer `benchmarks/agentic/tasks/<id>.json` :
 | `method_name` | Vérifier une méthode dans une classe |
 | `external_tests` | Chemin vers les tests externes (vérité terrain) |
 | `min_tests` | Nombre minimum de tests attendus |
+| `quality` | (Optionnel) Active la dimension qualité (pylint + xenon) |
 
 **`initial_code`** : si non vide, le planner et le coder reçoivent
 le code existant pour le corriger/refactorer.
@@ -344,7 +418,7 @@ chaque run). Les archives sont dans `benchmarks/agentic/runs/`.
 
 ### Sections
 
-1. **🚨 Alertes** : 7 signaux fixes avec action associée
+1. **🚨 Alertes** : 11 signaux avec action associée
 2. **📊 Résumé par spec** : vue d'ensemble (navigation)
 3. **📋 Détail par tâche** : tableau par tâche (décision)
 4. **🔍 Détails techniques** : config des specs
@@ -355,11 +429,15 @@ chaque run). Les archives sont dans `benchmarks/agentic/runs/`.
 |---|---|---|
 | Markdown strippé | > 20 % | Revoir le prompt coder |
 | Désaccord reviewer/sandbox | > 15 % | Désactiver ou revoir le reviewer |
+| Reviewer faux positifs | > 15 % | Revoir le prompt reviewer |
+| Reviewer faux négatifs | > 15 % | Revoir le prompt reviewer |
 | False positives debugger | > 10 % | Vérifier l'early stop |
 | Debugger utilisé | > 50 % | Améliorer le coder |
 | Timeout sandbox | > 5 % | Code LLM boucle |
 | Erreurs non corrigées | > 30 % | Debugger inefficace |
 | Score faible (< 0.5) | absolu | Tâche mal spécifiée |
+| **Régression qualité** | > 0 | pylint baisse (dimension opt-in) |
+| **Complexité introduite** | > 0 | nouveau bloc > B (dimension opt-in) |
 
 ### Métriques clés
 
@@ -371,20 +449,35 @@ chaque run). Les archives sont dans `benchmarks/agentic/runs/`.
 | `turns_mean` | Itérations moyennes du workflow |
 | `errors_fixed_mean` | Erreurs corrigées par run |
 | `reviewer_ok_rate` | Taux de verdict "ok" du reviewer |
+| `total_power_mean_wh` | Énergie moyenne consommée (Wh) |
+| `pylint_delta_mean` | Delta pylint moyen (dimension opt-in) |
 
 ### Variance
 
 Avec `--runs N` (N > 1), le rapport affiche `score_stdev`. Une valeur
 proche de 0 indique un système **déterministe** sur les tâches testées.
 
-**Résultat actuel** (mode orch, `--runs 3`, `temperature=0.0`) :
-`score_stdev = 0.0000` sur les 6 tâches.
-
 ---
 
 ## Résultats de référence
 
-### Mode `orch` (v0.6.6)
+### Bench 7b — 13 tâches (v0.8.5, 2026-10-11)
+
+| Modèle | Score moyen | External pass | Énergie |
+|---|---|---|---|
+| `qwen2.5-coder:7b-instruct` | **0.893** | 12/13 | **16.8 Wh** |
+| `qwen2.5-coder:14b-instruct-q4_K_M` | 0.761 | 5/8 | 14.5 Wh |
+| `qwen2.5-coder:32b-instruct-q4_K_M` | 0.893 | 12/13 | 48.3 Wh |
+
+**Conclusion** : le **7b** offre le même score que le 32b pour
+**3× moins d'énergie** et **5× plus rapide**. Recommandé.
+
+**Tâches cassées** :
+
+- `async_conversion` : échoue sur les 3 modèles (limite LLM sur `async`)
+- `debug_complex` : seul le 14b échoue (0.083)
+
+### Mode `orch` (v0.6.6, historique)
 
 | Tâche | `pass_rate` | `score_mean` | `score_stdev` |
 |---|---|---|---|
@@ -395,11 +488,6 @@ proche de 0 indique un système **déterministe** sur les tâches testées.
 | fibonacci | 1.00 | 0.908 | 0.0000 |
 | refactor | 1.00 | 0.925 | 0.0000 |
 
-**Interprétation** : les scores proches de 1.0 reflètent un code
-**fonctionnellement correct** (les tests externes passent). Le delta
-restant (~0.075) vient de `WEIGHT_TYPES` (le code n'a pas
-systématiquement type hints + docstring).
-
 ---
 
 ## Classement pondéré
@@ -408,13 +496,13 @@ Après un ou plusieurs runs, lancer le classement :
 
 ```bash
 # Classement par défaut (quality)
-python -m benchmarks.ranking.run
+forge rank
 
 # Classement par vitesse
-python -m benchmarks.ranking.run --profile speed
+forge rank --profile speed
 
 # Lister les profils
-python -m benchmarks.ranking.run --list-profiles
+forge rank --list-profiles
 ```
 
 **Profils disponibles** :
@@ -428,6 +516,9 @@ python -m benchmarks.ranking.run --list-profiles
 
 **Formule** : `composite = Σ (poids_i × normalisé_i)` avec min-max
 sur l'ensemble des specs.
+
+**Jointure cross-benchmark** : les cellules sont jointes sur
+`(canonical_id, backend, device)` (v0.7.2+).
 
 **Le rapport** est dans `benchmarks/ranking/report.md`.
 
@@ -443,8 +534,10 @@ L'exécution du code généré se fait dans un **sous-processus isolé** :
 - **Tmpdir auto-cleanup** (`TemporaryDirectory`)
 - **Strip markdown défensif** (mais comptabilisé)
 - **2 runs pytest** : tests LLM + tests externes (si fournis)
+- **Mesure d'énergie** : NVML GPU + estimation TDP CPU
 
-Voir `sandbox.py` pour les détails.
+Voir le package `sandbox/` pour les détails (découpé en modules
+`core`, `pytest_runner`, `markdown`, `environ`, `result`).
 
 ---
 
@@ -454,16 +547,19 @@ Voir `sandbox.py` pour les détails.
 benchmarks/agentic/
 ├── report.md                       Rapport du dernier run
 └── runs/
-    ├── 2026-09-27_173518.json      Archive horodatée
-    ├── 2026-09-26_205742.json      Run de référence
+    ├── 2026-10-13_143000.json      Archive horodatée
+    ├── 2026-10-11_173518.json      Run de référence
     └── current.json                Symlink vers le dernier
 
 benchmarks/ranking/
 ├── report.md                       Rapport du dernier classement
 └── runs/
-    ├── 2026-09-26_150000.json
+    ├── 2026-10-13_150000.json
     └── current.json
 ```
+
+**Format JSON** (v0.7.2+) : `{"metadata": {...}, "cells": [...]}`
+avec `canonical_id` sur chaque cellule.
 
 Les fichiers `runs/*.json` sont **gitignored**. Seul `runs/.gitkeep` est suivi.
 
@@ -474,7 +570,7 @@ Les fichiers `runs/*.json` sont **gitignored**. Seul `runs/.gitkeep` est suivi.
 ### « Aucune spec dans le fichier »
 
 Vérifie que `benchmarks/agentic/specs.json` existe et contient
-au moins une spec. Utilise `python -m benchmarks.agentic.run --list-specs`.
+au moins une spec. Utilise `forge benchmark --list-specs`.
 
 ### « Failed to load spec »
 
@@ -484,7 +580,7 @@ au moins une spec. Utilise `python -m benchmarks.agentic.run --list-specs`.
 ### « External tests not found »
 
 Vérifier que `benchmarks/agentic/tasks/external_tests/<task_id>.py`
-existe. Sinon, le score sera plafonné à 0.3.
+existe. Sinon, le score sera plafonné à 0.30.
 
 ### « Aucune donnée à classer »
 
@@ -500,7 +596,9 @@ Traite-les une par une.
 
 ## Voir aussi
 
-- `doc/BENCHMARK.md` — benchmark simple (vitesse)
-- `doc/DIAGNOSTIC_ORCH.md` — architecture du mode orch + bugs corrigés
-- `doc/BUGS.md` — dette technique restante
+- `docs/BENCHMARK.md` — benchmark simple (vitesse)
+- `docs/BENCH.md` — guide bench multi-modèles (Makefile)
+- `docs/DIAGNOSTIC_ORCH.md` — architecture du mode orch + bugs corrigés
+- `docs/QUALITY.md` — quality gate (pylint, xenon, auto_refactor)
+- `docs/BUGS.md` — dette technique restante
 - `prompts/autonomous/*.md` — prompts de production (≠ prompts du benchmark)
