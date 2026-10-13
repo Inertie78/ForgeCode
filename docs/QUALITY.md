@@ -13,30 +13,18 @@ et les tools déterministes introduits en Phase B (v0.8.1).
 
 Seuil : `--max-absolute B`. Aucun bloc ne doit dépasser B.
 
-### Exceptions acceptées (C)
+### Politique actuelle (2026-10-13) : 0 bloc C
 
-Les blocs suivants sont en C et **acceptés** car leur complexité est
-**inhérente au métier** (orchestration, parsing, scoring) ou **fausse**
-(dataclass avec beaucoup de champs). Refactorer nuirait à la lisibilité
-sans gain réel.
+Depuis la résolution de la dette #35 (« Xenon B partout + split des
+fichiers > 500 LOC »), **aucun bloc du projet n'est en C ou au-dessus**.
 
-| Fichier | Bloc | Rang | Justification |
-|---|---|---|---|
-| `benchmarks/ranking/run.py` | `main` | C | CLI orchestrateur |
-| `benchmarks/agentic/report.py` | `render_markdown` | C | Rendu multi-sections |
-| `benchmarks/agentic/report.py` | `aggregate_by_spec` | C | Agrégation multi-critères |
-| `benchmarks/agentic/sandbox.py` | `_run_pytest` | C | Exécution sandbox (subprocess) |
-| `benchmarks/agentic/scorer.py` | `score_workflow` | C | Scoring multi-étapes |
-| `benchmarks/agentic/workflow_orch.py` | `find_solution_in_workspace` | C | Recherche tolérante |
-| `benchmarks/agentic/workflow_llm.py` | `run_workflow` | C | Orchestrateur de workflow |
-| `benchmarks/agentic/harness.py` | `finalize` | C | Agrégation de 15+ métriques |
-| `benchmarks/agentic/harness.py` | `CellSummaryAgentic` | C | Dataclass (faux positif) |
-| `benchmarks/agentic/run.py` | `_execute_orch` | C | CLI orchestrateur |
-| `benchmarks/simple/report.py` | `_aggregate_by_backend` | C | Agrégation multi-critères |
-| `benchmarks/simple/scorer.py` | `_try_parse_json` | C | Parser tolérant (4 formats) |
-| `benchmarks/simple/scorer.py` | `score_code` | C | Scorer multi-critères |
-| `benchmarks/simple/harness.py` | `finalize` | C | Agrégation de 10 métriques |
-| `chat/commands/system_commands.py` | `auto` | C | Orchestration chat |
+- `make complexity` passe sans erreur xenon pour la première fois.
+- Le seuil `--max-absolute B` est **strictement respecté**.
+- Les anciennes « exceptions acceptées » (15 blocs C documentés en
+  v0.7.1 → v0.8.5) ont **toutes été résolues** par refactoring
+  (16 fichiers, 9 packages créés).
+
+Voir la section « Blocs corrigés » ci-dessous pour l'historique.
 
 ### Blocs corrigés (v0.7.1)
 
@@ -55,11 +43,50 @@ sans gain réel.
 |---|---|---|---|---|
 | `benchmarks/agentic/harness.py` | `_finalize_quality` | C | **disparu** | Helpers `_apply_quality_means` + `_apply_quality_counters` |
 | `benchmarks/agentic/report.py` | `aggregate_by_spec` | C | **disparu** | Helpers `_aggregate_quality` + `_build_spec_row` |
-| `benchmarks/agentic/report.py` | `render_markdown` (boucle spec) | C | voir note | Extraction `_render_spec_section` (reste C, voir ci-dessous) |
+| `benchmarks/agentic/report.py` | `render_markdown` (boucle spec) | C | voir note | Extraction `_render_spec_section` |
 
-**Note** : `render_markdown` reste en C après extraction car il agrège
-**5 sections markdown** (alertes, résumé, détail, technique, etc.).
-Il reste dans la liste des exceptions acceptées ci-dessus.
+### Blocs corrigés (v0.8.6 — Dette #35, 2026-10-13)
+
+Chantier « Xenon B partout + split des fichiers > 500 LOC » :
+**19 blocs C → 0**. 16 fichiers refactorés, 9 packages créés.
+
+Fichiers transformés en packages (9) :
+
+| Fichier | LOC | Package | Modules |
+|---|---|---|---|
+| `benchmarks/agentic/report.py` | 746 | `report/` | 6 |
+| `benchmarks/agentic/scorer.py` | 700 | `scorer/` | 7 |
+| `benchmarks/agentic/workflow_orch.py` | 736 | `workflow_orch/` | 8 |
+| `benchmarks/agentic/harness.py` | 617 | `harness/` | 7 |
+| `benchmarks/agentic/run.py` | 572 | `run/` | 8 |
+| `benchmarks/agentic/sandbox.py` | 457 | `sandbox/` | 7 |
+| `benchmarks/simple/scorer.py` | 457 | `scorer/` | 8 |
+| `tools/system/auto_refactor/analyzer.py` | 833 | `analyzer/` | 8 |
+| `agents/orchestrator/planner_flow/steps_cleanup.py` | 537 | `steps_cleanup/` | 5 |
+
+Fichiers découpés en fonctions (7) :
+
+| Fichier | Fonction découpée |
+|---|---|
+| `benchmarks/agentic/workflow_llm.py` | `_run_sandbox_with_retries` |
+| `benchmarks/ranking/run.py` | `main` |
+| `benchmarks/simple/harness.py` | `CellSummary.finalize` |
+| `benchmarks/simple/report.py` | `_aggregate_by_backend` |
+| `agents/specialized/reviewer_strict.py` | `ReviewerStrictAgent.run` |
+| `chat/commands/system_commands.py` | `SystemCommands.auto` |
+| `tools/system/auto_refactor/splitter.py` | `_render_regions_split` |
+
+**Résultat** :
+
+| Métrique | Avant | Après |
+|---|---|---|
+| Blocs C (xenon) | 19 | **0** |
+| Tests | 2611 | 2611 |
+| Pylint | 10.00/10 | 10.00/10 |
+
+Commits : `cbda603` → `4994ffd`.
+
+---
 
 ## Tools déterministes (Phase B)
 
@@ -85,7 +112,7 @@ Cela garantit la cohérence avec le backup, le reviewer et le gate.
 ### `auto_refactor`
 
 **Rôle** : split déterministe des fonctions complexes Python
-(pattern guards + corps).
+(pattern guards + corps, avec fallback « régions »).
 
 **Args** : `path`, `max_rank` (défaut `"B"`), `normalize` (défaut `False`)
 
@@ -95,17 +122,22 @@ Cela garantit la cohérence avec le backup, le reviewer et le gate.
    - Guards : `if cond: return X` consécutifs en début
    - Setup : assignations simples avant les guards
    - Corps : ≥ 3 statements après
-3. Split en 2 : fonction principale (guards + appel helper)
-   + helper (corps)
-4. Boucle récursive (max 3 itérations) jusqu'à stabilité
-5. Normalisation AST si `normalize=True`
+3. **Fallback « régions »** (v0.8.2, #29-bis) : si les guards ne sont
+   pas consécutifs, découpe en régions `_check_N` (setup + guards)
+   avec héritage transitif des setups
+4. Split en 2 : fonction principale (guards + appel helper)
+   + helper(s) (corps ou régions)
+5. Boucle récursive (max 3 itérations) jusqu'à stabilité
+6. Normalisation AST si `normalize=True`
 
 **Aucun appel LLM.** Idempotent.
 
 **Limitations v1** :
-- Un seul pattern détecté (guards + corps)
-- Pas de split en cascade (dette #29-bis)
+- Un seul pattern détecté par passe (guards + corps, ou régions)
 - La normalisation AST (`normalize=True`) supprime les commentaires
+- **Dette #29-ter** : redondance des setups hérités dans les helpers
+  de régions (chaque helper recalcule ses dépendances). Acceptable
+  pour l'instant.
 
 ### Utilisation dans une tâche
 
@@ -124,3 +156,4 @@ Cela garantit la cohérence avec le backup, le reviewer et le gate.
   "max_rank": "B",
   "normalize": true
 }
+```
