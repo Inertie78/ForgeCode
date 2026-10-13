@@ -101,4 +101,3 @@ class QualityMetrics:
             xenon_rank_before=data.get("xenon_rank_before"),
             xenon_rank_after=data.get("xenon_rank_after"),
         )
-    

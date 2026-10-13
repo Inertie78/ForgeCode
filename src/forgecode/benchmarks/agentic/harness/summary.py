@@ -226,4 +226,3 @@ class CellSummaryAgentic:  # pylint: disable=too-many-instance-attributes
         if include_runs:
             d["runs"] = [r.to_dict() for r in self.runs]
         return d
-    
