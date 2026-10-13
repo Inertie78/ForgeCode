@@ -10,9 +10,7 @@ Documentation des bugs connus et de la dette technique restante.
 
 | # | Description | Priorité | Effort |
 |---|---|---|---|
-| #32-bis | Fix propre `StepsCleanup` source/target (distinguer cascade vs extraction multiple) | 🟡 | 30-60 min |
 | #31-bis | `quality_metrics` non alimentées dans le bench (poids `QUALITY=0.25` inactif) | 🟡 | 2h |
-| #10 | Pre-commit `end-of-file-fixer` boucle sur `CHANGELOG.md` | 🟢 | 15 min |
 | #29-ter | Redondance setups hérités dans `auto_refactor` (acceptable) | 🟢 | 2h |
 | #34 | `async_conversion` échoue sur le 7b (limite modèle) | 🟢 | — |
 
@@ -25,6 +23,8 @@ Documentation des bugs connus et de la dette technique restante.
 | # | Bug | Statut | Commit |
 |---|---|---|---|
 | 35 | Split des fichiers > 500 LOC + xenon B partout | ✅ Résolu | `4994ffd` |
+| 10 | Pre-commit `end-of-file-fixer` boucle sur CHANGELOG.md | ✅ Résolu | `84d6bff` |
+| 32-bis | Fix propre `StepsCleanup` source/target (cascade vs extraction multiple) | ✅ Résolu | (à venir) |
 
 Voir `#35` ci-dessous pour le détail.
 
@@ -266,20 +266,24 @@ agents reçoivent un LLM factice **sans toucher au code prod**.
 
 ### #10 — Pre-commit end-of-file-fixer boucle sur CHANGELOG.md
 
-**Statut** : 🟢 Dette ouverte (contournée)
+**Statut** : ✅ Résolu (2026-10-13, commit `84d6bff`)
 **Priorité** : 🟢 Basse
 
-**Description** : le hook `end-of-file-fixer` modifie `doc/CHANGELOG.md`
-à chaque passage, alors que le fichier est déjà correct (trailing newline
-présent, pas de CRLF).
+**Cause** : le hook `end-of-file-fixer` ajoutait une newline finale
+à plusieurs fichiers, mais ceux-ci étaient indexés sans newline
+(ou avec des newlines multiples + espaces résiduels). Le hook
+re-détectait le problème à chaque `pre-commit run` → boucle
+apparente.
 
-**Impact** : bloque les commits. Contourné avec `--no-verify`.
+Deux fichiers (`summary.py`, `quality.py`) avaient en plus une
+ligne vide finale avec espaces, vue à la fois par
+`trailing-whitespace` et par pylint `C0305` → conflit triple.
 
-**Effort** : Faible (investiguer la config du hook).
+**Fix** : standardisation « exactement une newline finale par
+fichier » sur 15 fichiers (13 docs + README + 2 modules `src/`).
 
-**Comment** : vérifier `.pre-commit-config.yaml` et l'ordre des hooks.
-Le problème est probablement lié au stash + restore des modifications
-non stagées.
+**Vérification** : `pre-commit run --all-files` × 3 consécutifs
+→ 7/7 Passed, plus de boucle.
 
 ---
 
@@ -788,32 +792,24 @@ Ajouter dans les instructions :
 
 **Score** : 0.510 → **0.910** sur `refactor_complex_class`.
 
-### Fix propre (à faire — #32-bis)
+### Fix propre (#32-bis) — ✅ Résolu (2026-10-13)
 
-**Deux options** :
+**Approche retenue** : distinction automatique cascade vs
+extraction multiple par analyse du texte.
 
-**Option A** — Distinguer cascade vs extraction multiple :
-- Analyser si le `target` d'une étape est utilisé comme `source`
-  d'une étape suivante → cascade
-- Sinon → extraction multiple (garder `source` constant)
+Les cibles sont **inférées du user_input** via `_infer_targets_from_text`
+(patterns `into/vers/dans` avec séparateurs `, and et puis \s`),
+puis **exclues des candidats source** dans `_extract_source`.
 
-**Option B** — Toujours utiliser le **premier fichier `.py` du
-workspace initial** comme `source` par défaut :
-- Plus simple
-- Risque de mauvais choix si plusieurs sources
+**Fichiers modifiés** :
+- `steps_cleanup/extraction.py` : +`_INTO_LIST_PATTERN`,
+  +`_infer_targets_from_text`, `_extract_source` accepte
+  `excluded_targets`.
+- `steps_cleanup/extract_fix.py` : union
+  `used_targets | inferred_targets` dans `fix_wrong_extract_step`.
 
-**Option A recommandée** — plus robuste.
-
-**Effort estimé** : 30-60 min.
-
-### Leçon
-
-Le LLM peut oublier de mentionner le fichier source. **Il faut
-systématiquement** :
-- Soit l'inclure dans les instructions
-- Soit le déduire du plan initial (`initial_files`)
-
-**Documenté comme dette #32-bis.**
+**Tests** : +5 (`TestCascadeVsMultipleExtraction`).
+**Résultat** : `2616 passed`, pylint 10/10, pyright 0.
 
 ---
 
@@ -1103,16 +1099,13 @@ benchmarks/agentic/report/
 
 | Effort | Priorité | Dettes |
 |---|---|---|
-| Faible | 🟡 | #32-bis (fix propre StepsCleanup) |
 | Moyen | 🟡 | #31-bis (quality_metrics dans le bench) |
-| Faible | 🟢 | #10 (pre-commit), #29-ter (redondance setups) |
+| Faible | 🟢 | #29-ter (redondance setups) |
 | — | 🟢 | #34 (limite modèle async_conversion) |
 
-**Recommandation** : toutes les dettes benchmark (#3, #8, #9, #20, #21)
-et la dette Xenon (#35) sont fermées. Reste :
-- **#32-bis** — le fix propre de `StepsCleanup` (30-60 min)
+**Recommandation** : toutes les dettes benchmark (#3, #8, #9, #20, #21),
+la dette Xenon (#35), #10 et #32-bis sont fermées. Reste :
 - **#31-bis** — alimenter `quality_metrics` dans le bench (2h)
-- **#10** — pre-commit cosmétique (15 min)
 - **#29-ter** — redondance setups hérités (2h, acceptable)
 - **#34** — limite modèle sur `async_conversion` (non bloquant)
 
@@ -1120,6 +1113,9 @@ et la dette Xenon (#35) sont fermées. Reste :
 
 ## Historique
 
+- **2026-10-13** : **#10 et #32-bis résolus** — newline finale
+  standardisée (`84d6bff`), StepsCleanup distingue cascade vs
+  extraction multiple. +5 tests, 2616 passed, pylint 10/10.
 - **2026-10-13** : **#35 résolu** — chantier « Xenon B partout ».
   16 fichiers refactorés, 9 packages créés, 19 blocs C → 0.
   `make complexity` passe pour la première fois sans erreur.

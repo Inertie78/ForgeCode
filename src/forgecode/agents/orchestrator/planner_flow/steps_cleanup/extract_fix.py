@@ -13,6 +13,7 @@ from .extraction import (
     _extract_source,
     _extract_target,
     _guess_target_from_context,
+    _infer_targets_from_text,
 )
 
 logger = LoggerManager.get_logger(__name__)
@@ -94,6 +95,22 @@ def fix_wrong_extract_step(
 
     Retourne le step corrigé, ou None si on ne peut pas deviner
     source/target.
+
+    #32-bis — Distingue cascade et extraction multiple :
+        Les cibles connues (déjà utilisées par des steps
+        `extract_to_file`) ET les cibles inférées du `user_input`
+        (patterns "into X.py, Y.py, Z.py" / "vers" / "dans") sont
+        exclues des candidats source. Une source est un .py qui
+        n'apparaît PAS comme cible dans le plan.
+
+    Args:
+        step: le step à corriger.
+        all_steps: tous les steps du plan (pour le contexte).
+        user_input: la demande originale de l'utilisateur.
+        excluded_targets: targets déjà consommés (optionnel).
+
+    Returns:
+        Le step corrigé, ou None.
     """
     instructions = step.get("instructions", "")
 
@@ -102,7 +119,15 @@ def fix_wrong_extract_step(
     else:
         used_targets = _collect_used_targets(all_steps)
 
-    source = _extract_source(instructions) or _extract_source(user_input)
+    # #32-bis : inférer les cibles depuis le user_input pour ne pas
+    # les confondre avec des sources.
+    inferred_targets = _infer_targets_from_text(user_input)
+    source_excluded = used_targets | inferred_targets
+
+    source = (
+        _extract_source(instructions, excluded_targets=source_excluded)
+        or _extract_source(user_input, excluded_targets=source_excluded)
+    )
 
     target = (
         _extract_target(instructions, excluded=used_targets)

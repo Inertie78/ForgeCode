@@ -7,7 +7,6 @@ from __future__ import annotations
 import re
 from typing import Any, Optional
 
-
 # Patterns pour parser source / target depuis un texte
 _TARGET_PATTERN = re.compile(
     r"(?:to|into|vers|dans)\s+([a-zA-Z0-9_./-]+\.py)",
@@ -19,9 +18,17 @@ _SOURCE_PATTERN = re.compile(
 )
 _ANY_PY_PATTERN = re.compile(r"([a-zA-Z0-9_./-]+\.py)")
 
+# #32-bis — énumérations de cibles après into/vers/dans.
+# Supporte les séparateurs : virgule, "and", "et", "puis", espaces.
+_INTO_LIST_PATTERN = re.compile(
+    r"(?:into|vers|dans)\s+"
+    r"((?:[a-zA-Z0-9_./-]+\.py"
+    r"(?:\s*(?:,|and|et|puis|\s)\s*[a-zA-Z0-9_./-]+\.py)*))",
+    re.IGNORECASE,
+)
+
 # Cibles standard pour les extractions successives
 _DEFAULT_TARGETS = ("models.py", "utils.py", "main.py")
-
 
 def _collect_used_targets(
     all_steps: list[dict[str, Any]],
@@ -39,13 +46,81 @@ def _collect_used_targets(
     return used
 
 
-def _extract_source(text: str) -> Optional[str]:
-    """Extrait un fichier source depuis un texte."""
+# ---------------------------------------------------------------------------
+# INFÉRENCE DES TARGETS DEPUIS LE TEXTE (#32-bis)
+# ---------------------------------------------------------------------------
+
+
+def _infer_targets_from_text(text: str) -> set[str]:
+    """
+    Infère les cibles probables depuis un texte.
+
+    Détecte :
+        - les énumérations après "into" / "vers" / "dans",
+          avec séparateurs virgule / and / et / puis / espaces :
+          "Split shapes.py into base.py, shapes_impl.py, factory.py"
+          → {base.py, shapes_impl.py, factory.py}
+          "Refactor shapes.py into base.py and factory.py"
+          → {base.py, factory.py}
+        - les mentions unitaires "to X.py" / "into X.py" / etc.
+
+    Note : ne détecte PAS les cibles quand elles sont citées AVANT
+    la source dans la phrase (cas linguistiquement ambigu).
+
+    Args:
+        text: texte à analyser.
+
+    Returns:
+        Ensemble des .py mentionnés comme cibles probables.
+    """
+    targets: set[str] = set()
+    if not isinstance(text, str):
+        return targets
+
+    # 1. Énumérations après into/vers/dans
+    for match in _INTO_LIST_PATTERN.finditer(text):
+        for py in _ANY_PY_PATTERN.findall(match.group(1)):
+            targets.add(py)
+
+    # 2. Mentions unitaires "to/into/vers/dans X.py"
+    for match in _TARGET_PATTERN.finditer(text):
+        targets.add(match.group(1))
+
+    return targets
+
+def _extract_source(
+    text: str,
+    excluded_targets: Optional[set[str]] = None,
+) -> Optional[str]:
+    """
+    Extrait un fichier source depuis un texte.
+
+    Ordre de recherche :
+        1. Pattern explicite "from/de/depuis X.py"
+        2. Premier .py qui n'est PAS dans `excluded_targets`
+
+    #32-bis : `excluded_targets` permet d'ignorer les cibles
+    connues (steps existants + cibles inférées du user_input)
+    pour ne pas les confondre avec des sources.
+
+    Args:
+        text: texte à analyser.
+        excluded_targets: fichiers à exclure des candidats.
+
+    Returns:
+        Le nom du fichier source, ou None.
+    """
     match = _SOURCE_PATTERN.search(text or "")
     if match:
         return match.group(1)
-    match = _ANY_PY_PATTERN.search(text or "")
-    return match.group(1) if match else None
+
+    # Fallback : premier .py qui n'est PAS une cible connue
+    excluded = excluded_targets or set()
+    for candidate in _ANY_PY_PATTERN.findall(text or ""):
+        if candidate not in excluded:
+            return candidate
+
+    return None
 
 
 def _extract_target(

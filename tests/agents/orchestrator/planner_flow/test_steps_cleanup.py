@@ -234,3 +234,110 @@ class TestCleanWrongExtractSteps:
             {"steps": "not a list"}, user_input=""
         )
         assert result["steps"] == "not a list"
+
+# ============================================================================
+# #32-bis — DISTINCTION CASCADE vs EXTRACTION MULTIPLE
+# ============================================================================
+
+
+class TestCascadeVsMultipleExtraction:
+    """
+    Vérifie que StepsCleanup distingue :
+        - cascade : A → B, B → C (target_A == source_B)
+        - multiple : A → B, A → C (même source)
+    """
+
+    def test_multiple_extraction_keeps_original_source(self):
+        """Cas refactor_complex_class : 3 extractions depuis shapes.py."""
+        step = {
+            "tool": "generate_patch_from_instructions",
+            "path": None,
+            "instructions": "Extract the Shape abstract base class",
+        }
+        user_input = (
+            "Refactor a monolithic shapes.py into 3 specialized modules: "
+            "base.py, shapes_impl.py, factory.py"
+        )
+        fixed = fix_wrong_extract_step(step, [step], user_input)
+        assert fixed is not None
+        assert fixed["source"] == "shapes.py"
+        assert fixed["target"] == "base.py"
+
+    def test_multiple_extraction_second_step_same_source(self):
+        """2e extraction multiple : source reste shapes.py."""
+        already_done = {
+            "tool": "extract_to_file",
+            "source": "shapes.py",
+            "target": "base.py",
+        }
+        step = {
+            "tool": "generate_patch_from_instructions",
+            "path": None,
+            "instructions": "Extract Circle, Rectangle, Triangle",
+        }
+        user_input = (
+            "Refactor a monolithic shapes.py into 3 specialized modules: "
+            "base.py, shapes_impl.py, factory.py"
+        )
+        fixed = fix_wrong_extract_step(
+            step, [already_done, step], user_input,
+        )
+        assert fixed is not None
+        # La source doit rester shapes.py, PAS base.py
+        assert fixed["source"] == "shapes.py"
+        assert fixed["target"] == "shapes_impl.py"
+
+    def test_cascade_uses_previous_target_as_source(self):
+        """Cas cascade : la source du 2e = target du 1er."""
+        already_done = {
+            "tool": "extract_to_file",
+            "source": "monolith.py",
+            "target": "models.py",
+        }
+        step = {
+            "tool": "generate_patch_from_instructions",
+            "path": None,
+            "instructions": "Extract from models.py to utils.py",
+        }
+        user_input = "Extract from monolith.py to models.py"
+        fixed = fix_wrong_extract_step(
+            step, [already_done, step], user_input,
+        )
+        assert fixed is not None
+        # Source explicite "from models.py" → pattern prioritaire
+        assert fixed["source"] == "models.py"
+        assert fixed["target"] == "utils.py"
+
+    def test_fallback_without_targets_in_text(self):
+        """Pas de cibles inférables → comportement actuel préservé."""
+        step = {
+            "tool": "generate_patch_from_instructions",
+            "path": None,
+            "instructions": "Extract the User class",
+        }
+        user_input = "Split monolith.py into models.py"
+        fixed = fix_wrong_extract_step(step, [step], user_input)
+        assert fixed is not None
+        assert fixed["source"] == "monolith.py"
+        assert fixed["target"] == "models.py"
+
+    def test_user_input_with_enumeration_and_separator(self):
+        """
+        Cas avec énumération "into X.py and Y.py".
+
+        Vérifie que le séparateur "and" est bien géré
+        (pas seulement la virgule).
+        """
+        step = {
+            "tool": "generate_patch_from_instructions",
+            "path": None,
+            "instructions": "Extract the base class",
+        }
+        user_input = (
+            "Refactor shapes.py into base.py and shapes_impl.py"
+        )
+        fixed = fix_wrong_extract_step(step, [step], user_input)
+        assert fixed is not None
+        # Source = shapes.py, cibles = base.py / shapes_impl.py
+        assert fixed["source"] == "shapes.py"
+        assert fixed["target"] == "base.py"

@@ -40,6 +40,17 @@ Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
   - `architect_refactor` : refactoring multi-fichiers réussi
 
 ### Fixed
+- **#32-bis** : `StepsCleanup` distingue désormais cascade et
+  extraction multiple. Les cibles sont inférées du `user_input`
+  (patterns `into`/`vers`/`dans` avec séparateurs `,` / `and` /
+  `et` / `puis` / espaces) et exclues des candidats source dans
+  `_extract_source`. Corrige le cas `refactor_complex_class` où
+  `base.py` était choisi à tort comme source à la place de
+  `shapes.py`.
+- **#10** : newline finale standardisée sur 15 fichiers (docs,
+  README, 2 modules `src/`). Le conflit entre `end-of-file-fixer`
+  et pylint `C0305` est résolu : exactement une newline finale
+  par fichier.
 - **`loader.load_simple_cells`** : ne retournait jamais rien (le
   benchmark simple ne produisait pas de JSON `cells[]`). Code mort
   fonctionnel rendu vivant par la sortie JSON du simple.

@@ -78,15 +78,16 @@ de `normalize=true`.
 
 Dettes **réellement ouvertes** :
 
-- **#32-bis** — Fix propre `StepsCleanup` source/target
-  (distinguer cascade vs extraction multiple) — 30-60 min
 - **#31-bis** — `quality_metrics` non alimentées dans le bench
   (poids `QUALITY=0.25` inactif) — 2h
-- **#10** — Pre-commit `end-of-file-fixer` boucle sur `CHANGELOG.md`
-  — 15 min
 - **#29-ter** — Redondance des setups hérités dans `auto_refactor`
   (acceptable, non bloquant) — 2h
 - **#34** — `async_conversion` échoue sur le 7b (limite modèle)
+
+Dettes **fermées** (2026-10-13) :
+
+- ✅ **#10** — Pre-commit `end-of-file-fixer` (commit `84d6bff`)
+- ✅ **#32-bis** — Fix propre `StepsCleanup` source/target
 
 ### 3.1 — Diagnostic préalable — ✅ Fait
 
@@ -263,9 +264,7 @@ splitter les fichiers > 500 LOC. Fermer la dette #35.
 
 À titre indicatif (pas engageant) :
 
-- **#32-bis — Fix propre `StepsCleanup`** source/target (30-60 min)
 - **#31-bis — `quality_metrics`** alimentées dans le bench (2h)
-- **#10 — Pre-commit** `end-of-file-fixer` (15 min)
 - **Phase C — Mémoires persistantes** : contexte entre sessions,
   apprentissage des préférences utilisateur
 - **Phase D — Plugins** : architecture pour étendre ForgeCode
@@ -283,10 +282,11 @@ splitter les fichiers > 500 LOC. Fermer la dette #35.
 5. **[FAIT]** Tool `auto_refactor` + `StepsCleanup`
 6. **[FAIT]** Micro-dettes #29-bis + #30-bis (v0.8.2)
 7. **[FAIT]** Split des fichiers > 500 LOC + Xenon B partout (#35)
-8. **[ENSUITE]** Bench manuel multi-modèles sur `refactor_split`
+8. **[FAIT]** Micro-dettes #10 + #32-bis (2026-10-13)
+9. **[ENSUITE]** Bench manuel multi-modèles sur `refactor_split`
    (mini-bench de validation)
-9. **[ENSUITE]** Micro-dettes : #32-bis, #31-bis, #10
-10. **[APRÈS]** Mémoires persistantes
+10. **[ENSUITE]** Micro-dettes restantes : #31-bis, #29-ter
+11. **[APRÈS]** Mémoires persistantes
 
 **Règle d'or** : ne **pas** sauter d'étape. Chaque phase **débloque**
 la suivante.
