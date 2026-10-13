@@ -22,8 +22,9 @@ Périmètre v2 (dette #29-bis) :
     - Chaque helper est self-contained (setup + guards)
     - Dette #29-ter : les régions dépendantes ne sont pas encore gérées
 """
-
 from __future__ import annotations
+
+from typing import Any
 
 from .analyzer import FunctionPattern
 
@@ -230,6 +231,67 @@ def _render_helper_function(
 # ============================================================================
 
 
+def _render_region_main(
+    pattern: FunctionPattern,
+    indent: str,
+    call_prefix: str,
+    helper_names: list[str],
+) -> list[str]:
+    """Rend la fonction principale (appels chaînés des _check_N)."""
+    lines: list[str] = []
+    lines.append(f"{indent}def {pattern.name}(self):")
+    lines.append(
+        f'{indent}{_INDENT}"""Refactored {pattern.name}."""'
+    )
+    for hname in helper_names:
+        lines.append(f"{indent}{_INDENT}if not {call_prefix}{hname}():")
+        lines.append(f"{indent}{_INDENT}{_INDENT}return False")
+    lines.append(f"{indent}{_INDENT}return True")
+    return lines
+
+
+def _append_source_block(
+    lines: list[str],
+    source: str,
+    indent: str,
+) -> None:
+    """Ajoute un bloc de code source (multi-lignes) ré-indenté."""
+    for src_line in source.splitlines():
+        if src_line.strip():
+            lines.append(f"{indent}{_INDENT}{src_line}")
+
+
+def _render_one_region(
+    region: Any,
+    hname: str,
+    index: int,
+    pattern: FunctionPattern,
+    indent: str,
+) -> list[str]:
+    """Rend un helper `_check_N` pour une région."""
+    lines: list[str] = []
+    lines.append("")
+    lines.append(f"{indent}def {hname}(self):")
+    lines.append(
+        f'{indent}{_INDENT}"""Region {index + 1} of {pattern.name}."""'
+    )
+
+    for inherited_src in region.inherited_setups:
+        _append_source_block(lines, inherited_src, indent)
+
+    if region.setup_source:
+        _append_source_block(lines, region.setup_source, indent)
+
+    for guard in region.guards:
+        lines.append(f"{indent}{_INDENT}if {guard.test_src}:")
+        lines.append(
+            f"{indent}{_INDENT}{_INDENT}return {guard.return_src}"
+        )
+
+    lines.append(f"{indent}{_INDENT}return True")
+    return lines
+
+
 def _render_regions_split(
     pattern: FunctionPattern,
     indent: str,
@@ -255,51 +317,20 @@ def _render_regions_split(
     helper. Ça peut introduire de la redondance mais garantit que
     chaque helper est exécutable indépendamment.
     """
-    lines: list[str] = []
     call_prefix = pattern.context.helper_call_prefix
-    n = len(pattern.regions)
-    helper_names = [f"_check_{i + 1}" for i in range(n)]
+    helper_names = [f"_check_{i + 1}" for i in range(len(pattern.regions))]
 
-    # --- Fonction principale ---
-    lines.append(f"{indent}def {pattern.name}(self):")
-    lines.append(
-        f'{indent}{_INDENT}"""Refactored {pattern.name}."""'
+    lines = _render_region_main(
+        pattern, indent, call_prefix, helper_names,
     )
-    for hname in helper_names:
-        lines.append(f"{indent}{_INDENT}if not {call_prefix}{hname}():")
-        lines.append(f"{indent}{_INDENT}{_INDENT}return False")
-    lines.append(f"{indent}{_INDENT}return True")
 
-    # --- Helpers par région ---
-    for i, (region, hname) in enumerate(zip(pattern.regions, helper_names)):
-        lines.append("")
-        lines.append(f"{indent}def {hname}(self):")
-        lines.append(
-            f'{indent}{_INDENT}"""Region {i + 1} of {pattern.name}."""'
+    for i, (region, hname) in enumerate(
+        zip(pattern.regions, helper_names)
+    ):
+        lines.extend(
+            _render_one_region(region, hname, i, pattern, indent)
         )
 
-        # Setups hérités (#29-ter)
-        for inherited_src in region.inherited_setups:
-            for inherited_line in inherited_src.splitlines():
-                if inherited_line.strip():
-                    lines.append(f"{indent}{_INDENT}{inherited_line}")
-
-        # Setup propre
-        if region.setup_source:
-            for setup_line in region.setup_source.splitlines():
-                if setup_line.strip():
-                    lines.append(f"{indent}{_INDENT}{setup_line}")
-
-        # Guards
-        for guard in region.guards:
-            lines.append(f"{indent}{_INDENT}if {guard.test_src}:")
-            lines.append(
-                f"{indent}{_INDENT}{_INDENT}return {guard.return_src}"
-            )
-
-        lines.append(f"{indent}{_INDENT}return True")
-
     return "\n".join(lines)
-
 
 __all__ = ["split_function"]
