@@ -1,7 +1,13 @@
 # Bench agentique — Guide et résultats
 
-**Dernière mise à jour** : 2026-10-11
-**Version** : v0.8.5
+**Dernière mise à jour** : 2026-10-13
+**Version** : v0.8.6 (post-#35, packages refactorés)
+
+> **Note** : depuis le chantier #35 (2026-10-13), `harness.py`,
+> `scorer.py`, `sandbox.py`, `workflow_orch.py`, `report.py` et
+> `run.py` sont des **packages** (dossier + sous-modules) au lieu de
+> fichiers uniques. Les imports externes sont inchangés grâce aux
+> `__init__.py` de réexport.
 
 ---
 
@@ -18,7 +24,7 @@ génération de code.
 - `src/forgecode/benchmarks/agentic/tasks/external_tests/*.py` — vérité terrain
 - `config/models*.json` — configs multi-modèles
 
-**Score** : pondéré sur 6 dimensions (voir `scorer.py`) :
+**Score** : pondéré sur 6 dimensions (voir `scorer/`) :
 
 | Critère | Poids | Description |
 |---|---|---|
@@ -145,6 +151,19 @@ make bench-clean          # Supprime TOUS les runs
 
 ---
 
+## 📊 Résultats — Bench multi-modèles (13 tâches, 2026-10-11)
+
+| Modèle | Moyenne | External pass | Énergie totale |
+|---|---|---|---|
+| `qwen2.5-coder:7b-instruct` | **0.893** | 12/13 | **16.8 Wh** |
+| `qwen2.5-coder:14b-instruct-q4_K_M` | 0.761 | 5/8 | 14.5 Wh |
+| `qwen2.5-coder:32b-instruct-q4_K_M` | 0.893 | 12/13 | 48.3 Wh |
+
+**Conclusion** : le **7b** offre le même score que le 32b pour
+**3× moins d'énergie** et **5× plus rapide**. Recommandé.
+
+---
+
 ## 🔋 Mesure de consommation énergétique
 
 ### Principe
@@ -242,33 +261,38 @@ cp config/models.json config/models_custom.json
 
 ---
 
-## 📚 Fichiers liés
+## 📚 Fichiers liés (packages depuis #35)
 
-| Fichier | Rôle |
-|---|---|
-| `harness.py` | Orchestration du bench |
-| `scorer.py` | Calcul du score |
-| `sandbox.py` | Exécution isolée (pytest) |
-| `workflow_orch.py` | Pipeline AgentOrchestrator |
-| `power_monitor.py` | Mesure énergie (NVML + TDP) |
-| `tasks/*.json` | Définition des tâches (13) |
-| `tasks/external_tests/*.py` | Vérité terrain |
-| `scripts/bench_compare.py` | Comparaison des runs |
+| Élément | Type | Rôle |
+|---|---|---|
+| `harness/` | package | Orchestration du bench (7 modules) |
+| `scorer/` | package | Calcul du score (7 modules) |
+| `sandbox/` | package | Exécution isolée pytest (7 modules) |
+| `workflow_orch/` | package | Pipeline AgentOrchestrator (8 modules) |
+| `report/` | package | Rendu markdown + alertes (6 modules) |
+| `run/` | package | CLI (8 modules) |
+| `workflow_llm.py` | module | Workflow LLM direct (découpé en place) |
+| `power_monitor.py` | module | Mesure énergie (NVML + TDP) |
+| `tasks/*.json` | data | Définition des tâches (13) |
+| `tasks/external_tests/*.py` | data | Vérité terrain |
+| `scripts/bench_compare.py` | script | Comparaison des runs |
 
 ---
 
 ## 🔗 Voir aussi
 
-- `docs/BUGS.md` — bugs connus (#31, #32, #33)
-- `docs/QUALITY.md` — quality gate
+- `docs/BUGS.md` — bugs connus (#31, #32, #33, #35)
+- `docs/QUALITY.md` — quality gate + politique xenon (0 bloc C)
 - `docs/CHANGELOG.md` — historique
+- `docs/BENCHMARK_AGENTIC.md` — benchmark agentique (détails)
 - `README.md` — vue d'ensemble
 
 ---
 
 ## 🎯 Prochaines étapes
 
-- **Bench complet 3 modèles** (7b + 14b + 32b)
-- **Comparaison énergétique** : 7b vs 14b vs 32b
+- **Bench complet 3 modèles** (7b + 14b + 32b) sur 13 tâches
+- **Comparaison énergétique** : 7b vs 14b vs 32b (déjà initiée)
 - **Documenter** la discrimination entre les modèles
 - **Dette #34** : `async_conversion` échoue sur le 7b (limite du modèle)
+- **Mini-bench de validation** post-#35 (voir dette ouverte)
