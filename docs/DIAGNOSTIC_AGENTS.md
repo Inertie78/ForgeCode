@@ -2,7 +2,14 @@
 
 **Date** : 2026-10-03
 **Branche** : `phase6-qualite-agents`
-**Statut** : Diagnostic terminé — corrections à venir
+**Statut** : Diagnostic terminé — corrections appliquées (voir fin du doc)
+
+> **Note de révision (2026-10-13)** : ce diagnostic a été **confirmé
+> post-#35** (chantier Xenon B partout, split de 16 fichiers). Les
+> 4 agents (debugger, reviewer, architect, analysis) sont toujours
+> sollicités selon les règles décrites ici. Les packages créés
+> (`planner_flow/steps_cleanup/`, `executor/review/`, etc.) ont été
+> refactorés en place sans changement de comportement.
 
 ---
 
