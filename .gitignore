@@ -67,3 +67,4 @@ src/forgecode/logs/
 src/forgecode/workspace/
 **/logs/*.log
 **/workspace/
+.venv.bak/
