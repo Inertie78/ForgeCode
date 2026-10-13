@@ -5,11 +5,9 @@
 from __future__ import annotations
 
 from forgecode.benchmarks.agentic.harness import CellSummaryAgentic
-from forgecode.benchmarks.agentic.report import (
-    _fmt_delta,
-    compute_alerts,
-)
+from forgecode.benchmarks.agentic.report import compute_alerts
 
+from forgecode.benchmarks.agentic.report.markdown import _fmt_delta
 
 # ============================================================================
 # HELPERS
