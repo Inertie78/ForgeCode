@@ -103,6 +103,87 @@ class WorkflowResult:
 # WORKFLOW
 # ---------------------------------------------------------------------------
 
+def _error_message(sandbox: SandboxResult) -> str:
+    """Message d'erreur normalisé extrait d'une SandboxResult."""
+    return sandbox.error or sandbox.stderr or sandbox.stdout or "unknown"
+
+
+async def _run_tester_fix_loop(
+    llm: LLMProtocol,
+    code: str,
+    tests: str,
+    external_tests: str,
+    sandbox: SandboxResult,
+    steps: list[WorkflowStep],
+    *,
+    max_attempts: int,
+    sandbox_timeout_s: float,
+    system_prompt: str,
+) -> tuple[str, SandboxResult]:
+    """
+    Boucle tester_fix : corrige les TESTS tant que la sandbox échoue.
+
+    Returns:
+        (tests_finaux, sandbox_finale)
+    """
+    for _ in range(max_attempts):
+        if sandbox.passed:
+            break
+
+        tests = await run_tester_fix(
+            llm, code, tests, _error_message(sandbox),
+            system_prompt=system_prompt,
+        )
+        step = WorkflowStep(STEP_TESTER_FIX, code=tests)
+        steps.append(step)
+
+        sandbox = await run_code(
+            code, tests, external_tests,
+            timeout_s=sandbox_timeout_s,
+        )
+        step.sandbox = sandbox
+
+    return tests, sandbox
+
+
+async def _run_debugger_loop(
+    llm: LLMProtocol,
+    code: str,
+    tests: str,
+    external_tests: str,
+    sandbox: SandboxResult,
+    steps: list[WorkflowStep],
+    *,
+    max_attempts: int,
+    sandbox_timeout_s: float,
+    system_prompt: str,
+) -> tuple[str, SandboxResult]:
+    """
+    Boucle debugger : corrige le CODE tant que la sandbox échoue.
+
+    Returns:
+        (code_final, sandbox_finale)
+    """
+    for _ in range(max_attempts):
+        if sandbox.passed:
+            break
+
+        code = await run_debugger(
+            llm, code, tests, _error_message(sandbox),
+            system_prompt=system_prompt,
+        )
+        step = WorkflowStep(STEP_DEBUGGER, code=code)
+        steps.append(step)
+
+        sandbox = await run_code(
+            code, tests, external_tests,
+            timeout_s=sandbox_timeout_s,
+        )
+        step.sandbox = sandbox
+
+    return code, sandbox
+
+
 async def _run_sandbox_with_retries(
     llm: LLMProtocol,
     code: str,
@@ -124,16 +205,6 @@ async def _run_sandbox_with_retries(
         2. Tester_fix (si tests échouent) : corrige les TESTS
         3. Debugger (si toujours échec) : corrige le CODE
 
-    Args:
-        llm                     : backend LLM
-        code                    : code initial
-        tests                   : tests initiaux
-        external_tests          : tests externes (vérité terrain)
-        max_tester_fix_attempts : itérations tester_fix
-        max_debug_attempts      : itérations debugger
-        sandbox_timeout_s       : timeout sandbox
-        steps                   : liste de steps à enrichir (in-place)
-
     Returns:
         (code_final, tests_finaux, sandbox_finale)
     """
@@ -142,47 +213,19 @@ async def _run_sandbox_with_retries(
         timeout_s=sandbox_timeout_s,
     )
 
-    # --- Tester_fix ---
-    for _ in range(max_tester_fix_attempts):
-        if sandbox.passed:
-            break
-        error_msg = (
-            sandbox.error or sandbox.stderr or sandbox.stdout or "unknown"
-        )
+    tests, sandbox = await _run_tester_fix_loop(
+        llm, code, tests, external_tests, sandbox, steps,
+        max_attempts=max_tester_fix_attempts,
+        sandbox_timeout_s=sandbox_timeout_s,
+        system_prompt=tester_fix_prompt,
+    )
 
-        tests = await run_tester_fix(
-            llm, code, tests, error_msg,
-            system_prompt=tester_fix_prompt,
-        )
-
-        step = WorkflowStep(STEP_TESTER_FIX, code=tests)
-        steps.append(step)
-        sandbox = await run_code(
-            code, tests, external_tests,
-            timeout_s=sandbox_timeout_s,
-        )
-        step.sandbox = sandbox
-
-    # --- Debugger ---
-    for _ in range(max_debug_attempts):
-        if sandbox.passed:
-            break
-        error_msg = (
-            sandbox.error or sandbox.stderr or sandbox.stdout or "unknown"
-        )
-
-        code = await run_debugger(
-            llm, code, tests, error_msg,
-            system_prompt=debugger_prompt,
-        )
-
-        step = WorkflowStep(STEP_DEBUGGER, code=code)
-        steps.append(step)
-        sandbox = await run_code(
-            code, tests, external_tests,
-            timeout_s=sandbox_timeout_s,
-        )
-        step.sandbox = sandbox
+    code, sandbox = await _run_debugger_loop(
+        llm, code, tests, external_tests, sandbox, steps,
+        max_attempts=max_debug_attempts,
+        sandbox_timeout_s=sandbox_timeout_s,
+        system_prompt=debugger_prompt,
+    )
 
     return code, tests, sandbox
 
