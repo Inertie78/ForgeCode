@@ -215,6 +215,26 @@ def _render_task_verdicts(cells: list[CellSummary]) -> str:
 # ---------------------------------------------------------------------------
 
 
+def _filter_valid_cells(
+    cells: list[CellSummary],
+    backend: str,
+    n_gpu_layers: Optional[int] = None,
+) -> list[CellSummary]:
+    """
+    Filtre les cellules : backend, éventuellement n_gpu_layers,
+    puis ne garde que les valides (0 erreur, au moins 1 run).
+    """
+    subset = [c for c in cells if c.backend == backend]
+    if n_gpu_layers is not None:
+        subset = [c for c in subset if c.n_gpu_layers == n_gpu_layers]
+    return [c for c in subset if c.n_errors == 0 and c.n_runs > 0]
+
+
+def _mean_of(cells: list[CellSummary], attr: str) -> float:
+    """Moyenne d'un attribut sur une liste non vide."""
+    return sum(getattr(c, attr) for c in cells) / len(cells)
+
+
 def _aggregate_by_backend(
     cells: list[CellSummary],
     backend: str,
@@ -224,11 +244,8 @@ def _aggregate_by_backend(
     Agrège les métriques d'un backend (et éventuellement d'une
     variante n_gpu_layers) sur toutes les tâches.
     """
-    subset = [c for c in cells if c.backend == backend]
-    if n_gpu_layers is not None:
-        subset = [c for c in subset if c.n_gpu_layers == n_gpu_layers]
+    valid = _filter_valid_cells(cells, backend, n_gpu_layers)
 
-    valid = [c for c in subset if c.n_errors == 0 and c.n_runs > 0]
     if not valid:
         return {
             "score_mean": 0.0,
@@ -239,13 +256,12 @@ def _aggregate_by_backend(
         }
 
     return {
-        "score_mean": sum(c.score_mean for c in valid) / len(valid),
-        "latency_mean_s": sum(c.latency_mean_s for c in valid) / len(valid),
-        "tokens_per_s_mean": sum(c.tokens_per_s_mean for c in valid) / len(valid),
-        "vram_peak_mean_mb": sum(c.vram_peak_mean_mb for c in valid) / len(valid),
+        "score_mean": _mean_of(valid, "score_mean"),
+        "latency_mean_s": _mean_of(valid, "latency_mean_s"),
+        "tokens_per_s_mean": _mean_of(valid, "tokens_per_s_mean"),
+        "vram_peak_mean_mb": _mean_of(valid, "vram_peak_mean_mb"),
         "n_cells": len(valid),
     }
-
 
 def _render_global_verdict(cells: list[CellSummary]) -> str:
     """Verdict global : comparaison backend par backend."""
