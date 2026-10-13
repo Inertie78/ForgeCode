@@ -43,7 +43,7 @@ class TestBuildOrchestrator:
                 )
 
         monkeypatch.setattr(
-            "forgecode.benchmarks.agentic.workflow_orch.load_models_from_config",
+            "forgecode.benchmarks.agentic.workflow_orch.bootstrap.load_models_from_config",
             lambda path: FakeManager(),
         )
         with pytest.raises(RuntimeError, match="No current model configured"):
@@ -65,7 +65,7 @@ class TestBuildOrchestrator:
                 return None
 
         monkeypatch.setattr(
-            "forgecode.benchmarks.agentic.workflow_orch.load_models_from_config",
+            "forgecode.benchmarks.agentic.workflow_orch.bootstrap.load_models_from_config",
             lambda path: FakeManager(),
         )
 
