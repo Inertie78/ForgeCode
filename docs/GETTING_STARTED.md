@@ -50,7 +50,7 @@ forge version
 
 Attendu :
 ```
-ForgeCode 0.7.0
+ForgeCode 0.8.5
 Python 3.11.x
 ```
 
@@ -127,7 +127,11 @@ forge benchmark --list-specs
 # Une seule tâche, un seul run (debug)
 forge benchmark --task algo --runs 1
 
-# Benchmark complet (6 tâches × 3 runs)
+# Benchmark par catégorie (via Makefile)
+make bench-quick-tasks    # 3 tâches rapides (~5 min)
+make bench-refactor       # 4 tâches de refactoring (~20 min)
+
+# Benchmark complet (13 tâches × 3 runs)
 forge benchmark --mode orch --runs 3
 ```
 
@@ -145,18 +149,30 @@ forge rank
 ### 6.1 Tests
 
 ```bash
-make test              # tous les tests
+make test              # tous les tests (2611)
 pytest -q              # idem
 pytest tests/core/     # un dossier
 pytest -k "test_config"  # pattern
 ```
 
-### 6.2 Lint
+### 6.2 Lint et qualité
 
 ```bash
+make quality           # suite complète : lint + complexity + maintainability + size + test
 make lint              # pylint 10.00/10
-make complexity        # radon + xenon
+make complexity        # radon + xenon (0 bloc C — dette #35 résolue)
+make maintainability   # radon mi
+make size              # radon raw
 ```
+
+**État qualité du projet** (2026-10-13) :
+
+| Métrique | Valeur |
+|---|---|
+| Blocs xenon > B | **0** |
+| pylint | **10.00/10** |
+| pyright | **0 erreur** |
+| Tests | **2611 passed** |
 
 ### 6.3 Pre-commit
 
@@ -176,7 +192,7 @@ ForgeCode/
 │   ├── chat/            # chat interactif
 │   ├── agents/          # agents + orchestrator
 │   ├── tools/           # outils (ast, patch, git, web, system)
-│   ├── benchmarks/      # benchmarks
+│   ├── benchmarks/      # benchmarks (agentic, simple, ranking)
 │   ├── core/            # config, logger, événements
 │   ├── models/          # backends LLM + sélection
 │   ├── memory/          # mémoire court terme
@@ -193,6 +209,11 @@ ForgeCode/
 ├── Makefile
 └── pyproject.toml
 ```
+
+**Note (post-#35)** : de nombreux modules sont désormais des **packages**
+(`benchmarks/agentic/sandbox/`, `scorer/`, `workflow_orch/`, `harness/`,
+`report/`, `run/`, etc.) pour respecter la politique xenon B. Les imports
+externes restent identiques grâce aux `__init__.py` de réexport.
 
 ---
 
