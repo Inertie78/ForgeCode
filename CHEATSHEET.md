@@ -6,7 +6,7 @@ Commandes utiles au quotidien. À garder sous la main.
 
 ## Tests
 
-`/`/`bash
+```
 # Suite complète (~5 min)
 pytest
 
@@ -33,13 +33,13 @@ pytest tests/e2e/ -v
 
 # Bench de régression (temps)
 python scripts/bench_tests.py
-`/`/`
+```
 
 ---
 
 ## Qualité
 
-`/`/`bash
+```
 # Pre-commit (les 7 hooks)
 pre-commit run --all-files
 
@@ -57,13 +57,13 @@ ruff check src/forgecode/
 
 # Black (formatage)
 black src/forgecode/ tests/
-`/`/`
+```
 
 ---
 
 ## Chat interactif
 
-`/`/`bash
+```
 # Lancer le chat (mode interactif)
 python -m forgecode chat
 
@@ -72,11 +72,11 @@ python -m forgecode chat --auto
 
 # Ou via l'entry point (si installé)
 forgecode chat
-`/`/`
+```
 
 ### Slash commands
 
-`/`/`
+```
 /help              Aide globale
 /reset             Réinitialise la session
 /clear             Efface l'écran
@@ -88,35 +88,105 @@ forgecode chat
 /plan              Affiche le plan courant
 /auto <prompt>     Lance en mode autonome
 /exit              Quitte
-`/`/`
+```
 
 ---
 
 ## Modèles
 
-`/`/`bash
-# Lister les modèles Ollama
+### Installation (première fois)
+
+```
+# Modèles Ollama (principaux)
+ollama pull qwen2.5-coder:14b       # ~9 Go    (planner, architect)
+ollama pull deepseek-coder-v2:16b   # ~10 Go   (coding)
+ollama pull deepseek-r1:14b         # ~9 Go    (reasoning, debugger, analysis)
+ollama pull deepseek-r1:7b          # ~4,7 Go  (reasoning_light)
+ollama pull phi3:medium             # ~7 Go    (fallback)
+
+# Embeddings (pour RAG / Continue.dev)
+ollama pull nomic-embed-text        # ~300 Mo
+
+# Le reviewer tourne en llama.cpp (pas Ollama) :
+# GGUF déjà présent : /home/inertie/models/gguf/Llama-3.1-8B-Instruct-Q4_K_M.gguf
+```
+
+### Vérification
+
+```
+# Modèles installés
 ollama list
 
-# Charger un modèle Ollama
-ollama pull llama3.1:8b
-ollama pull qwen2.5-coder:7b
+# Modèles actuellement chargés en VRAM
+ollama ps
 
-# Tester un modèle en direct
-ollama run llama3.1:8b "Dis bonjour"
-
-# Vérifier la VRAM utilisée
+# VRAM disponible
 nvidia-smi
 
-# Surveiller la VRAM en continu
+# Surveiller la VRAM
 watch -n 1 nvidia-smi
-`/`/`
+```
+
+### Test rapide
+
+```
+# Planner (JSON)
+ollama run qwen2.5-coder:14b "Generate a JSON plan to rename foo to bar"
+
+# Coding
+ollama run deepseek-coder-v2:16b "Écris une fonction factorielle en Python"
+
+# Debugger (reasoning)
+ollama run deepseek-r1:14b "Debug this: def add(a, b): return a - b"
+
+# Fallback léger
+ollama run phi3:medium "Say hello"
+
+# Forcer le déchargement d'un modèle
+curl http://localhost:11434/api/generate \
+     -d '{"model": "qwen2.5-coder:14b", "keep_alive": 0}'
+```
+
+### Config ForgeCode
+
+Le fichier `config/forgecode.models.json` mappe les rôles aux modèles :
+
+| Rôle | Modèle | Backend | Taille | Tier |
+|------|--------|---------|--------|------|
+| planner | qwen2.5-coder:14b | ollama | ~9 Go | heavy |
+| coding | deepseek-coder-v2:16b | ollama | ~10 Go | heavy |
+| reasoning | deepseek-r1:14b | ollama | ~9 Go | heavy |
+| reasoning_light | deepseek-r1:7b | ollama | ~4,7 Go | core |
+| debugger | deepseek-r1:14b | ollama | ~9 Go | heavy |
+| analysis | deepseek-r1:14b | ollama | ~9 Go | heavy |
+| reviewer | llama3.1-8b GGUF | llama_cpp | ~5 Go | core |
+| architect | qwen2.5-coder:14b | ollama | ~9 Go | heavy |
+| fallback | phi3:medium | ollama | ~7 Go | ephemeral |
+
+**Note VRAM** : la politique mono-instance d'Ollama fait qu'un
+seul modèle Ollama est chargé à la fois. Le reviewer (llama.cpp)
+avec `n_ctx=8192` prend ~6 Go → **ne peut pas cohabiter** avec
+un 14B Ollama (~9 Go) : 9 + 6 = 15 Go → **dépasse les 12 Go**
+de la RTX 3060. Le `ModelManager` gère l'éviction automatique.
+
+### Mapping agents → modèles
+
+| Agent | Rôle utilisé | Modèle réel |
+|-------|--------------|-------------|
+| PlannerAgent | planner | qwen2.5-coder:14b |
+| CodingAgent | coding | deepseek-coder-v2:16b |
+| DebuggerAgent | debugger | deepseek-r1:14b |
+| ReviewerAgent | reviewer | llama3.1-8b (llama.cpp) |
+| ReviewerStrictAgent | reviewer | llama3.1-8b (llama.cpp) |
+| ArchitectAgent | architect | qwen2.5-coder:14b |
+| AnalysisAgent | analysis | deepseek-r1:14b |
+| Fallback général | fallback | phi3:medium |
 
 ---
 
 ## Benchmarks
 
-`/`/`bash
+```
 # Bench simple (plan, code, review)
 python -m forgecode.benchmarks.simple.run
 
@@ -132,13 +202,13 @@ python -m forgecode.benchmarks.ranking.run
 # Lister les specs disponibles
 python -m forgecode.benchmarks.agentic.run --list-specs
 python -m forgecode.benchmarks.agentic.run --list-tasks
-`/`/`
+```
 
 ---
 
 ## Configuration
 
-`/`/`bash
+```
 # Voir la config active
 python -m forgecode config
 
@@ -146,16 +216,16 @@ python -m forgecode config
 python -m forgecode config --json
 
 # Fichiers de config
-cat config/forgecode.models.json     # modèles (à créer si absent)
+cat config/forgecode.models.json     # modèles
 cat config/settings.json              # runtime
 cat .env.dev                          # env dev
-`/`/`
+```
 
 ---
 
 ## Git (workflow projet)
 
-`/`/`bash
+```
 # État
 git status
 git log --oneline -5
@@ -170,11 +240,11 @@ git commit -m "feat(scope): description courte
 
 # Push
 git push origin master
-`/`/`
+```
 
 ### Convention de commit
 
-`/`/`
+```
 feat(scope): nouvelle fonctionnalité
 fix(scope): correction de bug
 docs(scope): documentation
@@ -182,7 +252,7 @@ chore(scope): tâche de maintenance
 test(scope): ajout de tests
 refactor(scope): refactoring sans changement de comportement
 ci: configuration CI
-`/`/`
+```
 
 Scopes courants : `context`, `agents`, `tools`, `memory`, `bench`, `cli`, `docs`, `lint`.
 
@@ -192,7 +262,7 @@ Scopes courants : `context`, `agents`, `tools`, `memory`, `bench`, `cli`, `docs`
 
 ### Un test E2E échoue
 
-`/`/`bash
+```
 # Reproduire en isolé avec verbose
 python test_forgecode_automated.py --test filesystem -v
 
@@ -201,11 +271,11 @@ cat workspace/test_report.json | jq '.failed_tests'
 
 # Vérifier la VRAM pendant l'exécution
 watch -n 1 nvidia-smi
-`/`/`
+```
 
 ### Un modèle ne se charge pas
 
-`/`/`bash
+```
 # Vérifier Ollama
 systemctl status ollama
 ollama list
@@ -215,29 +285,29 @@ nvidia-smi
 
 # Forcer le déchargement d'Ollama
 curl http://localhost:11434/api/generate \
-     -d '{"model": "llama3.1:8b", "keep_alive": 0}'
-`/`/`
+     -d '{"model": "qwen2.5-coder:14b", "keep_alive": 0}'
+```
 
 ### Pre-commit échoue
 
-`/`/`bash
+```
 # Voir les hooks qui échouent
 pre-commit run --all-files --verbose
 
 # Le hook a corrigé un fichier → re-add et re-commit
 git add -A
 git commit -m "..."
-`/`/`
+```
 
 ### Pylint n'est pas à 10/10
 
-`/`/`bash
+```
 # Voir les messages
 pylint src/forgecode/ --output-format=json2 | jq
 
 # Fixer le fichier coupable
 pylint src/forgecode/mon_fichier.py
-`/`/`
+```
 
 ---
 

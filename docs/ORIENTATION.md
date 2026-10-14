@@ -30,6 +30,34 @@ locaux (Ollama, llama.cpp).
 
 ---
 
+## Machines
+
+**Machine principale** : PC fixe (Debian 12, Ryzen 5 7600X, RTX 3060
+12 Go, 61 Go RAM). C'est ici que le projet est développé, testé et
+utilisé.
+
+Voir `docs/MACHINES.md` pour la config complète (9 modèles, VRAM,
+Ollama, llama.cpp, Continue.dev).
+
+**Modèles principaux** (rôles → modèles réels) :
+
+| Rôle | Modèle |
+|------|--------|
+| planner | qwen2.5-coder:14b |
+| coding | deepseek-coder-v2:16b |
+| debugger | deepseek-r1:14b |
+| analysis | deepseek-r1:14b |
+| reviewer | llama3.1-8b GGUF (llama.cpp) |
+| architect | qwen2.5-coder:14b |
+| fallback | phi3:medium |
+
+**Context window** :
+
+- Modèles Ollama : `num_ctx = 4096` par défaut (8192 possible)
+- Reviewer llama.cpp : `n_ctx = 8192` (tourne en prod)
+
+---
+
 ## Entrées principales
 
 ### Pour lancer ForgeCode
@@ -129,7 +157,7 @@ détectable immédiatement.
 
 ### Tests
 
-`/`/`bash
+```bash
 # Suite complète
 pytest
 
@@ -138,25 +166,25 @@ pytest -x --ignore=tests/e2e
 
 # Une catégorie
 pytest tests/core/ -v
-`/`/`
+```
 
 ### Bench
 
-`/`/`bash
+```bash
 # Bench simple (LLM direct)
 python -m forgecode.benchmarks.simple.run
 
 # Bench agentique
 python -m forgecode.benchmarks.agentic.run --list-specs
 python -m forgecode.benchmarks.agentic.run --spec <id> --task <id>
-`/`/`
+```
 
 ### Chat
 
-`/`/`bash
+```bash
 python -m forgecode chat
 python -m forgecode chat --auto
-`/`/`
+```
 
 Voir `CHEATSHEET.md` pour plus de commandes.
 

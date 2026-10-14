@@ -38,6 +38,14 @@ compréhension du projet. À faire **une fois le bloc 6 fini**.
   - Budget tokens par requête
   - **Temps** : 30 min
 
+- [x] **`docs/VSCODE_SETUP.md`** : config Continue.dev + Ollama
+  - Installation Continue.dev
+  - Config chat (qwen2.5-coder:14b ou deepseek-coder-v2:16b)
+  - Config autocomplete (qwen2.5-coder:1.5b, à installer)
+  - Config embeddings (nomic-embed-text)
+  - Politique VRAM (mono-instance)
+  - **Temps** : 1h
+
 ### Outillage
 
 - [ ] **`make smoke`** : test rapide < 30s
