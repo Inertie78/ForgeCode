@@ -82,6 +82,19 @@ Objectif : piocher selon les besoins réels. Ordre = ratio valeur/effort.
 
 ---
 
+## Blocs hors vague (activation conditionnelle)
+
+| Bloc | Titre | Durée | Condition d'activation |
+|------|-------|-------|----------------------|
+| 28 | Self-Improve Workflow | 20h | Après vague B, décision explicite |
+
+**Bloc 28 — Self-Improve Workflow** :
+Permet à ForgeCode de s'améliorer lui-même sur des tâches spécifiées,
+avec review humaine obligatoire. Documenté dans `docs/suivi/bloc_28/`.
+**Non activé** tant que la vague B n'est pas terminée.
+
+---
+
 ## Décisions actées
 
 - **Ordre de lecture** : chantiers strictement séquentiels, un commit atomique par chantier
