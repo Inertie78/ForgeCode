@@ -1,4 +1,4 @@
-# tests/agents/orchestrator/executor/retry/test_retry_loop_ast_edit.py
+# tests/agents/orchestrator/executor/test_retry_loop_ast_edit.py
 
 """Tests que retry_loop traite ast_edit comme un edit."""
 

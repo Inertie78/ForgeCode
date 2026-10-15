@@ -1,4 +1,4 @@
-# tests/test_chat_modes.py
+# tests/cli/test_chat_modes.py
 
 import pytest
 from forgecode.chat.core.chat_modes import handle_auto_mode, handle_normal_mode

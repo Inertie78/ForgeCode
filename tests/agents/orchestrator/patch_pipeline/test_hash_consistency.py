@@ -1,3 +1,4 @@
+# tests/agents/orchestrator/patch_pipeline/test_hash_consistency.py
 """Tests de cohérence entre les hashs de generate_patch et hash_file."""
 
 from __future__ import annotations

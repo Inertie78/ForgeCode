@@ -1,3 +1,4 @@
+# tests/benchmarks/ranking/test_canonical.py
 """Tests pour canonical_id et la jointure (canonical_id, backend, device)."""
 
 from forgecode.benchmarks.ranking.loader import (

@@ -1,3 +1,5 @@
+# cli/commands/rank.py
+
 """
 Commande ``forge rank`` — classement pondéré des modèles.
 

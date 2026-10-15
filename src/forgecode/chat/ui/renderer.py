@@ -1,4 +1,4 @@
-# cli/ui/renderer.py
+# chat/ui/renderer.py
 
 from __future__ import annotations
 

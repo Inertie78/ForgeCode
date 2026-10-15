@@ -1,4 +1,4 @@
-# cli/core/input_utils.py
+# chat/core/input_utils.py
 
 from __future__ import annotations
 

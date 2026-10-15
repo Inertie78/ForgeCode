@@ -1,4 +1,4 @@
-# tests/test_react_loop.py
+# tests/agents/test_react_loop.py
 
 import pytest
 from forgecode.agents.react.react_loop import ReActLoop

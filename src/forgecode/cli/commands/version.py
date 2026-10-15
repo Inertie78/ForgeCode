@@ -1,3 +1,5 @@
+# cli/commands/version.py
+
 """
 Commande ``forge version`` — affiche la version de ForgeCode.
 """

@@ -1,4 +1,4 @@
-# tools/ast/reader.py
+# tests/tools/test_file_reader.py
 
 from __future__ import annotations
 import aiofiles

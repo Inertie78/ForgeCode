@@ -1,3 +1,5 @@
+# core/startup.py
+
 from .prompt_validator import PromptValidator
 
 def validate_prompts_or_exit():

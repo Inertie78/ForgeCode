@@ -1,4 +1,4 @@
-# tests/test_autonomous_templates.py
+# tests/agents/test_autonomous_templates.py
 
 from forgecode.utils.templates.engine import TemplateEngine
 

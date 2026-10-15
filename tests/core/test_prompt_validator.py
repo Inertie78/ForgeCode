@@ -1,4 +1,4 @@
-# tests/test_prompt_validator.py
+# tests/core/test_prompt_validator.py
 
 from forgecode.core.prompt_validator import PromptValidator
 from pathlib import Path

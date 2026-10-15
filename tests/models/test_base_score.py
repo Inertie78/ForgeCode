@@ -1,4 +1,4 @@
-# tests/test_base_score.py
+# tests/models/test_base_score.py
 
 from forgecode.models.selection.scoring.base_score import BaseScore
 

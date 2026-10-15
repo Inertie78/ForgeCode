@@ -1,4 +1,4 @@
-# cli/commands/model_commands.py
+# chat/commands/model_commands.py
 
 from __future__ import annotations
 from pathlib import Path

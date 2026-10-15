@@ -1,4 +1,4 @@
-# tests/test_llama_call_adapter.py
+# tests/models/test_llama_call_adapter.py
 
 import pytest
 from forgecode.models.backends.llama_cpp.call_adapter import LlamaCppCaller

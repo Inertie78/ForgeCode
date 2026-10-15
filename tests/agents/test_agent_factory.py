@@ -1,4 +1,4 @@
-# tests/test_agent_factory.py
+# tests/agents/test_agent_factory.py
 
 from forgecode.agents.orchestrator.agent_factory import AgentFactory
 

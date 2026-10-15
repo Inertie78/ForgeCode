@@ -1,4 +1,4 @@
-# tests/test_react_parser.py
+# tests/agents/test_react_parser.py
 
 import pytest
 from forgecode.agents.react.parser import ReactParser

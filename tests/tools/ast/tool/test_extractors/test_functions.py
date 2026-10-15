@@ -1,4 +1,4 @@
-# tests/tools/ast/tool/extractors/test_functions.py
+# tests/tools/ast/tool/test_extractors/test_functions.py
 
 from forgecode.tools.ast.tool.extractors.functions import extract_functions
 

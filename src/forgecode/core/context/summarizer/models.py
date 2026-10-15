@@ -1,3 +1,5 @@
+# core/context/summarizer/models.py
+
 """Data model and configuration for the hybrid summarizer.
 
 Kept free of any extraction logic so that downstream consumers

@@ -1,4 +1,4 @@
-# tests/test_react_templates.py
+# tests/agents/test_react_templates.py
 
 from forgecode.agents.react.templates import ReactTemplateEngine
 

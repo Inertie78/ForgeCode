@@ -1,4 +1,4 @@
-# tests/test_task_score.py
+# tests/models/test_task_score.py
 
 from forgecode.models.selection.scoring.task_score import TaskScore
 

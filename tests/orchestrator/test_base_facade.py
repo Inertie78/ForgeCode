@@ -1,4 +1,4 @@
-# tests/agents/orchestrator/test_base_facade.py
+# tests/orchestrator/test_base_facade.py
 
 from __future__ import annotations
 

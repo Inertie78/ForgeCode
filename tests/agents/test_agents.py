@@ -1,4 +1,4 @@
-# tests/test_agents.py
+# tests/agents/test_agents.py
 
 import pytest
 from forgecode.agents.specialized.coding_agent import CodingAgent

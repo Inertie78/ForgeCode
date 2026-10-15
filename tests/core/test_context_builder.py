@@ -1,4 +1,4 @@
-# tests/test_context_builder.py
+# tests/core/test_context_builder.py
 
 from forgecode.core.context.context_builder import ContextBuilder, ContextFile
 

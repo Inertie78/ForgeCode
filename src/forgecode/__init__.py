@@ -1,3 +1,5 @@
+# __init__.py
+
 """
 ForgeCode — Système d'outils agentiques pour assistants IA locaux.
 """

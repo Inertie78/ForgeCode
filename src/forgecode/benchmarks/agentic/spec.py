@@ -1,4 +1,4 @@
-# src/forgecode/benchmarks/agentic/spec.py
+# benchmarks/agentic/spec.py
 
 """
 Spécifications déclaratives des LLMs à benchmarker.

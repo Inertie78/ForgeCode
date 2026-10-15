@@ -1,4 +1,5 @@
-# prompts/react/agent/__init__.py
+# prompts/react/agents/__init__.py
+
 """
 Prompts package (react agent)
 """

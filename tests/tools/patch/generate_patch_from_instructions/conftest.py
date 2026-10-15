@@ -1,4 +1,4 @@
-# tests/tools/generate_patch_from_instructions/conftest.py
+# tests/tools/patch/generate_patch_from_instructions/conftest.py
 
 from __future__ import annotations
 

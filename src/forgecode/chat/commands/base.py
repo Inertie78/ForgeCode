@@ -1,4 +1,4 @@
-# cli/commands/base.py
+# chat/commands/base.py
 
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-# cli/chat_modes.py
+# chat/core/chat_modes.py
 
 from __future__ import annotations
 

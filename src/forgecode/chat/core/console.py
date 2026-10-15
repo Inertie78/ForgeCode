@@ -1,4 +1,4 @@
-# cli/core/console.py
+# chat/core/console.py
 
 from __future__ import annotations
 

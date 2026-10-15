@@ -1,4 +1,4 @@
-# tests/test_model_registry.py
+# tests/models/test_model_registry.py
 
 from forgecode.models.core.model_registry import ModelRegistry
 from forgecode.models.core.base import LLMConfig

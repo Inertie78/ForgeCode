@@ -1,4 +1,4 @@
-# tests/test_ast_diff.py
+# tests/tools/test_ast_diff.py
 
 from forgecode.tools.ast.diff import DiffGenerator
 

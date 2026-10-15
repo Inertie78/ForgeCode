@@ -1,4 +1,4 @@
-# tests/tools/generate_patch_from_instructions/test_llm_output_cleaner.py
+# tests/tools/patch/generate_patch_from_instructions/test_llm_output_cleaner.py
 
 from __future__ import annotations
 

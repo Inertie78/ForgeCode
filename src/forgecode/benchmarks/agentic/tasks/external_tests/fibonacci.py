@@ -1,6 +1,6 @@
-# pylint: disable=import-error  # module 'solution' injecté dynamiquement
 # benchmarks/agentic/tasks/external_tests/fibonacci.py
 
+# pylint: disable=import-error  # module 'solution' injecté dynamiquement
 # pyright: reportMissingImports=false
 
 """Tests externes pour la task fibonacci (vérité terrain)."""

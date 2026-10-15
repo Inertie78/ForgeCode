@@ -1,4 +1,4 @@
-# tests/tools/ast/tool/extractors/test_symbol_finder.py
+# tests/tools/ast/tool/test_extractors/test_symbol_finder.py
 
 from forgecode.tools.ast.tool.extractors.symbol_finder import find_symbol
 

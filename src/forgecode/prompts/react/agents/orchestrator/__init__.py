@@ -1,4 +1,5 @@
-# prompts/react/agent/orchestrator/__init__.py
+# prompts/react/agents/orchestrator/__init__.py
+
 """
 Prompts package (react agent orchestrator)
 """

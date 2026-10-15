@@ -1,3 +1,5 @@
+# cli/commands/chat.py
+
 """
 Commande ``forge chat`` — chat interactif ForgeCode.
 """

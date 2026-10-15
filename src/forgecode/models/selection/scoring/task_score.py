@@ -1,4 +1,4 @@
-# models/scoring/task_score.py
+# models/selection/scoring/task_score.py
 
 class TaskScore:
     TASK_WEIGHTS = {

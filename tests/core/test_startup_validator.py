@@ -1,4 +1,4 @@
-# test_startup_validator.py
+# tests/core/test_startup_validator.py
 
 from forgecode.agents.orchestrator.startup_validator import StartupValidator
 

@@ -1,4 +1,4 @@
-# tests/test_ollama_model.py
+# tests/models/test_ollama_model.py
 
 import pytest
 from forgecode.models.backends.ollama.ollama_model import OllamaLLM

@@ -1,3 +1,5 @@
+# benchmarks/agentic/tasks/external_tests/conftest.py
+
 """Configuration pytest pour les tests externes.
 
 Ce dossier contient des fichiers de tests qui seront copiés dans le

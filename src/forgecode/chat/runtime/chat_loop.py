@@ -1,4 +1,4 @@
-# cli/runtime/chat_loop.py
+# chat/runtime/chat_loop.py
 
 from __future__ import annotations
 

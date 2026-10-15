@@ -1,4 +1,4 @@
-# tests/tools/ast/tool/code_mapper/test_mapper.py
+# tests/tools/ast/tool/test_code_mapper/test_mapper.py
 
 from pathlib import Path
 

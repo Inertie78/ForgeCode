@@ -1,4 +1,4 @@
-# tests/test_all_prompts.py
+# tests/cli/test_all_prompts.py
 
 from forgecode.core.prompt_validator import PromptValidator
 

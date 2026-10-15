@@ -1,4 +1,4 @@
-# tests/test_selector.py
+# tests/models/test_selector.py
 
 from forgecode.models.selection.scoring.selector import ModelSelector
 

@@ -1,6 +1,6 @@
-# pylint: disable=import-error  # module 'solution' injecté dynamiquement
-# benchmarks/agentic/external_tests/algo.py
+# benchmarks/agentic/tasks/external_tests/algo.py
 
+# pylint: disable=import-error  # module 'solution' injecté dynamiquement
 # pyright: reportMissingImports=false
 
 """Tests externes (vérité terrain) pour la task algo (quicksort)."""

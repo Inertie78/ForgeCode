@@ -1,3 +1,5 @@
+# __main__.py
+
 """
 Point d'entrée : ``python -m forgecode``.
 """

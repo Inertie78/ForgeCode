@@ -1,4 +1,4 @@
-# tests/test_reviewer_strict.py
+# tests/agents/test_reviewer_strict.py
 
 import pytest
 from forgecode.agents.specialized.reviewer_strict import ReviewerStrictAgent

@@ -1,1 +1,1 @@
-# cli/ui/__init__.py
+# chat/ui/__init__.py

@@ -1,4 +1,4 @@
-# tests/test_config_loader.py
+# tests/core/test_config_loader.py
 
 import pytest
 from pathlib import Path

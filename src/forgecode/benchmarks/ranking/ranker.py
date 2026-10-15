@@ -1,4 +1,4 @@
-# src/forgecode/benchmarks/ranking/ranker.py
+# benchmarks/ranking/ranker.py
 
 """
 Calcul du classement pondéré + recommandations par profil.

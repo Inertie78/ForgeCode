@@ -1,4 +1,4 @@
-# tests/test_autonomous_refactor_detector.py
+# tests/agents/test_autonomous_refactor_detector.py
 
 from forgecode.agents.autonomous.refactor_detector import RefactorDetector
 

@@ -1,3 +1,5 @@
+# core/context/summarizer/__init__.py
+
 """Hybrid summarizer package.
 
 Public API:

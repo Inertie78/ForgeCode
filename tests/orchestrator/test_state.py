@@ -1,4 +1,4 @@
-# tests/agents/orchestrator/test_state.py
+# tests/orchestrator/test_state.py
 
 from __future__ import annotations
 

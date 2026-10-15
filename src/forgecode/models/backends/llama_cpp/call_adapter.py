@@ -1,4 +1,4 @@
-# models/llama_cpp/call_adapter.py
+# models/backends/llama_cpp/call_adapter.py
 
 from __future__ import annotations
 

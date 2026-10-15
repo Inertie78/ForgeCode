@@ -1,4 +1,4 @@
-# tests/test_task_router.py
+# tests/models/test_task_router.py
 
 from forgecode.models.selection.task_router import TaskRouter
 from forgecode.models.selection.task_detector import TaskDetector

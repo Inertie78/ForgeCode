@@ -1,3 +1,5 @@
+# cli/commands/benchmark.py
+
 """
 Commande ``forge benchmark`` — benchmark agentique (orch, llm, simple).
 

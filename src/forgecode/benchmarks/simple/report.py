@@ -1,4 +1,4 @@
-# src/forgecode/benchmarks/simple/report.py
+# benchmarks/simple/report.py
 
 """
 Rendu markdown du rapport de benchmark + export JSON.

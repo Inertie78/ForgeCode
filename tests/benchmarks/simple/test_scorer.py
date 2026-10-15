@@ -1,4 +1,4 @@
-# tests/benchmarks/test_scorer.py
+# tests/benchmarks/simple/test_scorer.py
 
 """
 Tests du scorer objectif.

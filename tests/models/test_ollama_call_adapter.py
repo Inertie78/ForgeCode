@@ -1,4 +1,4 @@
-# tests/test_ollama_call_adapter.py
+# tests/models/test_ollama_call_adapter.py
 
 import pytest
 from forgecode.models.backends.ollama.call_adapter import OllamaCallAdapter

@@ -1,4 +1,4 @@
-# cli/ui/panels.py
+# chat/ui/panels.py
 
 from __future__ import annotations
 

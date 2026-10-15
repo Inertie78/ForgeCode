@@ -1,4 +1,4 @@
-# cli/commands/logs_commands.py
+# chat/commands/logs_commands.py
 
 class LogsCommands:
     def __init__(self, ctx):

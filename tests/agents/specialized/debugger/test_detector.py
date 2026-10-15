@@ -1,4 +1,4 @@
-# tests/agents/specialized/debugger/detection/test_detector.py
+# tests/agents/specialized/debugger/test_detector.py
 
 from dataclasses import dataclass, field
 from typing import Any

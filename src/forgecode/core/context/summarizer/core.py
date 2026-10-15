@@ -1,3 +1,5 @@
+# core/context/summarizer/core.py
+
 """Hybrid AST + optional-LLM summarizer (orchestration).
 
 This module owns the decision logic: when to call the LLM, when to

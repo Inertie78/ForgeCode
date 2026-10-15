@@ -1,3 +1,5 @@
+# core/context/summarizer/regex_extractor.py
+
 """Best-effort regex extraction, used when AST parsing fails.
 
 Pure functions, no state. This is a safety net, not a full parser:

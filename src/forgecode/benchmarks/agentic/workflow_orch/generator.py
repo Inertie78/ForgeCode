@@ -1,4 +1,4 @@
-# benchmarks/agentic/workflow_orch/tests.py
+# benchmarks/agentic/workflow_orch/generator.py
 
 """Génération de tests pytest par défaut à partir de `expected`."""
 

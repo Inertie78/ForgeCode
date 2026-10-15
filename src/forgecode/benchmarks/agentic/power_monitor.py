@@ -1,4 +1,4 @@
-# src/forgecode/benchmarks/agentic/power_monitor.py
+# benchmarks/agentic/power_monitor.py
 
 """
 Mesure de consommation électrique pendant les benchs.

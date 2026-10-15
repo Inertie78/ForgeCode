@@ -1,4 +1,4 @@
-# tests/test_input_utils.py
+# tests/cli/test_input_utils.py
 
 import asyncio
 from forgecode.chat.core.input_utils import smart_input

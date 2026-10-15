@@ -1,1 +1,1 @@
-# cli/core/__init__.py
+# chat/core/__init__.py

@@ -1,4 +1,4 @@
-# src/forgecode/benchmarks/simple/run.py
+# benchmarks/simple/run.py
 
 """
 CLI du harnais de benchmark ForgeCode.

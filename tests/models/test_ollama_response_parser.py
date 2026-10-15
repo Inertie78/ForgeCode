@@ -1,4 +1,4 @@
-# tests/test_ollama_response_parser.py
+# tests/models/test_ollama_response_parser.py
 
 from forgecode.models.backends.ollama.response_parser import OllamaResponseParser
 

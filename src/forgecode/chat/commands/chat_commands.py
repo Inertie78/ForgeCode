@@ -1,4 +1,4 @@
-# cli/commands/chat_commands.py
+# chat/commands/chat_commands.py
 
 class ChatCommands:
     def __init__(self, ctx):

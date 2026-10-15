@@ -1,4 +1,4 @@
-# tests/test_file_scorer.py
+# tests/core/test_file_scorer.py
 
 from forgecode.core.context.file_scorer import FileScorer
 

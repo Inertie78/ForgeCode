@@ -1,3 +1,5 @@
+# cli/app.py
+
 """
 Point d'entrée du CLI unifié ``forge``.
 

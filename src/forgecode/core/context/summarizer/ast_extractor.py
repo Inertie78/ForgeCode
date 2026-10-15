@@ -1,3 +1,5 @@
+# core/context/summarizer/ast_extractor.py
+
 """Deterministic AST extraction for Python source files.
 
 Pure functions, no state, no configuration. This module is

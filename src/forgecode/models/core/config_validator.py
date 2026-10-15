@@ -1,4 +1,4 @@
-# models/config_validator.py
+# models/core/config_validator.py
 
 from __future__ import annotations
 

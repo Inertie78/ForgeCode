@@ -1,4 +1,4 @@
-# models/hardware.py
+# models/core/hardware.py
 
 import psutil
 import torch

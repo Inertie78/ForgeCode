@@ -1,3 +1,5 @@
+# cli/wrappers.py
+
 """
 Wrappers pour exposer les CLI argparse existants comme commandes typer.
 

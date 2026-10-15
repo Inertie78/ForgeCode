@@ -1,4 +1,4 @@
-# tests/test_ui_state_factory.py
+# tests/cli/test_ui_state_factory.py
 
 from forgecode.chat.ui.state_factory import build_ui_state, refresh_model_panel
 

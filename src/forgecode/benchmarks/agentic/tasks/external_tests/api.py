@@ -1,6 +1,6 @@
-# pylint: disable=import-error  # module 'solution' injecté dynamiquement
 # benchmarks/agentic/tasks/external_tests/api.py
 
+# pylint: disable=import-error  # module 'solution' injecté dynamiquement
 # pyright: reportMissingImports=false
 
 """Tests externes (vérité terrain) pour la task api (parse_json_safe)."""

@@ -1,4 +1,4 @@
-# src/forgecode/benchmarks/ranking/loader.py
+# benchmarks/ranking/loader.py
 
 """
 Chargement des résultats de benchmarks pour le ranking.

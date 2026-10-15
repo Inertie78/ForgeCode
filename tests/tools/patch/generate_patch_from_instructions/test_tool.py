@@ -1,4 +1,4 @@
-# tests/tools/generate_patch_from_instructions/test_tool.py
+# tests/tools/patch/generate_patch_from_instructions/test_tool.py
 
 import pytest
 

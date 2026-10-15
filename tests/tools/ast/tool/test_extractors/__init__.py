@@ -1,1 +1,1 @@
-# tests/tools/ast/tool/extractors/__init__.py
+# tests/tools/ast/tool/test_extractors/__init__.py

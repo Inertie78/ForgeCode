@@ -1,4 +1,4 @@
-# src/forgecode/benchmarks/simple/harness.py
+# benchmarks/simple/harness.py
 
 """
 Harnais de benchmark : orchestre les appels LLM sur les tâches

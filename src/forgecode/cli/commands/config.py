@@ -1,3 +1,5 @@
+# cli/commands/config.py
+
 """
 Commande ``forge config`` — affiche la configuration ForgeCode.
 """

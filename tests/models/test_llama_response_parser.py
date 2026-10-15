@@ -1,4 +1,4 @@
-# tests/test_llama_response_parser.py
+# tests/models/test_llama_response_parser.py
 
 from forgecode.models.backends.llama_cpp.response_parser import LlamaCppParser
 

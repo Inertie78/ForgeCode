@@ -1,4 +1,4 @@
-# cli/commands/system_commands.py
+# chat/commands/system_commands.py
 
 from __future__ import annotations
 

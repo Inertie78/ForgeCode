@@ -1,4 +1,5 @@
-# prompts/react/agent/reviewer/__init__.py
+# prompts/react/agents/reviewer/__init__.py
+
 """
 Prompts package (react agent reviewer)
 """

@@ -1,4 +1,4 @@
-# tests/test_startup.py
+# tests/core/test_startup.py
 
 import pytest
 import forgecode.core.startup

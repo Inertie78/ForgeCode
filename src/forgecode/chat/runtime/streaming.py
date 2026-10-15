@@ -1,4 +1,4 @@
-# cli/runtime/streaming.py
+# chat/runtime/streaming.py
 
 from __future__ import annotations
 from typing import AsyncIterator

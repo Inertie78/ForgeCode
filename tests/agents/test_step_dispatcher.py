@@ -1,4 +1,4 @@
-# tests/orchestrator/test_step_dispatcher.py
+# tests/agents/test_step_dispatcher.py
 
 import pytest
 from forgecode.agents.orchestrator.step_dispatcher.dispatcher import StepDispatcher

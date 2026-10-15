@@ -1,4 +1,4 @@
-# tests/test_fallback_rules.py
+# tests/models/test_fallback_rules.py
 from forgecode.models.core.model_manager import ModelManager
 from forgecode.models.fallback.fallback_rules import apply_fallbacks
 from forgecode.models.core.base import LLMConfig

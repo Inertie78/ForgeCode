@@ -1,4 +1,4 @@
-# agents/orchestrator/executor/errors/test_edit_error_detector_json.py
+# tests/agents/orchestrator/executor/errors/test_edit_error_detector_json.py
 
 """Tests de détection d'échec d'édition avec JSON encodé."""
 

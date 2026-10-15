@@ -1,4 +1,4 @@
-# cli/commands/file_commands.py
+# chat/commands/file_commands.py
 
 from pathlib import Path
 

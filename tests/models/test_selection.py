@@ -1,4 +1,4 @@
-# tests/test_selection.py
+# tests/models/test_selection.py
 
 from forgecode.models.core.model_manager import ModelManager
 from forgecode.models.selection import select_default_model

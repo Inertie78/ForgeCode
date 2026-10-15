@@ -1,4 +1,4 @@
-# tests/test_model_loader.py
+# tests/models/test_model_loader.py
 
 from forgecode.models.core.model_loader import ModelLoader
 from forgecode.models.core.base import LLMConfig

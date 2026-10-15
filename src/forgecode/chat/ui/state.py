@@ -1,4 +1,4 @@
-# cli/ui/state.py
+# chat/ui/state.py
 
 from __future__ import annotations
 
