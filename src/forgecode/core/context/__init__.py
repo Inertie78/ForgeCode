@@ -24,6 +24,15 @@ from .tokenizer import (
     get_default_estimator,
 )
 
+from .summarizer import (
+    ClassSummary,
+    ContextSummarizer,
+    ContextSummary,
+    FunctionSummary,
+    SummarizerConfig,
+    SummarizerFn,
+)
+
 __all__ = [
     # Builder / manager
     "ContextBuilder",
@@ -40,4 +49,11 @@ __all__ = [
     "TiktokenEstimator",
     "TokenBudget",
     "get_default_estimator",
+    # Summarizer
+    "ContextSummarizer",
+    "ContextSummary",
+    "SummarizerConfig",
+    "SummarizerFn",
+    "ClassSummary",
+    "FunctionSummary",
 ]

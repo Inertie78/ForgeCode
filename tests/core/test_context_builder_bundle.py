@@ -1,3 +1,5 @@
+# tests/core/test_context_builder_bundle.py
+
 """Tests for ContextBundle and ContextBuilder.build_bundle."""
 
 import json
@@ -11,7 +13,7 @@ from forgecode.core.context.context_builder import (
     ContextFile,
 )
 from forgecode.core.context.tokenizer import HeuristicEstimator
-
+from forgecode.core.context.summarizer import ContextSummarizer
 
 class FakeReader:
     """In-memory reader for deterministic tests."""
@@ -222,3 +224,96 @@ class TestLogging:
             "Context built" in record.getMessage()
             for record in caplog.records
         )
+
+# -------------------------------------------------------------------
+# Summarization routing
+# -------------------------------------------------------------------
+
+
+class TestSummarizationRouting:
+    def test_no_summarizer_drops_oversized(self):
+        reader = FakeReader({"big.py": "x " * 10000})
+        builder = ContextBuilder(max_tokens=100)
+        bundle = builder.build_bundle([("big.py", 1.0)], reader)
+        assert bundle.summarized == ()
+        assert "big.py" in bundle.dropped
+
+    def test_summarizer_fills_summarized_manifest(self):
+        # Content large enough to exceed the budget, but with a
+        # trivial AST (comments only) so parsing is cheap.
+        big_content = "# comment\n" * 5000  # ~50 KB
+        reader = FakeReader({"big.py": big_content})
+        builder = ContextBuilder(
+            max_tokens=2000,
+            summarizer=ContextSummarizer(),
+        )
+        bundle = builder.build_bundle([("big.py", 1.0)], reader)
+        assert "big.py" in bundle.summarized
+        assert "big.py" not in bundle.dropped
+        assert "big.py" not in bundle.included
+
+    def test_summarized_file_has_flag(self):
+        big_content = "# comment\n" * 5000
+        reader = FakeReader({"big.py": big_content})
+        builder = ContextBuilder(
+            max_tokens=2000,
+            summarizer=ContextSummarizer(),
+        )
+        bundle = builder.build_bundle([("big.py", 1.0)], reader)
+        assert len(bundle.files) == 1
+        assert bundle.files[0].is_summarized is True
+
+    def test_normal_file_not_flagged(self):
+        reader = FakeReader({"small.py": "print('hi')"})
+        builder = ContextBuilder(
+            max_tokens=2000,
+            summarizer=ContextSummarizer(),
+        )
+        bundle = builder.build_bundle([("small.py", 1.0)], reader)
+        assert bundle.files[0].is_summarized is False
+
+    def test_manifest_still_disjoint_with_summarizer(self):
+        big_content = "# comment\n" * 5000
+        reader = FakeReader({
+            "small.py": "print('hi')",
+            "big.py": big_content,
+            "empty.py": "   ",
+        })
+        builder = ContextBuilder(
+            max_tokens=2000,
+            summarizer=ContextSummarizer(),
+        )
+        bundle = builder.build_bundle(
+            [("small.py", 3.0), ("big.py", 2.0), ("empty.py", 1.0)],
+            reader,
+        )
+        inc, drop, summ = (
+            set(bundle.included),
+            set(bundle.dropped),
+            set(bundle.summarized),
+        )
+        assert inc.isdisjoint(drop)
+        assert inc.isdisjoint(summ)
+        assert drop.isdisjoint(summ)
+        covered = inc | drop | summ
+        assert covered == {"small.py", "big.py"}
+
+    def test_summary_too_big_still_drops(self):
+        # A pathological summary that doesn't fit the budget must
+        # still be dropped (never included truncated).
+        class HugeSummarizer:
+            def summarize(self, path, content):  # noqa: ARG002
+                from forgecode.core.context.summarizer import ContextSummary
+                return ContextSummary(
+                    path=path,
+                    module_doc="word " * 10000,
+                )
+
+        reader = FakeReader({"big.py": "x " * 10000})
+        builder = ContextBuilder(
+            max_tokens=200,
+            summarizer=HugeSummarizer(),  # type: ignore[arg-type]
+        )
+        bundle = builder.build_bundle([("big.py", 1.0)], reader)
+        assert "big.py" in bundle.dropped
+        assert bundle.summarized == ()

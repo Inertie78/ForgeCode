@@ -12,7 +12,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from forgecode.core.logger import LoggerManager
-
+from .summarizer import ContextSummarizer
 from .tokenizer import (
     TokenBudget,
     TokenEstimator,
@@ -22,11 +22,22 @@ from .tokenizer import (
 
 @dataclass
 class ContextFile:
-    """A single file included in the final context."""
+    """A single file included in the final context.
+
+    Attributes:
+        path: Source path.
+        score: Ranking score (higher is more relevant).
+        content: Either the raw file content, or a summary block when
+            `is_summarized` is True.
+        is_summarized: True if `content` is a rendered summary rather
+            than the full source. Downstream consumers (LLM prompts)
+            should treat this as a lossy representation.
+    """
 
     path: str
     score: float
     content: str
+    is_summarized: bool = False
 
 
 @dataclass(frozen=True)
@@ -84,10 +95,12 @@ class ContextBuilder:
         max_tokens: int,
         context_ratio: float = 0.6,
         estimator: TokenEstimator | None = None,
+        summarizer: ContextSummarizer | None = None,
     ) -> None:
         self.max_tokens = max_tokens
         self.context_ratio = context_ratio
         self.estimator = estimator or get_default_estimator()
+        self.summarizer = summarizer
         self._logger = LoggerManager.get_logger(__name__)
 
     def build(self, scored_files, reader) -> list[ContextFile]:
@@ -106,9 +119,13 @@ class ContextBuilder:
     ) -> ContextBundle:
         """Build the context and return a bundle with the full manifest.
 
-        Note: in this iteration, oversized files are dropped, not
-        summarized. Summarization will be added in a later iteration.
+        Oversized files are summarized when a `summarizer` is
+        configured and the summary fits the remaining budget;
+        otherwise they are dropped. In all cases, each non-empty
+        candidate ends up in exactly one of `included`, `dropped`,
+        or `summarized`.
         """
+
         budget = TokenBudget(
             max_tokens=self.max_tokens,
             context_ratio=self.context_ratio,
@@ -130,13 +147,32 @@ class ContextBuilder:
 
             tokens = self.estimator.estimate(content)
 
-            if not budget.fits(tokens, used):
+            if budget.fits(tokens, used):
+                files.append(ContextFile(path, score, content))
+                included.append(path)
+                used += tokens
+                continue
+
+            # Oversized: attempt summarization if configured.
+            if self.summarizer is None:
                 dropped.append(path)
                 continue
 
-            files.append(ContextFile(path, score, content))
-            included.append(path)
-            used += tokens
+            summary = self.summarizer.summarize(path, content)
+            summary_text = summary.to_prompt()
+            summary_tokens = self.estimator.estimate(summary_text)
+
+            if not summary_text.strip() or not budget.fits(
+                summary_tokens, used
+            ):
+                dropped.append(path)
+                continue
+
+            files.append(
+                ContextFile(path, score, summary_text, is_summarized=True)
+            )
+            summarized.append(path)
+            used += summary_tokens
 
         bundle = ContextBundle(
             files=files,
