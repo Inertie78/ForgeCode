@@ -95,6 +95,26 @@ montrent que Lexical pollue. Pas d'optimisation à l'aveugle.
 
 ---
 
+### D11 — Politique dépendances externes (bloc 6)
+
+Toute dépendance externe future doit être :
+- installable une fois (`pip install forgecode[extra]`)
+- purement locale à l'exécution (aucun appel réseau au runtime)
+- documentée dans `pyproject.toml` avec son extra dédié
+
+Le téléchargement one-time au premier usage (encodings tiktoken,
+modèles SBERT/LLM) est accepté, à condition qu'un fallback existe
+si l'artefact est absent. Le cas échéant, la décision est prise
+au cas par cas par chantier, pas par principe.
+
+Cas explicitement tranchés :
+- BM25 (chantier 4) : from scratch, aucune dépendance ajoutée.
+  Justification : cohérence de design (tous les rankers sous
+  contrôle) + tunabilité future (BM25+, tokenizer custom).
+- SBERT (chantier 5) : décision reportée au chantier 5.
+
+---
+
 ## Blocages rencontrés
 
 (vide)

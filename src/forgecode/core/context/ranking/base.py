@@ -1,3 +1,5 @@
+# core/context/ranking/base.py
+
 """FileRanker Protocol — the common contract for all rankers.
 
 A ranker takes a list of candidate file paths, a workspace root, and
@@ -50,4 +52,21 @@ class FileRanker(Protocol):
 
         See module docstring for the full contract.
         """
+        ...  # pragma: no cover — Protocol method
+
+@runtime_checkable
+class FileReader(Protocol):
+    """Protocol for reading file contents.
+
+    Implementations return the full text content of a path, or an
+    empty string if the file is missing or unreadable. Errors must
+    never propagate: an unreadable file is treated as empty, and
+    the ranker simply skips it.
+
+    `ContextFileReader` (in `context.file_reader`) satisfies this
+    Protocol structurally; no adapter is needed.
+    """
+
+    def read(self, path: str) -> str:
+        """Return the full text content of `path`, or "" on failure."""
         ...  # pragma: no cover — Protocol method

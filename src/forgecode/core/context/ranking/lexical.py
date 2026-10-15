@@ -1,3 +1,5 @@
+# core/context/ranking/lexical.py
+
 """Lexical ranker — wraps the legacy FileScorer.
 
 This ranker is a thin adapter: it delegates scoring to FileScorer

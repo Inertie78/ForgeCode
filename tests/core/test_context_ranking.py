@@ -1,3 +1,5 @@
+# tests/core/test_context_ranking.py
+
 """Tests for core.context.ranking (base, lexical, factory)."""
 
 from __future__ import annotations
@@ -6,6 +8,7 @@ import pytest
 
 from forgecode.core.context.file_scorer import FileScorer
 from forgecode.core.context.ranking import (
+    BM25Ranker,
     FileRanker,
     LexicalRanker,
     build_ranker,
@@ -173,7 +176,7 @@ class TestBuildRanker:
         r2 = build_ranker("lexical")
         assert r1 is not r2
 
-    @pytest.mark.parametrize("strategy", ["bm25", "sbert", "hybrid"])
+    @pytest.mark.parametrize("strategy", ["sbert", "hybrid"])
     def test_unimplemented_strategies_raise(self, strategy):
         with pytest.raises(NotImplementedError):
             build_ranker(strategy)
@@ -181,3 +184,23 @@ class TestBuildRanker:
     def test_unknown_strategy_raises_value_error(self):
         with pytest.raises(ValueError):
             build_ranker("magic")  # type: ignore[arg-type]
+
+    def test_bm25_without_reader_raises_value_error(self):
+        with pytest.raises(ValueError, match="reader"):
+            build_ranker("bm25")
+
+    def test_bm25_with_reader_returns_bm25_ranker(self):
+        class FakeReader:
+            def read(self, path: str) -> str:
+                return ""
+
+        ranker = build_ranker("bm25", reader=FakeReader())
+        assert isinstance(ranker, BM25Ranker)
+
+    def test_bm25_satisfies_protocol(self):
+        class FakeReader:
+            def read(self, path: str) -> str:
+                return ""
+
+        ranker = build_ranker("bm25", reader=FakeReader())
+        assert isinstance(ranker, FileRanker)
