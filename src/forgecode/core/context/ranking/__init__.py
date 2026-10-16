@@ -8,11 +8,10 @@ Public API:
 - LexicalRanker: lexical scorer (wraps FileScorer)
 - BM25Ranker: Okapi BM25 (from scratch, no external dependency)
 - SBERTRanker: semantic ranker via sentence-transformers
+- HybridRanker: RRF fusion of multiple strategies
 - RankingConfig + sub-configs: configuration model
 - load_ranking_config: cached loader for config/ranking.json
 - build_ranker: factory keyed by strategy name
-
-Future strategies (chantier 6): hybrid.
 """
 
 from .base import FileRanker, FileReader
@@ -26,6 +25,7 @@ from .config import (
     load_ranking_config,
 )
 from .factory import build_ranker
+from .hybrid import HybridRanker
 from .lexical import LexicalRanker
 from .sbert import SBERTRanker
 
@@ -37,6 +37,7 @@ __all__ = [
     "LexicalRanker",
     "BM25Ranker",
     "SBERTRanker",
+    "HybridRanker",
     # Config
     "RankingConfig",
     "BM25Config",

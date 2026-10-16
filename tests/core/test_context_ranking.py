@@ -10,6 +10,7 @@ from forgecode.core.context.file_scorer import FileScorer
 from forgecode.core.context.ranking import (
     BM25Ranker,
     FileRanker,
+    HybridRanker,
     LexicalRanker,
     build_ranker,
 )
@@ -176,9 +177,10 @@ class TestBuildRanker:
         r2 = build_ranker("lexical")
         assert r1 is not r2
 
-    def test_hybrid_not_implemented_yet(self):
-        # 'hybrid' is a valid strategy but not yet implemented.
-        with pytest.raises(NotImplementedError):
+    def test_hybrid_requires_reader(self):
+        # 'hybrid' is implemented, but requires a reader (for its
+        # content-based sub-rankers).
+        with pytest.raises(ValueError, match="reader"):
             build_ranker("hybrid")
 
     def test_sbert_requires_reader(self):
@@ -209,4 +211,38 @@ class TestBuildRanker:
                 return ""
 
         ranker = build_ranker("bm25", reader=FakeReader())
+        assert isinstance(ranker, FileRanker)
+
+    def test_hybrid_with_reader_returns_hybrid_ranker(self):
+        class FakeReader:
+            def read(self, path: str) -> str:
+                return ""
+
+        class FakeSummarizer:
+            def summarize(self, path, content):
+                from forgecode.core.context.summarizer import ContextSummary
+                return ContextSummary(path=path)
+
+        ranker = build_ranker(
+            "hybrid",
+            reader=FakeReader(),
+            summarizer=FakeSummarizer(),  # type: ignore[arg-type]
+        )
+        assert isinstance(ranker, HybridRanker)
+
+    def test_hybrid_satisfies_protocol(self):
+        class FakeReader:
+            def read(self, path: str) -> str:
+                return ""
+
+        class FakeSummarizer:
+            def summarize(self, path, content):
+                from forgecode.core.context.summarizer import ContextSummary
+                return ContextSummary(path=path)
+
+        ranker = build_ranker(
+            "hybrid",
+            reader=FakeReader(),
+            summarizer=FakeSummarizer(),  # type: ignore[arg-type]
+        )
         assert isinstance(ranker, FileRanker)

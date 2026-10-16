@@ -36,6 +36,23 @@ DEFAULT_SBERT_MODELS: tuple[str, ...] = (
     "all-mpnet-base-v2",
 )
 
+# Valid sub-strategy names for hybrid fusion (excludes "hybrid" itself).
+VALID_SUB_STRATEGIES: tuple[str, ...] = ("lexical", "bm25", "sbert")
+
+# Default weight applied to Lexical when it participates in a hybrid
+# fusion. Lexical has unconditional structural bonuses (see journal
+# "Note ouverte pour le chantier 6"), so we down-weight it by default
+# to avoid its false positives dominating the fusion.
+DEFAULT_LEXICAL_WEIGHT: float = 0.5
+
+DEFAULT_HYBRID_STRATEGIES: tuple[str, ...] = ("bm25", "sbert")
+
+DEFAULT_HYBRID_WEIGHTS: dict[str, float] = {
+    "lexical": DEFAULT_LEXICAL_WEIGHT,
+    "bm25": 1.0,
+    "sbert": 1.0,
+}
+
 
 # ---------------------------------------------------------------------------
 # Sub-configs
@@ -92,16 +109,62 @@ class SBERTConfig:
         return os.path.expanduser(self.cache_folder)
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(slots=True)
 class HybridConfig:
-    """Hybrid ranking parameters (RRF fusion)."""
+    """Hybrid ranking parameters (RRF fusion).
 
-    fusion: Literal["rrf", "weighted"] = "rrf"
-    alpha: float = 0.5
+    Attributes:
+        fusion: Fusion method. Only "rrf" is supported for now.
+        strategies: Strategies to fuse, in iteration order. RRF is
+            commutative, so order does not affect the final score;
+            it only defines the internal iteration order. Default
+            is (bm25, sbert): two complementary signals (precision
+            via BM25, semantics via SBERT).
+        weights: Per-strategy weight in the fusion. Values are
+            normalized at use time (weight / sum). Lexical gets
+            0.5 by default to mitigate its unconditional bonuses.
+        rrf_k: RRF smoothing constant (Cormack et al., SIGIR 2009).
+            Fixed at 60 by convention; not exposed for tuning.
+
+    Note:
+        This dataclass is NOT frozen: `weights` is a mutable dict,
+        and forcing immutability through tuples would hurt
+        readability for no real gain. The class is treated as
+        read-only by convention.
+    """
+
+    fusion: Literal["rrf"] = "rrf"
+    strategies: tuple[str, ...] = DEFAULT_HYBRID_STRATEGIES
+    weights: dict[str, float] = field(
+        default_factory=lambda: dict(DEFAULT_HYBRID_WEIGHTS)
+    )
+    rrf_k: int = 60
 
     def __post_init__(self) -> None:
-        if not 0.0 <= self.alpha <= 1.0:
-            raise ValueError(f"hybrid.alpha must be in [0, 1], got {self.alpha}")
+        if not self.strategies:
+            raise ValueError("hybrid.strategies must not be empty")
+        if self.rrf_k <= 0:
+            raise ValueError(
+                f"hybrid.rrf_k must be positive, got {self.rrf_k}"
+            )
+        for name in self.strategies:
+            if name not in VALID_SUB_STRATEGIES:
+                raise ValueError(
+                    f"hybrid.strategies contains unknown strategy: {name!r}"
+                )
+        for name, weight in self.weights.items():
+            if name not in VALID_SUB_STRATEGIES:
+                raise ValueError(
+                    f"hybrid.weights contains unknown strategy: {name!r}"
+                )
+            if weight <= 0:
+                raise ValueError(
+                    f"hybrid.weights[{name!r}] must be positive, got {weight}"
+                )
+
+    def weight_for(self, strategy: str) -> float:
+        """Return the configured weight for `strategy`, or 1.0."""
+        return self.weights.get(strategy, 1.0)
 
 
 # ---------------------------------------------------------------------------
@@ -139,7 +202,8 @@ def load_ranking_config(
     defaults (a warning is logged for malformed files).
 
     The result is cached: the file is read once per process. To
-    force a reload (e.g. in tests), call `load_ranking_config.cache_clear()`.
+    force a reload (e.g. in tests), call
+    `load_ranking_config.cache_clear()`.
     """
     resolved = _resolve_path(path)
     return _load_ranking_config_cached(str(resolved))
@@ -196,6 +260,7 @@ def _build_from_dict(data: dict) -> RankingConfig:
     Raises TypeError/ValueError for genuinely invalid values.
     """
     bm25 = BM25Config(**_filter_keys(data.get("bm25", {}), BM25Config))
+
     sbert_raw = data.get("sbert", {})
     if "available_models" in sbert_raw:
         sbert_raw = {
@@ -203,7 +268,14 @@ def _build_from_dict(data: dict) -> RankingConfig:
             "available_models": tuple(sbert_raw["available_models"]),
         }
     sbert = SBERTConfig(**_filter_keys(sbert_raw, SBERTConfig))
-    hybrid = HybridConfig(**_filter_keys(data.get("hybrid", {}), HybridConfig))
+
+    hybrid_raw = data.get("hybrid", {})
+    if "strategies" in hybrid_raw:
+        hybrid_raw = {
+            **hybrid_raw,
+            "strategies": tuple(hybrid_raw["strategies"]),
+        }
+    hybrid = HybridConfig(**_filter_keys(hybrid_raw, HybridConfig))
 
     return RankingConfig(
         strategy=data.get("strategy", "lexical"),
