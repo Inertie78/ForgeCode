@@ -1,0 +1,19 @@
+{
+    "strategy": "bm25",
+    "bm25": {
+        "k1": 1.5,
+        "b": 0.75
+    },
+    "sbert": {
+        "model": "all-MiniLM-L6-v2",
+        "cache_folder": "~/models/sbert",
+        "available_models": [
+            "all-MiniLM-L6-v2",
+            "all-mpnet-base-v2"
+        ]
+    },
+    "hybrid": {
+        "fusion": "rrf",
+        "alpha": 0.5
+    }
+}

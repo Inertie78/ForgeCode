@@ -176,10 +176,16 @@ class TestBuildRanker:
         r2 = build_ranker("lexical")
         assert r1 is not r2
 
-    @pytest.mark.parametrize("strategy", ["sbert", "hybrid"])
-    def test_unimplemented_strategies_raise(self, strategy):
+    def test_hybrid_not_implemented_yet(self):
+        # 'hybrid' is a valid strategy but not yet implemented.
         with pytest.raises(NotImplementedError):
-            build_ranker(strategy)
+            build_ranker("hybrid")
+
+    def test_sbert_requires_reader(self):
+        # 'sbert' is implemented, but requires a reader (and a
+        # summarizer) at construction.
+        with pytest.raises(ValueError, match="reader"):
+            build_ranker("sbert")
 
     def test_unknown_strategy_raises_value_error(self):
         with pytest.raises(ValueError):

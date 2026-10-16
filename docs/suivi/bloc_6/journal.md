@@ -153,6 +153,53 @@ est reportée au chantier 7, après cette mesure.
 
 ---
 
+## D-SBERT
+
+#### Benchmark SBERT (mesure D-SBERT-3)
+
+Mesuré le 2026-10-16 sur PC fixe (Debian, torch 2.14.1 CUDA,
+all-MiniLM-L6-v2), corpus ForgeCode (200 fichiers, 322 KB) :
+
+| Métrique | Valeur |
+|----------|--------|
+| Chargement modèle | 2.31s (one-time par process) |
+| Encodage cold (200 fichiers) | 0.39s |
+| Encodage recompute | 0.28s |
+| Par fichier | ~2 ms |
+
+**Décision** : pas de cache au chantier 5. L'encodage est
+négligeable (0.39s pour 200 fichiers) comparé au chargement
+du modèle (2.31s, une fois).
+
+**Revisit au chantier 7** si :
+- rank() est appelé plusieurs fois par requête → mesure
+- corpus > 5000 fichiers → ~10s d'encodage
+- profiling révèle un goulot
+
+**Note** : mesure GPU. Sur CPU pur, l'encodage serait ~10-30×
+plus lent (à mesurer plus tard si portable utilisé en prod).
+
+---
+
+### D-TreeSitter (bloc 6 → bloc suivant)
+
+**Problème** : `tree-sitter-languages 1.10.2` (dernière version, publiée
+en 2022) est incompatible avec `tree-sitter >= 0.22`. Le parser
+`get_parser()` lève `TypeError: __init__() takes exactly 1 argument`.
+
+**Contournement immédiat (bloc 6)** : pin `tree-sitter<0.22` dans
+`pyproject.toml`.
+
+**Vrai fix (bloc ultérieur)** : migrer vers les paquets officiels
+maintenus (`tree-sitter-python`, `tree-sitter-javascript`,
+`tree-sitter-typescript`) et adapter `LanguageRegistry`.
+
+**Impact** : 12 tests AST échouent sur cette machine avec
+tree-sitter 0.26.0. Aucun impact sur le contexte, le ranking,
+le summarizer.
+
+---
+
 ## Blocages rencontrés
 
 (vide)
