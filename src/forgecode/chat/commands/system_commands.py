@@ -34,10 +34,7 @@ class SystemCommands:
     # HELP GLOBAL
     # ------------------------------------------------------------------
 
-    async def help(
-        self,
-        arg: str = "",
-    ):
+    async def help(self, arg: str = ""):
         arg = arg.strip()
 
         if not arg:
@@ -90,13 +87,7 @@ class SystemCommands:
         if arg == "model":
             return await self.help_model()
 
-        self.ctx.console.error(
-            "Usage: /help [model]"
-        )
-
-    # ------------------------------------------------------------------
-    # HELP MODEL
-    # ------------------------------------------------------------------
+        self.ctx.console.error("Usage: /help [model]")
 
     async def help_model(self):
         text = (
@@ -114,11 +105,10 @@ class SystemCommands:
             "/model stats          Affiche VRAM/RAM + backend\n"
             "/model profile        Mesure la VRAM utilisée\n"
         )
-
         self.ctx.console.print(text)
 
     # ------------------------------------------------------------------
-    # /auto — helpers de validation
+    # /auto — helpers
     # ------------------------------------------------------------------
 
     def _auto_error(
@@ -130,7 +120,7 @@ class SystemCommands:
         workspace_root: str | None = None,
         exception: BaseException | None = None,
     ) -> dict:
-        """Construit un dict d'erreur standardisé pour /auto."""
+        """Build a standardized error dict for /auto."""
         metadata: dict = {}
         if command:
             metadata["command"] = command
@@ -148,17 +138,12 @@ class SystemCommands:
         }
 
     def _validate_auto_prompt(self, prompt: str) -> dict | None:
-        """Retourne un dict d'erreur si le prompt est vide, sinon None."""
         if not prompt.strip():
             self.ctx.console.error("Usage: /auto <prompt>")
-            return self._auto_error(
-                "Empty autonomous prompt",
-                command="/auto",
-            )
+            return self._auto_error("Empty autonomous prompt", command="/auto")
         return None
 
     def _get_auto_renderer(self) -> tuple[Any, dict | None]:
-        """Retourne (renderer, None) ou (None, dict_erreur)."""
         renderer = getattr(self.ctx, "renderer", None)
         if renderer is None:
             self.ctx.console.error("Renderer is not initialized.")
@@ -166,13 +151,13 @@ class SystemCommands:
         return renderer, None
 
     def _update_auto_status(self, renderer: Any) -> Any:
-        """Met à jour ui_state.status si présent et retourne ui_state."""
+        """Update ui_state.status if present."""
         ui = getattr(renderer, "ui_state", None)
         status = getattr(ui, "status", None)
         if status is None:
             return ui
         if hasattr(status, "agent"):
-            status.agent = "AutonomousAgent"
+            status.agent = "Orchestrator"
         if hasattr(status, "mode"):
             status.mode = "auto"
         if hasattr(status, "step"):
@@ -182,27 +167,7 @@ class SystemCommands:
                 status.step = 1
         return ui
 
-    def _import_auto_agents(self) -> tuple[Any, Any, dict | None]:
-        """Importe AutonomousAgent et AgentOrchestrator.
-
-        Retourne (autonomous_agent_cls, agent_orchestrator_cls, None)
-        ou (None, None, dict_erreur).
-        """
-        try:
-            from forgecode.agents.autonomous.autonomous_agent import (
-                AutonomousAgent,
-            )
-            from forgecode.agents.orchestrator.base import (
-                AgentOrchestrator,
-            )
-        except ImportError as exc:
-            error = f"Unable to initialize autonomous agent: {exc}"
-            self.ctx.console.error(error)
-            return None, None, self._auto_error(error, exception=exc)
-        return AutonomousAgent, AgentOrchestrator, None
-
     def _get_auto_model_manager(self) -> tuple[Any, dict | None]:
-        """Retourne (model_manager, None) ou (None, dict_erreur)."""
         model_manager = getattr(self.ctx, "model_manager", None)
         if model_manager is None:
             error = "No model manager is configured."
@@ -213,7 +178,6 @@ class SystemCommands:
     def _get_auto_model(
         self, model_manager: Any
     ) -> tuple[Any, str, dict | None]:
-        """Retourne (model, model_name, None) ou (None, "", dict_erreur)."""
         try:
             model_name = model_manager.get_current()
         except Exception as exc:
@@ -244,14 +208,20 @@ class SystemCommands:
 
     def _build_auto_orchestrator(
         self,
-        orchestrator_cls: Any,
         model: Any,
         model_manager: Any,
         workspace_root: str,
     ) -> tuple[Any, dict | None]:
-        """Construit l'orchestrateur (avec fallback sans model_manager)."""
+        """Build AgentOrchestrator (with fallback for old signature)."""
         try:
-            orchestrator = orchestrator_cls(
+            from forgecode.agents.orchestrator.base import AgentOrchestrator
+        except ImportError as exc:
+            error = f"Unable to import AgentOrchestrator: {exc}"
+            self.ctx.console.error(error)
+            return None, self._auto_error(error, exception=exc)
+
+        try:
+            orchestrator = AgentOrchestrator(
                 llm=model,
                 tools=None,
                 memory=None,
@@ -260,9 +230,8 @@ class SystemCommands:
                 model_manager=model_manager,
             )
         except TypeError:
-            # Compatibilité : ancienne version sans model_manager
             try:
-                orchestrator = orchestrator_cls(
+                orchestrator = AgentOrchestrator(
                     llm=model,
                     tools=None,
                     memory=None,
@@ -272,9 +241,7 @@ class SystemCommands:
             except Exception as fallback_exc:
                 error = f"Unable to initialize orchestrator: {fallback_exc}"
                 self.ctx.console.error(error)
-                return None, self._auto_error(
-                    error, exception=fallback_exc,
-                )
+                return None, self._auto_error(error, exception=fallback_exc)
         except Exception as exc:
             error = f"Unable to initialize orchestrator: {exc}"
             self.ctx.console.error(error)
@@ -283,41 +250,16 @@ class SystemCommands:
         return orchestrator, None
 
     def _prepare_auto_messages(self, renderer: Any) -> list:
-        """Récupère ou initialise renderer.messages."""
         messages = getattr(renderer, "messages", None)
         if messages is None:
             messages = []
             setattr(renderer, "messages", messages)
         return messages
 
-    async def _run_autonomous_agent(
-        self,
-        autonomous: Any,
-        prompt: str,
-        messages: list,
-        model_name: str,
-    ) -> tuple[Any, dict | None]:
-        """
-        Exécute l'agent autonome.
-
-        Returns:
-            (result, None) si OK, (None, dict_erreur) sinon.
-        """
-        try:
-            result = await autonomous.run(prompt, messages)
-            return result, None
-        except Exception as exc:  # noqa: BLE001
-            error = f"Autonomous agent execution failed: {exc}"
-            self.ctx.console.error(error)
-            return None, self._auto_error(
-                error, model=model_name, exception=exc,
-            )
-
     @staticmethod
     def _normalize_auto_result(result: Any) -> str:
-        """Normalise le retour de l'agent en string."""
         if result is None:
-            return "Autonomous agent completed without returning a result."
+            return "Orchestrator completed without returning a result."
         if isinstance(result, str):
             return result
         return str(result)
@@ -329,7 +271,6 @@ class SystemCommands:
         normalized_result: str,
         ui: Any,
     ) -> None:
-        """Append le message assistant, reset scroll, render layout."""
         if not messages or messages[-1] != ("assistant", normalized_result):
             messages.append(("assistant", normalized_result))
 
@@ -339,39 +280,9 @@ class SystemCommands:
         render_layout = getattr(renderer, "render_layout", None)
         if callable(render_layout) and ui is not None:
             try:
-                render_layout(ui)  # pylint: disable=not-callable
-            except Exception:  # noqa: BLE001
-                # Le rendu UI ne doit jamais transformer une exécution
-                # réussie de l'agent en échec de commande.
+                render_layout(ui)
+            except Exception:
                 pass
-
-    def _build_auto_agent(
-        self,
-        agent_cls: Any,
-        orchestrator: Any,
-    ) -> tuple[Any, dict | None]:
-        """Construit l'AutonomousAgent (avec fallback signature simple)."""
-        try:
-            autonomous = agent_cls(orchestrator, max_iters=6)
-        except TypeError:
-            # Compatibilité : signature plus simple
-            try:
-                autonomous = agent_cls(orchestrator)
-            except Exception as fallback_exc:
-                error = (
-                    "Unable to initialize autonomous agent: "
-                    f"{fallback_exc}"
-                )
-                self.ctx.console.error(error)
-                return None, self._auto_error(
-                    error, exception=fallback_exc,
-                )
-        except Exception as exc:
-            error = f"Unable to initialize autonomous agent: {exc}"
-            self.ctx.console.error(error)
-            return None, self._auto_error(error, exception=exc)
-
-        return autonomous, None
 
     # ------------------------------------------------------------------
     # /auto
@@ -379,19 +290,14 @@ class SystemCommands:
 
     async def auto(self, prompt: str):
         """
-        Lance l'agent autonome avec le prompt fourni.
+        Lance l'orchestrateur avec le prompt fourni.
 
-        Important :
-        - fonctionne avec le renderer complet ;
-        - fonctionne avec les renderers minimaux des tests ;
-        - ne suppose pas que ui_state existe ;
-        - ne suppose pas que ui_state.status existe ;
-        - ne suppose pas que render_layout() existe ;
-        - retourne toujours le résultat de l'agent.
+        Utilise AgentOrchestrator.handle() qui passe par le
+        PlannerAgent (avec son fallback déterministe pour les
+        commandes simples comme Append).
         """
         prompt = prompt.strip()
 
-        # --- Validations ---
         if (err := self._validate_auto_prompt(prompt)) is not None:
             return err
 
@@ -401,13 +307,6 @@ class SystemCommands:
 
         ui = self._update_auto_status(renderer)
 
-        # --- Imports + manager + model ---
-        autonomous_agent_cls, agent_orchestrator_cls, err = (
-            self._import_auto_agents()
-        )
-        if err is not None:
-            return err
-
         model_manager, err = self._get_auto_model_manager()
         if err is not None:
             return err
@@ -416,36 +315,28 @@ class SystemCommands:
         if err is not None:
             return err
 
-        # --- Workspace ---
         workspace_root = getattr(self.ctx, "workspace_root", "workspace")
         if not workspace_root:
             workspace_root = "workspace"
 
-        # --- Orchestrateur + agent ---
         orchestrator, err = self._build_auto_orchestrator(
-            agent_orchestrator_cls, model, model_manager, workspace_root,
+            model, model_manager, workspace_root,
         )
         if err is not None:
             return err
 
         self.ctx.orchestrator = orchestrator
 
-        autonomous, err = self._build_auto_agent(
-            autonomous_agent_cls, orchestrator,
-        )
-        if err is not None:
-            return err
+        # Execute via the orchestrator (uses PlannerAgent internally)
+        try:
+            result = await orchestrator.handle(prompt)
+        except Exception as exc:
+            error = f"Orchestrator execution failed: {exc}"
+            self.ctx.console.error(error)
+            return self._auto_error(error, model=model_name, exception=exc)
 
-        # --- Exécution ---
-        messages = self._prepare_auto_messages(renderer)
-        result, err = await self._run_autonomous_agent(
-            autonomous, prompt, messages, model_name,
-        )
-        if err is not None:
-            return err
-
-        # --- Normalisation + UI ---
         normalized_result = self._normalize_auto_result(result)
+        messages = self._prepare_auto_messages(renderer)
         self._post_run_ui_update(renderer, messages, normalized_result, ui)
 
         return {
@@ -460,244 +351,81 @@ class SystemCommands:
         }
 
     # ------------------------------------------------------------------
-    # RESET
+    # RESET, CLEAR, EXIT, SAVECHAT, SAVELOG, DEBUG
     # ------------------------------------------------------------------
 
     async def reset(self):
-        self.ctx.console.info(
-            "Session réinitialisée."
-        )
-
+        self.ctx.console.info("Session réinitialisée.")
         renderer = self.ctx.renderer
-
-        messages = getattr(
-            renderer,
-            "messages",
-            None,
-        )
-
+        messages = getattr(renderer, "messages", None)
         if messages is not None:
             messages.clear()
-
-        if hasattr(
-            renderer,
-            "chat_scroll",
-        ):
+        if hasattr(renderer, "chat_scroll"):
             renderer.chat_scroll = 0
-
-        ui = getattr(
-            renderer,
-            "ui_state",
-            None,
-        )
-
+        ui = getattr(renderer, "ui_state", None)
         if ui is not None:
-            logs = getattr(
-                ui,
-                "logs",
-                None,
-            )
-
+            logs = getattr(ui, "logs", None)
             if logs is not None:
-                log_messages = getattr(
-                    logs,
-                    "logs",
-                    None,
-                )
-
+                log_messages = getattr(logs, "logs", None)
                 if log_messages is not None:
                     log_messages.clear()
-
-                if hasattr(
-                    logs,
-                    "scroll",
-                ):
+                if hasattr(logs, "scroll"):
                     logs.scroll = 0
-
-    # ------------------------------------------------------------------
-    # CLEAR
-    # ------------------------------------------------------------------
 
     async def clear(self):
         renderer = self.ctx.renderer
-
-        messages = getattr(
-            renderer,
-            "messages",
-            None,
-        )
-
+        messages = getattr(renderer, "messages", None)
         if messages is not None:
             messages.clear()
-
-        if hasattr(
-            renderer,
-            "chat_scroll",
-        ):
+        if hasattr(renderer, "chat_scroll"):
             renderer.chat_scroll = 0
-
-        ui = getattr(
-            renderer,
-            "ui_state",
-            None,
-        )
-
+        ui = getattr(renderer, "ui_state", None)
         if ui is not None:
-            logs = getattr(
-                ui,
-                "logs",
-                None,
-            )
-
+            logs = getattr(ui, "logs", None)
             if logs is not None:
-                log_messages = getattr(
-                    logs,
-                    "logs",
-                    None,
-                )
-
+                log_messages = getattr(logs, "logs", None)
                 if log_messages is not None:
                     log_messages.clear()
-
-                if hasattr(
-                    logs,
-                    "scroll",
-                ):
+                if hasattr(logs, "scroll"):
                     logs.scroll = 0
 
-    # ------------------------------------------------------------------
-    # EXIT
-    # ------------------------------------------------------------------
-
     async def exit(self):
-        self.ctx.console.info(
-            "Exiting ForgeCode..."
-        )
-
+        self.ctx.console.info("Exiting ForgeCode...")
         raise KeyboardInterrupt
 
-    # ------------------------------------------------------------------
-    # SAVECHAT
-    # ------------------------------------------------------------------
-
     async def savechat(self):
-        timestamp = datetime.now().strftime(
-            "%Y-%m-%d_%H-%M-%S"
-        )
-
-        path = Path(
-            f"chat_{timestamp}.txt"
-        )
-
-        messages = getattr(
-            self.ctx.renderer,
-            "messages",
-            [],
-        )
-
-        with path.open(
-            "w",
-            encoding="utf-8",
-        ) as file:
+        timestamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
+        path = Path(f"chat_{timestamp}.txt")
+        messages = getattr(self.ctx.renderer, "messages", [])
+        with path.open("w", encoding="utf-8") as file:
             for role, message in messages:
-                file.write(
-                    f"{role.upper()}:\n"
-                    f"{message}\n\n"
-                )
-
-        self.ctx.console.success(
-            f"Chat saved to {path}"
-        )
-
-    # ------------------------------------------------------------------
-    # SAVELOG
-    # ------------------------------------------------------------------
+                file.write(f"{role.upper()}:\n{message}\n\n")
+        self.ctx.console.success(f"Chat saved to {path}")
 
     async def savelog(self):
-        timestamp = datetime.now().strftime(
-            "%Y-%m-%d_%H-%M-%S"
-        )
-
-        path = Path(
-            f"logs_{timestamp}.txt"
-        )
-
-        ui = getattr(
-            self.ctx.renderer,
-            "ui_state",
-            None,
-        )
-
+        timestamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
+        path = Path(f"logs_{timestamp}.txt")
+        ui = getattr(self.ctx.renderer, "ui_state", None)
         logs = []
-
         if ui is not None:
-            logs_state = getattr(
-                ui,
-                "logs",
-                None,
-            )
-
+            logs_state = getattr(ui, "logs", None)
             if logs_state is not None:
-                logs = getattr(
-                    logs_state,
-                    "logs",
-                    [],
-                )
-
-        with path.open(
-            "w",
-            encoding="utf-8",
-        ) as file:
+                logs = getattr(logs_state, "logs", [])
+        with path.open("w", encoding="utf-8") as file:
             for line in logs:
-                file.write(
-                    str(line) + "\n"
-                )
+                file.write(str(line) + "\n")
+        self.ctx.console.success(f"Logs saved to {path}")
 
-        self.ctx.console.success(
-            f"Logs saved to {path}"
-        )
-
-    # ------------------------------------------------------------------
-    # DEBUG MODE
-    # ------------------------------------------------------------------
-
-    async def debug(
-        self,
-        arg: str = "",
-    ):
+    async def debug(self, arg: str = ""):
         from forgecode.core.config import get_settings
-
         settings = get_settings()
-
         arg = arg.strip().lower()
-
-        if arg in (
-            "on",
-            "true",
-            "1",
-        ):
+        if arg in ("on", "true", "1"):
             settings.debug = True
-
-            self.ctx.console.success(
-                "Debug mode enabled"
-            )
-
+            self.ctx.console.success("Debug mode enabled")
             return
-
-        if arg in (
-            "off",
-            "false",
-            "0",
-        ):
+        if arg in ("off", "false", "0"):
             settings.debug = False
-
-            self.ctx.console.success(
-                "Debug mode disabled"
-            )
-
+            self.ctx.console.success("Debug mode disabled")
             return
-
-        self.ctx.console.info(
-            f"Debug mode is currently: "
-            f"{settings.debug}"
-        )
+        self.ctx.console.info(f"Debug mode is currently: {settings.debug}")

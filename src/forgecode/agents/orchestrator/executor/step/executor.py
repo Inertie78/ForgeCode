@@ -40,28 +40,7 @@ async def execute_step(
     step: dict[str, Any],
     exec_ctx: Any,
 ) -> Any:
-    """
-    Exécute un step via le dispatcher.
-
-    Séquence :
-        1. Validation du format (step doit être un dict)
-        2. Normalisation du type + stockage dans ctx
-        3. Logging de l'état avant dispatch
-        4. Stockage analysis (si step analysis)
-        5. Pré-génération de patch (si step review)
-        6. Dispatch effectif (délégué au dispatcher)
-        7. Logging de l'état après dispatch
-
-    Args:
-        orch      : Orchestrateur
-        dispatcher: StepDispatcher
-        ctx       : Contexte de l'agent
-        step      : Step à exécuter
-        exec_ctx  : ExecutionContext
-
-    Returns:
-        Le résultat du dispatcher
-    """
+    """Exécute un step via le dispatcher."""
     if not isinstance(step, dict):
         raise TypeError("step must be a dict")
 
@@ -72,7 +51,11 @@ async def execute_step(
     _handle_analysis_metadata(step_type, step, ctx)
 
     if step_type == STEP_TYPE_REVIEW:
-        _pre_generate_patch(ctx)
+        # Determine the PREVIOUS step (not the current one, which is
+        # the review). The previous step tells us whether the file
+        # was deleted/created/edited, which drives pre-generation.
+        previous_step = _get_previous_step(exec_ctx, step)
+        _pre_generate_patch(ctx, previous_step)
 
     result = await _dispatch_step(
         orch,
@@ -85,6 +68,58 @@ async def execute_step(
     _log_patch_after(step_type, ctx)
 
     return result
+
+
+def _get_previous_step(
+    exec_ctx: Any,
+    current_step: dict[str, Any],
+) -> dict[str, Any] | None:
+    """Return the step preceding `current_step` in the plan, or None.
+
+    Returns None if:
+    - exec_ctx or exec_ctx.plan is missing
+    - current_step is not in the plan
+    - current_step is the first step of the plan
+    """
+    plan = getattr(exec_ctx, "plan", None)
+    if not isinstance(plan, dict):
+        return None
+
+    steps = plan.get("steps") or []
+    if not isinstance(steps, list):
+        return None
+
+    for idx, candidate in enumerate(steps):
+        if not isinstance(candidate, dict):
+            continue
+        # Identify by identity first (safest), then by content match
+        if candidate is current_step:
+            if idx == 0:
+                return None
+            prev = steps[idx - 1]
+            return prev if isinstance(prev, dict) else None
+
+    # Fallback: match by content (type + tool + path)
+    current_key = (
+        current_step.get("type"),
+        current_step.get("tool"),
+        current_step.get("path"),
+    )
+    for idx, candidate in enumerate(steps):
+        if not isinstance(candidate, dict):
+            continue
+        candidate_key = (
+            candidate.get("type"),
+            candidate.get("tool"),
+            candidate.get("path"),
+        )
+        if candidate_key == current_key:
+            if idx == 0:
+                return None
+            prev = steps[idx - 1]
+            return prev if isinstance(prev, dict) else None
+
+    return None
 
 
 __all__ = [

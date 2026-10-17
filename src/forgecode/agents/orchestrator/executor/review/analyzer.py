@@ -42,20 +42,7 @@ async def analyze_review_result(
     exec_ctx: Any,
     run_controlled: RunControlled,
 ) -> tuple[Any, dict[str, Any]] | None:
-    """
-    Analyse le résultat du ReviewerAgent et décide de la suite.
-
-    Args:
-        orch: Orchestrateur
-        ctx: Contexte de l'agent
-        exec_ctx: ExecutionContext
-        run_controlled: Contrôle du parallélisme (None si le
-            sémaphore est déjà tenu).
-
-    Returns:
-        None si approuvé (continuer le plan)
-        (result, meta) si rejeté (déclenche le debugger)
-    """
+    """Analyse le résultat du ReviewerAgent et décide de la suite."""
     _deserialize_patch(ctx)
 
     auto_approve = _auto_approve_if_no_edits(ctx, exec_ctx)
@@ -74,7 +61,6 @@ async def analyze_review_result(
 
     logger.info("🔍 [REVIEW] Rejected → running debugger")
 
-    # Propagation de run_controlled (None si déjà tenu).
     return await run_debugger(
         orch, ctx, exec_ctx,
         run_controlled=run_controlled,
@@ -82,15 +68,18 @@ async def analyze_review_result(
 
 
 # ---------------------------------------------------------------------------
-# HELPERS (inchangés)
+# HELPERS
 # ---------------------------------------------------------------------------
 
 def _deserialize_patch(ctx: Any) -> None:
-    """
-    Désérialise le patch s'il est stocké en string JSON.
+    """Normalize ctx.metadata['patch'].
 
-    Tolère None et "" : ce sont des cas normaux (pas de patch
-    à désérialiser — ex: write_file qui ne génère pas de diff).
+    - None / "" → None (no patch: normal)
+    - dict      → kept as-is (pre_generation already produced a dict)
+    - unified diff → kept as-is (legitimate format from
+      generate_patch_from_instructions)
+    - JSON string → parsed via json.loads
+    - other     → warning (unexpected)
     """
     if not hasattr(ctx, "metadata"):
         return
@@ -99,22 +88,47 @@ def _deserialize_patch(ctx: Any) -> None:
 
     patch = ctx.metadata.get("patch")
 
-    # Cas normaux : pas de patch → on normalise à None
     if patch is None or patch == "":
         ctx.metadata["patch"] = None
         return
 
-    # Déjà un dict (ou autre) : rien à faire
-    if not isinstance(patch, str):
+    if isinstance(patch, dict):
         return
 
-    # Tenter de parser la string JSON
-    try:
-        ctx.metadata["patch"] = json.loads(patch)
-        logger.info("🔍 [REVIEW] Deserialized patch")
-    except (json.JSONDecodeError, TypeError) as e:
-        logger.warning("⚠️ [REVIEW] Could not deserialize patch: %s", e)
-        ctx.metadata["patch"] = None  # ← forcé à None
+    if isinstance(patch, str):
+        # Unified diff is a legitimate format (not JSON)
+        if _looks_like_unified_diff(patch):
+            logger.debug("🔍 [REVIEW] Patch is a unified diff")
+            return
+
+        # Otherwise, try to parse as JSON
+        try:
+            ctx.metadata["patch"] = json.loads(patch)
+            logger.debug("🔍 [REVIEW] Deserialized patch from JSON string")
+        except (json.JSONDecodeError, TypeError) as e:
+            logger.warning(
+                "⚠️ [REVIEW] Could not deserialize patch string: %s", e
+            )
+            ctx.metadata["patch"] = None
+        return
+
+    logger.warning(
+        "⚠️ [REVIEW] Invalid patch type: %s", type(patch).__name__
+    )
+    ctx.metadata["patch"] = None
+
+
+def _looks_like_unified_diff(text: str) -> bool:
+    """Return True if `text` starts like a unified diff."""
+    if not isinstance(text, str):
+        return False
+    stripped = text.lstrip()
+    return (
+        stripped.startswith("---")
+        or stripped.startswith("+++")
+        or stripped.startswith("@@")
+        or stripped.startswith("diff --git")
+    )
 
 
 def _auto_approve_if_no_edits(ctx: Any, exec_ctx: Any) -> Any | None:

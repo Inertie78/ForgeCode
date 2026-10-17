@@ -16,6 +16,7 @@ Découpage :
 from __future__ import annotations
 
 import asyncio
+import re
 
 from typing import Any
 
@@ -98,6 +99,15 @@ class PlannerAgent(BaseAgent):
 
         logger.info("🔍 [PLANNER] Starting plan generation")
 
+        # 0. Deterministic fallback (append-only, no LLM needed)
+        deterministic = self._try_deterministic_plan(ctx.user_input)
+        if deterministic is not None:
+            logger.info(
+                "🔍 [PLANNER] Deterministic plan (no LLM): %d steps",
+                len(deterministic),
+            )
+            return {"goal": ctx.user_input, "steps": deterministic}
+
         # 1. Construire le contexte
         context_files, allowed_paths = await self._build_context(ctx)
 
@@ -129,6 +139,50 @@ class PlannerAgent(BaseAgent):
 
         return plan
 
+    # ------------------------------------------------------------------
+    # HELPERS - DETERMINISTIC FALLBACK
+    # ------------------------------------------------------------------
+
+    @staticmethod
+    def _try_deterministic_plan(query: str) -> list[dict[str, Any]] | None:
+        """Generate a plan without LLM for well-known patterns.
+
+        Some instructions are trivial enough that a deterministic
+        plan is more reliable than asking the LLM. Currently handles:
+        - "Append X to Y" / "Ajouter X à Y" -> append_file
+
+        The sandbox root IS `workspace/`, so paths must be relative
+        to it (no `workspace/` prefix). If the query contains
+        `workspace/`, we strip it.
+
+        Returns None if no pattern matches (fall through to LLM).
+        """
+        match = re.search(
+            r'(?:append|ajouter|rajoute)\s+["\']([^"\']+)["\']\s+'
+            r'(?:to|à|a|dans)\s+([\w./\-]+)',
+            query.strip(),
+            flags=re.IGNORECASE,
+        )
+        if not match:
+            return None
+
+        content = match.group(1)
+        path = match.group(2).strip()
+
+        # Strip workspace/ prefix if present (sandbox-relative paths only)
+        if path.startswith("workspace/"):
+            path = path[len("workspace/"):]
+
+        return [
+            {
+                "type": "edit",
+                "tool": "append_file",
+                "path": path,
+                "content": content + "\n",
+            },
+            {"type": "finish"},  # ← AJOUTE CE STEP
+        ]
+    
     # ------------------------------------------------------------------
     # HELPERS - CONTEXT
     # ------------------------------------------------------------------

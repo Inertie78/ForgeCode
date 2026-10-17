@@ -17,6 +17,8 @@ Contrat :
           review auto-approuvé sans diff, write_file qui ne
           génère pas de patch, control step sans modification)
         - dict : patch désérialisé, exploitable
+        - unified diff (str) : format légitime produit par
+          generate_patch_from_instructions
         - autre type : bug (patch corrompu, patch LOST)
 
     On ne crie donc QUE sur les types inattendus.
@@ -34,6 +36,23 @@ from ..constants import PATCH_PRODUCING_STEP_TYPES
 from .constants import PATCH_KEY
 
 logger = LoggerManager.get_logger(__name__)
+
+
+# ---------------------------------------------------------------------------
+# HELPERS
+# ---------------------------------------------------------------------------
+
+def _looks_like_unified_diff(text: str) -> bool:
+    """Return True if `text` looks like a unified diff."""
+    if not isinstance(text, str):
+        return False
+    stripped = text.lstrip()
+    return (
+        stripped.startswith("---")
+        or stripped.startswith("+++")
+        or stripped.startswith("@@")
+        or stripped.startswith("diff --git")
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -79,8 +98,6 @@ def _log_context_before(
         return
 
     if PATCH_KEY not in metadata:
-        # Normal pour un step review : le patch est pré-généré
-        # par _pre_generate_patch APRÈS ce log (avant le dispatch).
         logger.debug(
             "🔧 [EXECUTOR] ctx.metadata has NO 'patch' key "
             "(normal — sera peuplé par _pre_generate_patch)"
@@ -98,9 +115,7 @@ def _log_patch_after(
     """Log l'état du patch après dispatch.
 
     Ne vérifie metadata["patch"] que pour les steps dont le contrat
-    l'exige (cf. PATCH_PRODUCING_STEP_TYPES). Les autres steps
-    (list, read, write_file, finish, edit, ast_edit...) n'ont pas
-    cette obligation et ne doivent pas générer de faux positifs.
+    l'exige (cf. PATCH_PRODUCING_STEP_TYPES).
     """
     logger.info(
         "🔍 [EXECUTOR] After dispatch for %s",
@@ -129,9 +144,6 @@ def _log_patch_after(
     patch = _deserialize_patch(metadata)
 
     # None = pas de patch pour ce step (cas légitime).
-    # Ex : review auto-approuvé sans patch (write_file qui ne
-    # génère pas de diff, control step sans modification).
-    # On ne doit PAS crier — c'est le comportement attendu.
     if patch is None:
         logger.debug(
             "🔧 [EXECUTOR] No patch after dispatch "
@@ -139,19 +151,37 @@ def _log_patch_after(
         )
         return
 
+    # Unified diff : format légitime (pas un dict, mais valide)
+    if isinstance(patch, str) and _looks_like_unified_diff(patch):
+        logger.debug(
+            "🔍 [EXECUTOR] Patch is a unified diff after dispatch "
+            "(length=%d)",
+            len(patch),
+        )
+        return
+
+    # Autre string : patch JSON non parsé (bug de format)
+    if isinstance(patch, str):
+        logger.debug(
+            "🔍 [EXECUTOR] Patch is a string after dispatch "
+            "(length=%d)",
+            len(patch),
+        )
+        return
+
     # Autre type = patch corrompu, c'est un vrai bug.
     if not isinstance(patch, dict):
         logger.warning(
-            "⚠️ [EXECUTOR] patch is not a dict after dispatch "
+            "⚠️ [EXECUTOR] patch has unexpected type after dispatch "
             "(type=%s)",
             type(patch).__name__,
         )
         return
 
-    logger.info(
+    logger.debug(
         "🔍 [EXECUTOR] patch still present after dispatch"
     )
-    logger.info(
+    logger.debug(
         "🔍 [EXECUTOR] patch.path: %s",
         patch.get("path", "MISSING"),
     )
@@ -164,12 +194,12 @@ def _log_patch_after(
 def _deserialize_patch(
     metadata: dict[str, Any],
 ) -> Any:
-    """
-    Désérialise le patch s'il est stocké en string JSON.
+    """Désérialise le patch s'il est stocké en string JSON.
 
     Retourne :
         - None si pas de patch (cas légitime)
         - dict si désérialisation OK ou déjà un dict
+        - unified diff (str) si le patch est un diff (format légitime)
         - la valeur brute en cas d'échec de désérialisation
           (le warning est émis, mais on ne crashe pas)
     """
@@ -179,30 +209,45 @@ def _deserialize_patch(
     if patch is None or patch == "":
         return None
 
-    # Déjà un dict (ou autre type) : rien à désérialiser
-    if not isinstance(patch, str):
+    # Déjà un dict : rien à désérialiser
+    if isinstance(patch, dict):
         return patch
 
-    try:
-        metadata[PATCH_KEY] = json.loads(patch)
-        logger.info(
-            "🔍 [EXECUTOR] Deserialized patch in execute_step"
-        )
-        return metadata[PATCH_KEY]
-
-    except (json.JSONDecodeError, TypeError) as exc:
-        logger.warning(
-            "⚠️ [EXECUTOR] Could not deserialize patch: %s",
-            exc,
+    # Unified diff : format légitime, pas de parsing JSON
+    if isinstance(patch, str) and _looks_like_unified_diff(patch):
+        logger.debug(
+            "🔍 [EXECUTOR] Patch is a unified diff (not JSON)"
         )
         return patch
+
+    # String JSON : parser
+    if isinstance(patch, str):
+        try:
+            metadata[PATCH_KEY] = json.loads(patch)
+            logger.debug(
+                "🔍 [EXECUTOR] Deserialized patch in execute_step"
+            )
+            return metadata[PATCH_KEY]
+        except (json.JSONDecodeError, TypeError) as exc:
+            logger.warning(
+                "⚠️ [EXECUTOR] Could not deserialize patch string: %s",
+                exc,
+            )
+            return patch
+
+    # Autre type : bug
+    logger.warning(
+        "⚠️ [EXECUTOR] Invalid patch type: %s",
+        type(patch).__name__,
+    )
+    return patch
 
 
 def _log_patch_content(patch: Any) -> None:
-    """
-    Log le contenu d'un patch.
+    """Log le contenu d'un patch.
 
     None = pas de patch (cas légitime) → log DEBUG.
+    Unified diff = format légitime → log DEBUG.
     Autre non-dict = bug → log WARNING.
     """
     if patch is None:
@@ -212,32 +257,44 @@ def _log_patch_content(patch: Any) -> None:
         )
         return
 
+    # Unified diff : format légitime
+    if isinstance(patch, str) and _looks_like_unified_diff(patch):
+        logger.debug(
+            "🔍 [EXECUTOR] Patch is a unified diff (length=%d)",
+            len(patch),
+        )
+        return
+
+    # Autre string : probablement un patch JSON non parsé
+    if isinstance(patch, str):
+        logger.debug(
+            "🔍 [EXECUTOR] Patch is a string (length=%d)",
+            len(patch),
+        )
+        return
+
     if not isinstance(patch, dict):
         logger.warning(
-            "⚠️ [EXECUTOR] ctx.metadata.patch is not a dict: %s",
+            "⚠️ [EXECUTOR] patch has unexpected type: %s",
             type(patch).__name__,
         )
         return
 
-    logger.info(
+    logger.debug(
         "🔍 [EXECUTOR] ctx.metadata.patch keys: %s",
         list(patch.keys()),
     )
-    logger.info(
+    logger.debug(
         "🔍 [EXECUTOR] ctx.metadata.patch.path: %s",
         patch.get("path", "MISSING"),
     )
 
     if patch.get("new_content"):
         preview = str(patch["new_content"])[:200]
-        logger.info(
+        logger.debug(
             "🔍 [EXECUTOR] ctx.metadata.patch.new_content "
             "(preview): %s...",
             preview,
-        )
-    else:
-        logger.warning(
-            "⚠️ [EXECUTOR] ctx.metadata.patch has NO new_content"
         )
 
 

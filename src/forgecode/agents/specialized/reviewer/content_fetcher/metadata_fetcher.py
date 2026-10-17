@@ -11,38 +11,71 @@ from forgecode.core.logger import LoggerManager
 logger = LoggerManager.get_logger(__name__)
 
 
-def _fetch_patch(metadata: dict[str, Any]) -> str | None:
-    """
-    Récupère le patch depuis metadata['patch'].
+# ---------------------------------------------------------------------------
+# HELPERS
+# ---------------------------------------------------------------------------
 
-    Si c'est une string JSON, on tente de la désérialiser
-    (et on met à jour metadata avec la version désérialisée).
+def _looks_like_unified_diff(text: str) -> bool:
+    """Return True if `text` looks like a unified diff."""
+    if not isinstance(text, str):
+        return False
+    stripped = text.lstrip()
+    return (
+        stripped.startswith("---")
+        or stripped.startswith("+++")
+        or stripped.startswith("@@")
+        or stripped.startswith("diff --git")
+    )
+
+
+# ---------------------------------------------------------------------------
+# PATCH FETCHING
+# ---------------------------------------------------------------------------
+
+def _fetch_patch(metadata: dict[str, Any]) -> str | None:
+    """Récupère le patch depuis metadata['patch'].
+
+    Supporte trois formats :
+        - dict (déjà désérialisé) → json.dumps
+        - unified diff (str) → retourné tel quel
+        - string JSON → parsée puis sérialisée
     """
     patch = metadata.get("patch")
     if not patch:
         return None
 
-    logger.info("🔍 [REVIEWER] SOURCE: metadata.patch")
+    logger.debug("🔍 [REVIEWER] SOURCE: metadata.patch")
 
+    # Unified diff : format légitime
+    if isinstance(patch, str) and _looks_like_unified_diff(patch):
+        logger.debug(
+            "🔍 [REVIEWER] Using metadata.patch (unified diff, length=%d)",
+            len(patch),
+        )
+        return patch
+
+    # String JSON : parser
     if isinstance(patch, str):
         try:
             deserialized = json.loads(patch)
-            logger.info("🔍 [REVIEWER] Deserialized patch from JSON string")
+            logger.debug("🔍 [REVIEWER] Deserialized patch from JSON string")
             metadata["patch"] = deserialized
             patch = deserialized
         except (json.JSONDecodeError, TypeError) as exc:
             logger.warning(
-                "⚠️ [REVIEWER] Could not deserialize patch: %s",
+                "⚠️ [REVIEWER] Could not deserialize patch string: %s",
                 exc,
             )
             return str(patch)
 
     if isinstance(patch, dict):
         result = json.dumps(patch, ensure_ascii=False, default=str)
-        logger.info("🔍 [REVIEWER] Using metadata.patch (length: %d)", len(result))
+        logger.debug(
+            "🔍 [REVIEWER] Using metadata.patch (length: %d)", len(result)
+        )
         return result
 
-    logger.info("🔍 [REVIEWER] Using metadata.patch (string)")
+    logger.debug("🔍 [REVIEWER] Using metadata.patch (string)")
     return str(patch)
 
 
@@ -51,7 +84,7 @@ def _fetch_patch_diff(metadata: dict[str, Any]) -> str | None:
     patch_diff = metadata.get("patch_diff")
     if not patch_diff:
         return None
-    logger.info("🔍 [REVIEWER] SOURCE: metadata.patch_diff")
+    logger.debug("🔍 [REVIEWER] SOURCE: metadata.patch_diff")
     return str(patch_diff)
 
 
@@ -78,7 +111,7 @@ def _fetch_last_write_file(
     if not path:
         return None
 
-    logger.info(
+    logger.debug(
         "🔍 [REVIEWER] SOURCE: metadata.last_write_file.path=%s",
         path,
     )
@@ -91,8 +124,9 @@ def _fetch_last_write_file(
     if content is None:
         return None
 
-    logger.info(
-        "🔍 [REVIEWER] Read from workspace via last_write_file: %s (length: %d)",
+    logger.debug(
+        "🔍 [REVIEWER] Read from workspace via last_write_file: "
+        "%s (length: %d)",
         path,
         len(content),
     )
@@ -100,8 +134,7 @@ def _fetch_last_write_file(
 
 
 def fetch_from_metadata(ctx: Any) -> str | None:
-    """
-    Récupère le contenu depuis ctx.metadata.
+    """Récupère le contenu depuis ctx.metadata.
 
     Ordre :
         1. metadata.patch

@@ -34,7 +34,6 @@ logger = LoggerManager.get_logger(__name__)
 tpl = TemplateEngine(
     base_paths=[
         str(get_prompt_path("autonomous")),
-        str(get_prompt_path("react")),
         str(get_prompt_path("global")),
     ],
 )

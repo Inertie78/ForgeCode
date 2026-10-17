@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from forgecode.agents.autonomous.autonomous_agent import AutonomousAgent
 from forgecode.agents.orchestrator.base import AgentOrchestrator
 from forgecode.chat.runtime.streaming import StreamRenderer
 
@@ -14,6 +13,7 @@ async def handle_auto_mode(
     ctx,
     model_manager,
 ):
+    """Handle /auto mode: run the orchestrator and update UI."""
     model_name = model_manager.get_current()
     model = model_manager.get(model_name)
 
@@ -25,28 +25,20 @@ async def handle_auto_mode(
         model_manager=model_manager,
     )
 
-    autonomous = AutonomousAgent(
-        orchestrator,
-        max_iters=6,
-    )
-
     ui_state.status.mode = "auto"
-    ui_state.status.agent = "AutonomousAgent"
+    ui_state.status.agent = "Orchestrator"
     ui_state.status.step += 1
 
-    result = await autonomous.run(
-        user_input,
-        renderer.messages,
-    )
+    # Run via orchestrator (uses PlannerAgent internally)
+    result = await orchestrator.handle(user_input)
 
-    text = result
+    text = result if isinstance(result, str) else str(result)
 
+    # Extract timeline/tools/diff from result if present
     if "[Timeline]" in text:
         timeline_section = (
-            text.split("[Timeline]", 1)[1]
-            .split("---", 1)[0]
+            text.split("[Timeline]", 1)[1].split("---", 1)[0]
         )
-
         ui_state.timeline.events = [
             line.strip()
             for line in timeline_section.splitlines()
@@ -55,18 +47,14 @@ async def handle_auto_mode(
 
     if "[Tools Used]" in text:
         tools_section = (
-            text.split("[Tools Used]", 1)[1]
-            .split("---", 1)[0]
+            text.split("[Tools Used]", 1)[1].split("---", 1)[0]
         )
-
         tools_list = [
             tool.strip()
             for tool in tools_section.split(",")
             if tool.strip()
         ]
-
         ui_state.tools.used_tools = tools_list
-
         if tools_list:
             ui_state.tools.last_tool = tools_list[-1]
 
@@ -74,7 +62,7 @@ async def handle_auto_mode(
         diff_section = text.split("[Patch Diff]", 1)[1]
         ui_state.patch.diff = diff_section.strip()
 
-    renderer.messages.append(("assistant", result))
+    renderer.messages.append(("assistant", text))
     renderer.chat_scroll = 0
 
 
@@ -92,12 +80,7 @@ async def handle_normal_mode(
 
     req = model.build_request(
         system_prompt="Tu es ForgeCode, un assistant de développement.",
-        messages=[
-            {
-                "role": "user",
-                "content": user_input,
-            }
-        ],
+        messages=[{"role": "user", "content": user_input}],
         tools=None,
         tool_choice=None,
     )
