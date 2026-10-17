@@ -1,85 +1,188 @@
 # core/context/context_manager.py
 
+"""ContextManager — high-level context orchestrator.
+
+Pipeline: scan → rank → read → build.
+
+The manager picks a ranking strategy from `config/ranking.json`
+(via `load_ranking_config`) and builds a `FileRanker` with a
+graceful fallback chain: if the configured strategy fails to
+instantiate (e.g. missing optional dependency like
+sentence-transformers), it falls back to simpler strategies
+down to `lexical`, logging a single WARNING at startup.
+
+See Bloc 6, decisions D-CTX-1 to D-CTX-10.
+"""
+
 from __future__ import annotations
 
 import os
 import re
 from typing import Any
 
+from forgecode.core.logger import LoggerManager
 from forgecode.sandbox.manager import SandboxManager
 
 from .context_builder import ContextBuilder
 from .file_reader import ContextFileReader
 from .file_scanner import FileScanner
-from .file_scorer import FileScorer
+from .ranking import (
+    FileRanker,
+    RankingConfig,
+    build_ranker,
+    load_ranking_config,
+)
+from .summarizer import ContextSummarizer
+
+# ---------------------------------------------------------------------------
+# Fallback chain
+# ---------------------------------------------------------------------------
+
+_FALLBACK_CHAINS: dict[str, tuple[str, ...]] = {
+    "hybrid": ("hybrid", "bm25", "lexical"),
+    "sbert": ("sbert", "bm25", "lexical"),
+    "bm25": ("bm25", "lexical"),
+    "lexical": ("lexical",),
+}
+
+
+def _fallback_chain(strategy: str) -> tuple[str, ...]:
+    """Return the fallback chain for `strategy`.
+
+    Unknown strategies fall back to lexical only. This is defensive:
+    it should not happen because `RankingStrategy` is a closed
+    Literal, but a typo in a hand-edited config would otherwise
+    silently fall through here.
+    """
+    return _FALLBACK_CHAINS.get(strategy, ("lexical",))
+
+
+# ---------------------------------------------------------------------------
+# Manager
+# ---------------------------------------------------------------------------
 
 
 class ContextManager:
-    """
-    ContextManager aligné ForgeCode :
+    """High-level context orchestrator: scan → rank → build.
 
-    scan → score → read → build
-
-    Retourne une liste d'objets contextuels :
+    Returns a list of context dicts:
     {
         "path": str,
         "content": str,
         "score": float,
+        "is_summarized": bool,
     }
+
+    The `score` is the ranking score from the active strategy.
+    `is_summarized` is True when `content` is a summary produced
+    by the summarizer (the full file exceeded the budget).
     """
 
-    _PYTHON_PATH_PATTERN = re.compile(
-        r"[\w/.-]+\.py"
-    )
+    _PYTHON_PATH_PATTERN = re.compile(r"[\w/.-]+\.py")
 
     def __init__(
         self,
         workspace_root: str,
         max_tokens: int = 4096,
+        strategy: str | None = None,
+        ranking_config: RankingConfig | None = None,
+        summarizer: ContextSummarizer | None = None,
     ) -> None:
-        self.workspace_root = workspace_root
-        self.sandbox = SandboxManager(
-            root_dir=workspace_root
-        )
-        self.max_tokens = max_tokens
+        """Initialize the context manager.
 
+        Args:
+            workspace_root: Root of the workspace to scan.
+            max_tokens: Token budget for the final context.
+            strategy: Explicit ranking strategy override. If None,
+                uses `ranking_config.strategy` (or the default
+                from `config/ranking.json`).
+            ranking_config: Ranking configuration. If None,
+                `load_ranking_config()` is called (cached).
+            summarizer: Summarizer used for oversized files.
+                If None, a default `ContextSummarizer()` is used.
+        """
+        self.workspace_root = workspace_root
+        self.max_tokens = max_tokens
+        self._logger = LoggerManager.get_logger(__name__)
+
+        self.sandbox = SandboxManager(root_dir=workspace_root)
         self.scanner = FileScanner()
         self.reader = ContextFileReader(sandbox=self.sandbox)
-        self.scorer = FileScorer()
         self.builder = ContextBuilder(max_tokens)
 
-    def _scan_files(self) -> list[str]:
-        """Scanne le workspace."""
+        self.ranking_config = ranking_config or load_ranking_config()
+        self.strategy = strategy or self.ranking_config.strategy
+        self.summarizer = summarizer or ContextSummarizer()
 
-        return self.scanner.scan(
-            self.workspace_root
+        self._ranker: FileRanker = self._build_ranker_with_fallback()
+
+    # ------------------------------------------------------------------
+    # Ranker construction (D-CTX-9: graceful fallback)
+    # ------------------------------------------------------------------
+
+    def _build_ranker_with_fallback(self) -> FileRanker:
+        """Build the ranker, falling back to simpler strategies.
+
+        Fallback order: <configured> → bm25 → lexical (see
+        `_FALLBACK_CHAINS`). A single WARNING is logged if any
+        fallback is applied; the logger is otherwise silent.
+        """
+        chain = _fallback_chain(self.strategy)
+        last_error: Exception | None = None
+
+        for candidate in chain:
+            try:
+                ranker = build_ranker(
+                    candidate,  # type: ignore[arg-type]
+                    reader=self.reader,
+                    summarizer=self.summarizer,
+                    config=self.ranking_config,
+                )
+            except Exception as exc:  # noqa: BLE001 — see D-CTX-9
+                last_error = exc
+                continue
+
+            if candidate != self.strategy:
+                self._logger.warning(
+                    "Ranking strategy %r unavailable, fell back to %r "
+                    "(reason: %s)",
+                    self.strategy,
+                    candidate,
+                    last_error,
+                )
+            return ranker
+
+        # Should never happen: lexical has no external dependency.
+        raise RuntimeError(
+            f"No ranking strategy available among {chain}. "
+            f"Last error: {last_error}"
         )
+
+    # ------------------------------------------------------------------
+    # Scanning helpers
+    # ------------------------------------------------------------------
+
+    def _scan_files(self) -> list[str]:
+        """Scan the workspace."""
+        return self.scanner.scan(self.workspace_root)
 
     @staticmethod
     def _extract_paths(query: str) -> list[str]:
-        """Extrait les chemins Python présents dans la requête."""
-
-        return ContextManager._PYTHON_PATH_PATTERN.findall(
-            query
-        )
+        """Extract Python paths mentioned in the query."""
+        return ContextManager._PYTHON_PATH_PATTERN.findall(query)
 
     @staticmethod
     def _find_explicit_matches(
         files: list[str],
         paths: list[str],
     ) -> list[str]:
-        """Trouve les fichiers explicitement mentionnés."""
-
+        """Find files explicitly mentioned by path."""
         if not paths:
             return []
-
         return [
             path
             for path in files
-            if any(
-                requested in path
-                for requested in paths
-            )
+            if any(requested in path for requested in paths)
         ]
 
     @staticmethod
@@ -87,33 +190,15 @@ class ContextManager:
         files: list[str],
         query: str,
     ) -> list[str]:
-        """Trouve les fichiers correspondant au nom recherché."""
-
+        """Find files whose name matches the query."""
         normalized_query = query.lower()
-
         return [
             path
             for path in files
             if (
                 normalized_query in path.lower()
-                or os.path.basename(path).lower()
-                in normalized_query
+                or os.path.basename(path).lower() in normalized_query
             )
-        ]
-
-    def _read_matches(
-        self,
-        paths: list[str],
-    ) -> list[dict[str, Any]]:
-        """Lit les fichiers sélectionnés."""
-
-        return [
-            {
-                "path": path,
-                "content": self.reader.read(path),
-                "score": 1.0,
-            }
-            for path in paths
         ]
 
     def _find_direct_matches(
@@ -121,69 +206,57 @@ class ContextManager:
         files: list[str],
         query: str,
     ) -> list[str]:
-        """Applique les stratégies de matching direct."""
-
+        """Apply direct-match strategies (explicit paths, filenames)."""
         paths = self._extract_paths(query)
-
-        matches = self._find_explicit_matches(
-            files,
-            paths,
-        )
-
+        matches = self._find_explicit_matches(files, paths)
         if matches:
             return matches
+        return self._find_name_matches(files, query)
 
-        return self._find_name_matches(
-            files,
-            query,
-        )
+    def _read_matches(self, paths: list[str]) -> list[dict[str, Any]]:
+        """Read the directly matched files."""
+        return [
+            {
+                "path": path,
+                "content": self.reader.read(path),
+                "score": 1.0,
+                "is_summarized": False,
+            }
+            for path in paths
+        ]
+
+    # ------------------------------------------------------------------
+    # Ranking + build
+    # ------------------------------------------------------------------
 
     def _build_scored_context(
         self,
         files: list[str],
         query: str,
     ) -> list[dict[str, Any]]:
-        """Exécute le pipeline scoring → build."""
-
-        scored = self.scorer.score(
-            files,
-            self.workspace_root,
-            query,
-        )
-
-        context_files = self.builder.build(
-            scored,
-            self.reader,
-        )
-
+        """Execute rank → build_bundle pipeline."""
+        ranked = self._ranker.rank(files, self.workspace_root, query)
+        bundle = self.builder.build_bundle(ranked, self.reader, query=query)
         return [
             {
-                "path": context_file.path,
-                "content": context_file.content,
-                "score": context_file.score,
+                "path": cf.path,
+                "content": cf.content,
+                "score": cf.score,
+                "is_summarized": cf.is_summarized,
             }
-            for context_file in context_files
+            for cf in bundle.files
         ]
 
-    async def build_context(
-        self,
-        query: str,
-    ) -> list[dict[str, Any]]:
-        """Construit le contexte pertinent pour une requête."""
+    # ------------------------------------------------------------------
+    # Public API
+    # ------------------------------------------------------------------
 
+    async def build_context(self, query: str) -> list[dict[str, Any]]:
+        """Build the relevant context for a query."""
         files = self._scan_files()
 
-        direct_matches = self._find_direct_matches(
-            files,
-            query,
-        )
-
+        direct_matches = self._find_direct_matches(files, query)
         if direct_matches:
-            return self._read_matches(
-                direct_matches
-            )
+            return self._read_matches(direct_matches)
 
-        return self._build_scored_context(
-            files,
-            query,
-        )
+        return self._build_scored_context(files, query)

@@ -107,7 +107,7 @@ async def test_e2e_patch_pipeline(tmp_path):
     file = tmp_path / "math_utils.py"
     file.write_text("def add(a, b):\n    return a - b\n", encoding="utf-8")
 
-    cm = ContextManager(str(tmp_path), max_tokens=200)
+    cm = ContextManager(str(tmp_path), max_tokens=200, strategy="lexical")
     ctx_files = await cm.build_context("math_utils")
     assert ctx_files
 
