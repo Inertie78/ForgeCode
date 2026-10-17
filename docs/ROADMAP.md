@@ -1,8 +1,8 @@
 # ForgeCode — Roadmap
 
-**Version** : 1.0
-**Date** : 2026-10-14
-**HEAD** : 51ac06c (v0.8.6-stable)
+**Version** : 1.1
+**Date** : 2026-10-17
+**HEAD** : `8d5dce4` (à définir après le commit doc final)
 
 ---
 
@@ -25,10 +25,10 @@ pour un usage quotidien sur des projets Python réels.
 | 3. LLM Layer | ✅ | Ollama, llama_cpp, LazyLLM, metrics, fallback |
 | 4. Agent Engine | ✅ | ReAct, Planner, Coding, Reviewer, Debugger, Architect, Orchestrator |
 | 5. Tool System | ✅ | filesystem, shell, git, AST, project, web, patch, quality gate |
-| 6. Context Engine | 🟡 en cours | ranking + summarizer |
+| 6. Context Engine | ✅ | ranking multi-stratégies + summarizer hybride |
 | 7–15 | ⏳ à faire | voir vagues ci-dessous |
 
-**Qualité** : Pylint 10/10, Pyright 0, Xenon 0 bloc C, 2642 tests verts.
+**Qualité** : Pylint 10/10, Pyright 0, Xenon 0 bloc C, 2838 tests verts.
 
 ---
 
@@ -38,12 +38,12 @@ pour un usage quotidien sur des projets Python réels.
 
 Objectif : terminer ce qui est commencé ou partiellement présent.
 
-| Bloc | Titre | Durée | Priorité |
-|------|-------|-------|----------|
-| 6 | Context Engine | 20h | 🔴 haute |
-| 7 | Memory long-terme (RAG simplifié) | 10h | 🟠 moyenne |
-| 8 | Indexer (compréhension projet) | 5h | 🟠 moyenne |
-| 9 | Prompt System (unification) | 5h | 🔴 haute |
+| Bloc | Titre | Durée | Priorité | Statut |
+|------|-------|-------|----------|--------|
+| 6 | Context Engine | 20h | 🔴 haute | ✅ terminé |
+| 7 | Memory long-terme (RAG simplifié) | 10h | 🟠 moyenne | ⏳ prochain |
+| 8 | Indexer (compréhension projet) | 5h | 🟠 moyenne | ⏳ |
+| 9 | Prompt System (unification) | 5h | 🔴 haute | ⏳ |
 
 ### 🟡 Vague B — Consolidation produit (~40h)
 
@@ -99,10 +99,11 @@ avec review humaine obligatoire. Documenté dans `docs/suivi/bloc_28/`.
 
 - **Ordre de lecture** : chantiers strictement séquentiels, un commit atomique par chantier
 - **Rétrocompatibilité** : aucune régression autorisée à chaque commit
-- **Qualité** : pre-commit 7/7 obligatoire avant chaque commit
+- **Qualité** : pre-commit 8/8 obligatoire avant chaque commit (7 hooks + path header)
 - **Blocs non prioritaires** : reportés sine die, réévalués si besoin concret
-- **Méthode** : copier-coller ciblé (option A) tant que le volume reste raisonnable
+- **Méthode** : copier-coller ciblé tant que le volume reste raisonnable
 - **Documentation** : un `docs/suivi/bloc_X/` par bloc, un `chantier_Y.md` par chantier
+- **Langue doc** : documentation utilisateur en français ; docstrings Python en anglais (D-DOC-LANG)
 
 ---
 
@@ -115,10 +116,15 @@ avec review humaine obligatoire. Documenté dans `docs/suivi/bloc_28/`.
 | 2026-10-14 | Blocs 12, 13, 19, 22, 23, 28, 29 en skip | Ratio valeur/effort défavorable |
 | 2026-10-14 | Bloc 7 = ChromaDB (pas FAISS) | Persistance native |
 | 2026-10-14 | Bloc 8 = `ast` stdlib (pas tree-sitter) | Pas de dépendance C, cohérent avec l'existant |
+| 2026-10-15 | Hook `check-path-header` ajouté au pre-commit | Convention projet rendue automatique |
+| 2026-10-16 | `tree-sitter` pinné `<0.22` (fix compatibilité) | `tree-sitter-languages` archivé depuis 2022 |
+| 2026-10-17 | Bloc 6 terminé (8 chantiers) | Context Engine complet |
 
 ---
 
 ## Prochaine étape
 
-**Bloc 6, Chantier 1** — Summarizer hybride.
-Voir `docs/suivi/bloc_6/README.md`.
+**Bloc 7 — Memory long-terme (RAG simplifié)**.
+Voir `docs/suivi/bloc_7/README.md` (à créer).
+
+**Ou** : consolidation du bloc 6 avec tag `v0.8.7-stable` et publication sur PyPI (bloc 24, à évaluer).

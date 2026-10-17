@@ -1,37 +1,138 @@
-# docs/CONTEXT.md
+# Context Engine — Architecture
 
-Context Engine — architecture and design decisions.
+Moteur de contexte ForgeCode — scan, ranking, lecture, assemblage.
 
-**Status**: draft (Bloc 6, in progress).
-**Owner**: inertie.
-**Last updated**: 2026-10-15.
-
----
-
-## Overview
-
-The Context Engine builds the LLM input from the workspace:
-
-    scan → score/rank → read → summarize → build
-
-Components (in `src/forgecode/core/context/`):
-
-| Module | Role |
-|--------|------|
-| `file_scanner.py` | Recursive workspace scan |
-| `file_scorer.py` | Legacy lexical scorer (deprecated at end of Bloc 6) |
-| `file_reader.py` | Sandboxed file reader |
-| `tokenizer.py` | Token estimation + budget |
-| `summarizer/` | Hybrid AST + optional LLM summarizer |
-| `ranking/` | Multi-strategy ranking |
-| `context_builder.py` | Token-budgeted packing |
-| `context_manager.py` | High-level orchestrator |
+**Statut** : implémenté (Bloc 6, terminé).
+**Auteur** : inertie.
+**Dernière mise à jour** : 2026-10-17.
+**Périmètre** : `src/forgecode/core/context/`.
 
 ---
 
-## Ranking strategies (Bloc 6)
+## Vue d'ensemble
 
-### Contract — `FileRanker` Protocol
+Le Context Engine construit l'entrée du LLM à partir du workspace, en
+sélectionnant les fichiers les plus pertinents et en les assemblant
+dans un budget de tokens. Le pipeline est :
+
+```
+scan ──► ranking ──► lecture ──► résumé (si besoin) ──► assemblage
+```
+
+Chaque étape a une responsabilité unique, et le pipeline est
+orchestré par `ContextManager`. L'étape de **ranking** est
+pluggable : quatre stratégies sont disponibles (lexical, BM25,
+SBERT, hybride) et sélectionnables via `config/ranking.json`.
+
+Principes de conception :
+
+- **Composable** : chaque étape peut être remplacée ou testée en
+  isolation.
+- **Déterministe** : à entrée égale, la sortie est reproductible
+  (les égalités de score sont départagées par chemin croissant,
+  voir plus bas).
+- **Robuste** : les fichiers illisibles sont ignorés, les fichiers
+  trop gros sont résumés, les dépendances optionnelles manquantes
+  dégradent gracieusement.
+- **Observable** : `ContextBundle` porte un manifeste avec trois
+  ensembles disjoints (`included`, `dropped`, `summarized`) — tout
+  chemin candidat non vide finit dans exactement un des trois.
+
+---
+
+## Arborescence
+
+```
+src/forgecode/core/context/
+├── context_manager.py      Orchestrateur (scan → ranking → assemblage)
+├── context_builder.py      Assemblage budgété + ContextBundle
+├── tokenizer.py            Estimation de tokens (Heuristique + Tiktoken)
+├── file_scanner.py         Scan récursif du workspace
+├── file_reader.py          Lecteur sandboxé
+├── file_scorer.py          Scorer lexical historique (encore utilisé par LexicalRanker)
+├── summarizer/             Résumeur hybride AST + hook LLM optionnel
+│   ├── models.py           ContextSummary / ClassSummary / FunctionSummary
+│   ├── ast_extractor.py    Extraction AST déterministe
+│   ├── regex_extractor.py  Extraction regex de secours
+│   └── core.py             ContextSummarizer (orchestration + hook LLM)
+└── ranking/                Ranking multi-stratégies
+    ├── base.py             Protocols FileRanker + FileReader
+    ├── tokenizer.py        Tokenizer code-aware (pour BM25)
+    ├── lexical.py          LexicalRanker (wrap de FileScorer)
+    ├── bm25.py             BM25Ranker (Okapi, from scratch)
+    ├── sbert.py            SBERTRanker (sentence-transformers)
+    ├── hybrid.py           HybridRanker (RRF pondéré)
+    ├── config.py           RankingConfig + sous-configs + loader
+    └── factory.py          build_ranker(strategy, reader, summarizer, config)
+```
+
+---
+
+## Composants
+
+### `ContextManager` (orchestrateur)
+
+Point d'entrée haut niveau. Sa méthode publique :
+
+```python
+async def build_context(self, query: str) -> list[dict[str, Any]]
+```
+
+Retourne une liste de dictionnaires avec `path`, `content`, `score`
+et `is_summarized` (vrai quand `content` est un résumé et non le
+fichier complet).
+
+Paramètres de construction :
+
+```python
+ContextManager(
+    workspace_root: str,
+    max_tokens: int = 4096,
+    strategy: str | None = None,           # override explicite
+    ranking_config: RankingConfig | None = None,
+    summarizer: ContextSummarizer | None = None,
+)
+```
+
+Le manager construit son ranker **une seule fois**, à la
+construction, avec une chaîne de fallback gracieuse (voir plus bas).
+Si un `strategy` explicite est fourni, il override
+`ranking_config.strategy`.
+
+### `ContextBuilder` (assemblage)
+
+Prend une liste classée de `(path, score)` et un reader, et
+assemble les fichiers dans le budget de tokens. Les fichiers trop
+gros sont résumés si un summarizer est fourni (sinon : droppés).
+Produit un `ContextBundle` avec le manifeste.
+
+Invariants du `ContextBundle` :
+
+- `included`, `dropped`, `summarized` sont deux à deux disjoints.
+- Leur union égale l'ensemble des chemins candidats **non vides**.
+- Les fichiers vides (whitespace seul) n'apparaissent dans aucun
+  des trois ensembles.
+
+### `summarizer/` (résumé)
+
+Produit un résumé structurel compact d'un fichier Python : imports,
+noms de classes + méthodes publiques, noms de fonctions +
+signatures, docstring de module. Quand un résumé dépasse le budget,
+le fichier est droppé (jamais tronqué).
+
+- **AST d'abord**, déterministe.
+- **Fallback regex** si `ast.parse` échoue.
+- **Hook LLM optionnel**, synchrone, timeout dur (défaut 5s).
+- **Cap** : le parsing AST est sauté au-delà de 500 KB de contenu
+  pour éviter un `MemoryError` sur des inputs pathologiques.
+
+Le rendu du résumé (`ContextSummary.to_prompt()`) est le texte
+injecté dans le prompt LLM.
+
+### `ranking/` (ranking)
+
+Stratégies de ranking pluggables. Toutes implémentent le Protocol
+`FileRanker` :
 
 ```python
 class FileRanker(Protocol):
@@ -43,98 +144,222 @@ class FileRanker(Protocol):
     ) -> list[tuple[str, float]]: ...
 ```
 
-- Input: candidate file paths, workspace root, user query
-- Output: list of `(path, score)`, sorted descending by score,
-  ties broken by ascending path, all scores strictly > 0
-- Determinism: same input → same output, always
+Contrat :
 
-### Implemented strategies
+- La sortie est **triée par score décroissant**, égalités
+  départagées par **chemin croissant** (déterministe).
+- Tous les scores sont **strictement > 0**.
+- La sortie est **commutative avec l'ordre d'entrée** : seul le
+  rang de chaque fichier importe, pas l'ordre d'entrée.
 
-| Strategy | Module | Deps | Notes |
-|----------|--------|------|-------|
-| `lexical` | `ranking/lexical.py` | none | Wraps `FileScorer`. Structural bonuses (extension, depth) are unconditional. High recall, low precision. |
-| `bm25` | `ranking/bm25.py` | none (from scratch) | Okapi BM25, R-S-J IDF variant. Reader injectable. High precision. |
-| `sbert` | `ranking/sbert.py` | `sentence-transformers` | Semantic similarity. Encodes summaries, not raw files. |
-| `hybrid` | `ranking/hybrid.py` | none (RRF) | Fuses the above. |
+---
 
-### Factory
+## Stratégies de ranking
 
-```python
-build_ranker(strategy, reader=None, summarizer=None) -> FileRanker
+### `lexical` — LexicalRanker
+
+Wrap du `FileScorer` historique. Score basé sur :
+
+- match du nom de fichier (+3.0)
+- match du chemin (+1.5)
+- matches de mots-clés
+- bonus d'extension (+1.0 pour code, +0.8 pour config, +0.5 pour doc)
+- bonus de profondeur (fichiers proches de la racine mieux notés)
+
+**Limite connue** : les bonus structurels (extension, profondeur)
+s'appliquent **inconditionnellement**. Un fichier `.py` en surface
+obtient un score minimum de 1.6, même sans aucun match sur la
+requête. Rappel élevé, précision faible.
+
+**Mitigation** : dans la fusion hybride, `LexicalRanker` reçoit un
+poids par défaut de **0.5** (voir plus bas).
+
+### `bm25` — BM25Ranker
+
+Okapi BM25, implémenté from scratch (aucune dépendance externe).
+
+- Variante d'IDF : **Robertson & Spärck Jones** (`ln(1 + ...)`,
+  évite les IDF négatifs).
+- Paramètres ajustables `k1` (défaut 1.5) et `b` (défaut 0.75).
+- Nécessite un `FileReader` (lit le contenu des fichiers pour
+  construire l'index).
+- Tokenizer : code-aware (split `snake_case`, split `CamelCase`,
+  digits préservés si longueur >= 2, pas de stopwords NLP).
+- Caps : `max_file_bytes = 500_000`, `max_files = 10_000`.
+
+Précision élevée, rappel faible. Optimal pour des requêtes avec
+des termes concrets.
+
+### `sbert` — SBERTRanker
+
+Ranking sémantique via `sentence-transformers` (dépendance optionnelle).
+
+- Encode les **résumés de fichiers** (via `summarizer/`), pas le
+  contenu brut. Raison : `all-MiniLM-L6-v2` a une limite de 512
+  tokens ; les fichiers source la dépassent. Les résumés rentrent,
+  coûtent ~20× moins cher à encoder, et préservent le sens
+  structurel.
+- Similarité cosinus entre l'embedding de la requête et celui du
+  résumé.
+- Chargement paresseux du modèle (premier appel à `rank()`, pas
+  dans `__init__`).
+- Modèle configurable (défaut `all-MiniLM-L6-v2`) et dossier de
+  cache.
+- Dépendance optionnelle : `pip install -e ".[semantic]"`.
+
+Précision sémantique. Complète BM25 (modes d'échec différents).
+
+### `hybrid` — HybridRanker
+
+**Reciprocal Rank Fusion** pondéré (RRF) :
+
+```
+score(doc) = Σ_r  poids_r · 1 / (k + rang_r(doc))
 ```
 
-- `lexical`: reader and summarizer ignored
-- `bm25`: reader required
-- `sbert`: reader required, summarizer required
-- `hybrid`: TBD (chantier 6)
+- `k = 60` (Cormack et al., SIGIR 2009), fixé par convention.
+- `poids_r` vient de `config.hybrid.weights`, normalisés pour que
+  leur somme fasse 1.
+- `strategies` par défaut = `("bm25", "sbert")` (signaux
+  complémentaires).
+- `weights` par défaut = `{"lexical": 0.5, "bm25": 1.0, "sbert": 1.0}`
+  (lexical sous-pondéré pour mitiger ses bonus inconditionnels).
+
+RRF est **invariant à l'échelle** (seuls les rangs importent),
+**commutatif** (l'ordre des stratégies n'affecte pas le score), et
+**robuste** (pas de normalisation des scores bruts nécessaire).
 
 ---
 
-## SBERTRanker (chantier 5)
+## Chaîne de fallback (robustesse runtime)
 
-### Decisions (D-SBERT-1 to D-SBERT-7)
+`ContextManager` construit son ranker avec un **fallback gracieux** :
 
-| # | Decision |
-|---|----------|
-| 1 | `sentence-transformers` via extra `[semantic]` |
-| 2 | `ImportError` if missing — no silent fallback |
-| 3 | No cache at chantier 5; measure at chantier 7 |
-| 4 | Encode the **summary** (via `ContextSummarizer`), not the raw file |
-| 5 | `SBERTRanker(reader, summarizer, model_name="all-MiniLM-L6-v2")` |
-| 6 | Cosine similarity between query embedding and summary embedding |
-| 7 | `build_ranker("sbert", reader=..., summarizer=...)` — explicit deps |
-
-### Why encode summaries (D-SBERT-4)
-
-- `all-MiniLM-L6-v2` has a 512-token limit; most source files exceed it.
-- Naive truncation loses the tail; chunking + averaging is more code
-  and less interpretable.
-- The `ContextSummarizer` (chantier 1) already produces a compact
-  structural representation (~200-500 tokens) that fits.
-- Cost: encoding 500 tokens vs. 10,000 — 20x cheaper.
-
-### Dependencies
-
-Add to `pyproject.toml`:
-
-```toml
-[project.optional-dependencies]
-semantic = ["sentence-transformers>=2.0"]
+```
+configuré → (chaîne de fallback) → lexical
 ```
 
-Install with:
+Chaînes :
 
-```bash
-pip install -e ".[semantic]"
+| Configuré | Chaîne |
+|-----------|--------|
+| `hybrid` | `hybrid → bm25 → lexical` |
+| `sbert` | `sbert → bm25 → lexical` |
+| `bm25` | `bm25 → lexical` |
+| `lexical` | `lexical` |
+
+Si un fallback est appliqué, un seul **WARNING** est loggé au
+démarrage. Aucun fallback silencieux.
+
+**Pourquoi le manager a un fallback mais pas `build_ranker`** :
+
+- `build_ranker(strategy, ...)` est un **builder bas niveau**. Il
+  honore strictement son argument : si l'appelant demande `hybrid`,
+  il obtient `hybrid` ou une erreur. C'est le bon comportement
+  pour les tests et pour le code qui veut contrôler exactement ce
+  qu'il reçoit.
+- `ContextManager` est de l'**infrastructure runtime** : il est
+  appelé à chaque requête, dans l'orchestrateur, dans chaque
+  agent. Crasher parce qu'une dépendance optionnelle manque
+  casserait toute l'app. Dégarder la qualité du ranking avec un
+  warning est le bon comportement à ce niveau.
+
+C'est une **asymétrie délibérée** : strict en bas, résilient en
+haut.
+
+---
+
+## Configuration
+
+`config/ranking.json` est chargé au démarrage par
+`load_ranking_config()` (cached par process). Toutes les clés sont
+optionnelles ; les clés manquantes retombent sur les défauts.
+
+```json
+{
+    "strategy": "hybrid",
+    "bm25": {
+        "k1": 1.5,
+        "b": 0.75
+    },
+    "sbert": {
+        "model": "all-MiniLM-L6-v2",
+        "cache_folder": "~/models/sbert",
+        "available_models": [
+            "all-MiniLM-L6-v2",
+            "all-mpnet-base-v2"
+        ]
+    },
+    "hybrid": {
+        "fusion": "rrf",
+        "strategies": ["bm25", "sbert"],
+        "weights": {
+            "lexical": 0.5,
+            "bm25": 1.0,
+            "sbert": 1.0
+        }
+    }
+}
 ```
 
----
+- `strategy` : stratégie par défaut pour `ContextManager`.
+  Override possible par instance via `ContextManager(strategy=...)`.
+- `sbert.cache_folder` : `~` est expansé via `os.path.expanduser`.
+  Chaîne vide → utilise le cache Hugging Face par défaut
+  (`HF_HOME`).
+- `sbert.available_models` : liste blanche. `model` doit y figurer.
 
-## Manifest invariants (ContextBundle)
-
-Every non-empty candidate path ends up in exactly one of:
-
-- `included` — full content fit in budget
-- `summarized` — summary fit in budget (content was summarized)
-- `dropped` — neither content nor summary fit
-
-Empty files are in none of the three.
-
----
-
-## Open questions
-
-- **Chantier 6**: Should `HybridRanker` use pure RRF or weighted RRF?
-  See `docs/suivi/bloc_6/journal.md` — "Note ouverte pour le chantier 6".
-- **Chantier 7**: Cache for BM25 index and SBERT embeddings?
-  Measure first (`scripts/benchmark_sbert.py`).
-- **Chantier 7**: Migrate `ContextManager` to use `ranking` package.
-  Deprecate `FileScorer` (keep as fallback for `lexical`).
+Validation : les sous-configs valident leurs propres valeurs
+(`__post_init__`). Les valeurs invalides retombent sur les défauts
+avec un **warning** (pas de crash sur config invalide).
 
 ---
 
-## References
+## Invariants du manifeste
 
-- BM25: Robertson & Spärck Jones, "Simple, Proven Approaches to Text Retrieval" (1994)
-- RRF: Cormack et al., "Reciprocal Rank Fusion outperforms Condorcet" (SIGIR 2009)
-- MiniLM: Wang et al., "MiniLM: Deep Self-Attention Distillation" (2020)
+`ContextBundle` expose trois tuples pour l'observabilité :
+
+- `included` : le contenu complet tient dans le budget.
+- `summarized` : le résumé tient dans le budget (le contenu a été
+  résumé).
+- `dropped` : ni contenu ni résumé ne tient.
+- `query` : la requête originale, propagée pour le logging et le
+  replay.
+
+Invariants :
+
+- `included ∩ dropped = ∅`
+- `included ∩ summarized = ∅`
+- `dropped ∩ summarized = ∅`
+- `included ∪ dropped ∪ summarized = {chemins candidats non vides}`
+
+Les fichiers vides (après `.strip()`) sont exclus des trois
+ensembles.
+
+---
+
+## Références
+
+- BM25 : Robertson & Spärck Jones, *Simple, Proven Approaches to
+  Text Retrieval* (1994).
+- RRF : Cormack, Clarke, Buettcher, *Reciprocal Rank Fusion
+  Outperforms Condorcet and Individual Rank Learning Methods*
+  (SIGIR 2009).
+- MiniLM : Wang et al., *MiniLM: Deep Self-Attention Distillation
+  for Task-Agnostic Compression of Pre-Trained Transformers* (2020).
+- PEP 544 : Protocols — sous-typage structurel (utilisé par
+  `FileRanker` et `FileReader`).
+
+---
+
+## Questions ouvertes
+
+- **Cache pour l'index BM25 / les embeddings SBERT ?** Actuellement
+  aucun cache (mesuré : 0.39s pour 200 fichiers sur GPU). À
+  revisiter si l'usage réel montre un goulot (Bloc 7+).
+- **Migration `tree-sitter`** : `tree-sitter-languages` n'est plus
+  maintenu et est pinné à `tree-sitter<0.22`. Migration vers les
+  packages individuels `tree-sitter-*` = futur chantier.
+- **Sélection dynamique de stratégie** : actuellement statique
+  (config ou argument de constructeur). Pourrait s'adapter aux
+  caractéristiques de la requête (Bloc 30, Productization).
