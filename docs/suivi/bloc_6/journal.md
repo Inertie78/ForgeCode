@@ -244,14 +244,15 @@ publiée en 2022, repo archivé) est incompatible avec
 **Contournement immédiat (bloc 6)** : pin `tree-sitter>=0.21.3,<0.22`
 dans `pyproject.toml`. Fixé au commit `f81d0a6`.
 
-**Vrai fix (bloc ultérieur)** : migrer vers les paquets officiels
-maintenus (`tree-sitter-python`, `tree-sitter-javascript`,
-`tree-sitter-typescript`) et adapter `LanguageRegistry`. À ouvrir
-en chantier dédié (bloc 15 Tests & Quality, ou bloc 24 Packaging).
+**Vrai fix (appliqué le 2026-10-17, commit `e1a8e1b`)** :
+migration vers `tree-sitter>=0.23` + `tree-sitter-python>=0.23`
+(paquets officiels maintenus) et adaptation de `LanguageRegistry`
+à la nouvelle API (`Language(grammar.language())` + `Parser(language)`).
+Le pin `<0.22` est supprimé.
 
-**Impact** : aucun sur le contexte, le ranking, le summarizer.
-12 tests AST échouaient sur la machine du PC fixe avec
-tree-sitter 0.26.0 avant le pin.
+**Impact final** : les 12 tests AST qui échouaient sur
+tree-sitter 0.26.0 passent désormais. Aucune régression sur les
+2838 tests. **Dette fermée.**
 
 ---
 
