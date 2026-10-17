@@ -1,97 +1,68 @@
-# Bloc 7 — Memory long-terme
+# Bloc 7 — Journal
 
-**Statut** : à démarrer
-**Objectif** : mémoire persistante projet, RAG simplifié
-**Durée estimée** : 10h (4 chantiers)
-**Dépendances** : bloc 6 (terminé)
+Ce fichier trace l'avancement, les décisions en cours de route et
+les blocages du bloc 7 (Memory long-terme).
 
----
-
-## Contexte
-
-Aujourd'hui, ForgeCode n'a qu'une mémoire court-terme
-(`ShortTermMemory`, Bloc 4). Il manque :
-
-- persistance entre sessions
-- recherche sémantique dans l'historique
-- mémoire projet (décisions, patterns, erreurs fréquentes)
-
-Ce bloc ajoute une mémoire long-terme basée sur un vector store.
+**Statut** : à démarrer.
+**Dépendances** : bloc 6 terminé (`v0.8.7-stable`).
 
 ---
 
-## État actuel
+## Chronologie
 
-- `memory/__init__.py` : OK (vide)
-- `memory/manager.py` : OK (`MemoryManager` → `ShortTermMemory`)
-- `memory/short_term.py` : OK (ReAct events)
-
-## Ce qui manque
-
-- `memory/embeddings.py` : embeddings locaux
-- `memory/vector_store.py` : vector store persistant
-- `memory/retrieval.py` : recherche sémantique top-k
-- Extension de `MemoryManager` pour brancher long-terme + court-terme
+| Date | Chantier | Statut | Commit |
+|------|----------|--------|--------|
+| — | 1. Embeddings locaux | à démarrer | — |
+| — | 2. Vector store (ChromaDB) | à démarrer | — |
+| — | 3. MemoryRetriever | à démarrer | — |
+| — | 4. Intégration MemoryManager | à démarrer | — |
 
 ---
 
-## Les 4 chantiers
+## Décisions prises en cours de route
 
-| # | Chantier | Livrables | Durée |
-|---|----------|-----------|-------|
-| 1 | Embeddings locaux | `memory/embeddings.py` | 2h30 |
-| 2 | Vector store (ChromaDB) | `memory/vector_store.py` | 3h |
-| 3 | MemoryRetriever | `memory/retrieval.py` | 2h30 |
-| 4 | Intégration MemoryManager | modif `memory/manager.py`, `config.py` | 2h |
+### Décisions chantier 1 — Embeddings locaux
 
-Ordre validé : 1 → 2 → 3 → 4.
+(vide)
 
 ---
 
-## Architecture cible
+### Décisions chantier 2 — Vector store (ChromaDB)
 
-```
-memory/
-├── __init__.py
-├── manager.py          # orchestre court-terme + long-terme
-├── short_term.py       # existant (ReAct events)
-├── embeddings.py       # EmbeddingManager (sentence-transformers lazy)
-├── vector_store.py     # VectorStore (ChromaDB)
-└── retrieval.py        # MemoryRetriever (top-k)
-```
+(vide)
 
 ---
 
-## Décisions actées (bloc 7)
+### Décisions chantier 3 — MemoryRetriever
 
-| # | Décision | Raison |
-|---|----------|--------|
-| 1 | ChromaDB (pas FAISS) | Persistance native, pas de sérialisation manuelle |
-| 2 | sentence-transformers en extra `[memory]` | Cohérent avec bloc 6 extra `[semantic]` |
-| 3 | Modèle par défaut : `all-MiniLM-L6-v2` | Même modèle que SBERTRanker |
-| 4 | Chargement lazy de l'embedder | Pas de coût au boot si non utilisé |
-| 5 | Fallback dégradé si dépendances absentes | ForgeCode doit démarrer sans `[memory]` |
-| 6 | Rétrocompatibilité stricte : `MemoryManager` par défaut = court-terme seul | Aucune régression |
+(vide)
 
 ---
 
-## Contraintes
+### Décisions chantier 4 — Intégration MemoryManager
 
-- Rétrocompatibilité stricte : aucun test existant ne doit casser
-- Pre-commit 7/7 à chaque commit
-- Fichier > 500 LOC interdit
-- Xenon : 0 bloc C
-- Un chantier = un commit atomique
+(vide)
 
 ---
 
-## Documentation cible
+## Blocages rencontrés
 
-`docs/MEMORY.md` sera produit en fin de bloc (inclus dans le
-chantier 4 comme tâche secondaire).
+(vide)
 
 ---
 
-## Journal
+## Métriques
 
-Voir `journal.md`.
+| Métrique | Valeur |
+|----------|--------|
+| Durée totale | — |
+| Commits | — |
+| Tests ajoutés | — |
+| LOC src ajoutées | — |
+| LOC tests ajoutées | — |
+
+---
+
+## Leçons apprises
+
+(à remplir en fin de bloc)
