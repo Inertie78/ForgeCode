@@ -85,7 +85,7 @@ Le benchmark utilise ce mécanisme pour forcer une config sans polluer `models.j
 
 ## Structure de `config/settings.json`
 
-Valeurs actuelles (2026-10-13) :
+Valeurs actuelles (2026-10-18) :
 
 ```json
 {
@@ -149,14 +149,107 @@ Valeurs actuelles (2026-10-13) :
 
 ---
 
+## Structure de `config/ranking.json`
+
+Config du Context Engine (ranking de fichiers). Voir
+[docs/CONTEXT.md](CONTEXT.md) pour les détails.
+
+Valeurs actuelles (2026-10-18) :
+
+```json
+{
+    "strategy": "sbert",
+    "bm25": {
+        "k1": 1.5,
+        "b": 0.75
+    },
+    "sbert": {
+        "model": "all-mpnet-base-v2",
+        "cache_folder": "~/models/sbert",
+        "available_models": [
+            "all-MiniLM-L6-v2",
+            "all-mpnet-base-v2"
+        ],
+        "local_files_only": true
+    },
+    "hybrid": {
+        "fusion": "rrf",
+        "strategies": ["bm25", "sbert"],
+        "weights": {
+            "lexical": 0.5,
+            "bm25": 1.0,
+            "sbert": 1.0
+        }
+    }
+}
+```
+
+### Blocs
+
+| Bloc | Champ | Description |
+|---|---|---|
+| `strategy` | — | Stratégie par défaut (`lexical`, `bm25`, `sbert`, `hybrid`). **Défaut : `sbert`** (D-RANK-1). |
+| `bm25` | `k1` | Paramètre Okapi k1 (défaut 1.5) |
+| | `b` | Paramètre Okapi b (défaut 0.75) |
+| `sbert` | `model` | Modèle SBERT. **Défaut : `all-mpnet-base-v2`** (D-RANK-4). |
+| | `cache_folder` | Cache local (`~` expansé). Défaut : `~/models/sbert`. |
+| | `available_models` | Liste blanche des modèles autorisés. |
+| | `local_files_only` | **Défaut : `true`**. Aucun appel HuggingFace au chargement (D-SBERT-OFFLINE). |
+| `hybrid` | `fusion` | Méthode de fusion (`rrf` uniquement). |
+| | `strategies` | Stratégies fusionnées (défaut `["bm25", "sbert"]`). |
+| | `weights` | Poids par stratégie (normalisés). |
+
+### Variables d'environnement (offline SBERT)
+
+Les cibles `make context-rank-*` utilisent :
+
+    HF_HUB_OFFLINE=1
+    TRANSFORMERS_OFFLINE=1
+    HF_HUB_DISABLE_TELEMETRY=1
+    HF_HUB_DISABLE_PROGRESS_BARS=1
+
+**Pourquoi** : `sentence-transformers` fait des requêtes HEAD vers
+HuggingFace à chaque instanciation (vérification de mise à jour). En
+offline, ces requêtes sont supprimées → démarrage ~90s → ~30s.
+
+**Le modèle doit déjà être en cache** (`make context-rank-download-all`).
+
+---
+
+## Variables d'environnement Ollama
+
+ForgeCode utilise `OLLAMA_ENV` dans toutes les cibles `make bench-*`
+et `make test-*` pour éviter les OOM :
+
+    OLLAMA_ENV := \
+        OLLAMA_MAX_LOADED_MODELS=1 \
+        OLLAMA_NUM_PARALLEL=1 \
+        OLLAMA_KEEP_ALIVE=60s
+
+| Variable | Valeur | Raison |
+|---|---|---|
+| `OLLAMA_MAX_LOADED_MODELS` | `1` | Un seul modèle en VRAM → évite les OOM quand on enchaîne 5 configs |
+| `OLLAMA_NUM_PARALLEL` | `1` | Une seule requête parallèle → comportement déterministe |
+| `OLLAMA_KEEP_ALIVE` | `60s` | Décharge le modèle après 60s → libère la VRAM entre les tâches |
+
+**Sans `OLLAMA_ENV`**, Ollama peut charger 2 modèles en parallèle
+pendant `bench-all-configs`, ce qui provoque un OOM sur les GPU
+< 24 GB.
+
+Voir [docs/BENCHMARK_AGENTIC.md](BENCHMARK_AGENTIC.md) pour les détails.
+
+---
+
 ## Configs multi-modèles
 
 Depuis v0.8.4, plusieurs configs sont fournies :
 
-- `config/models.json` — config par défaut (14b)
+- `config/models.json` — config par défaut (14b, legacy)
 - `config/models_7b.json` — Qwen 2.5 Coder 7b
 - `config/models_14b.json` — Qwen 2.5 Coder 14b
 - `config/models_32b.json` — Qwen 2.5 Coder 32b
+- `config/models_qwen3_27b.json` — Qwen 3.6 27b (planner/coding)
+- `config/models_qwen3_30b.json` — Qwen 3 Coder 30b (MoE, coding)
 
 Sélection via `--models-config PATH` (CLI benchmark) :
 
@@ -165,6 +258,21 @@ forge benchmark --mode orch --models-config config/models_7b.json
 ```
 
 **Recommandation** : `models_7b.json` (même score que 32b, 3× moins d'énergie).
+
+### Tableau des configs
+
+| Config | Modèle principal | Taille | Statut |
+|--------|------------------|--------|--------|
+| `models.json` | qwen2.5-coder:14b | 9 GB | Legacy |
+| `models_7b.json` | qwen2.5-coder:7b | 4.7 GB | 🥇 Recommandé |
+| `models_14b.json` | qwen2.5-coder:14b | 9 GB | 🥈 Alternative |
+| `models_32b.json` | qwen2.5-coder:32b | 19 GB | 🚫 Lent (50/50 CPU/GPU) |
+| `models_qwen3_27b.json` | qwen3.6:27b | 17 GB | ⚠️ Tool calling cassé |
+| `models_qwen3_30b.json` | qwen3-coder:30b | 18 GB | 🚀 En cours |
+
+**⚠️ `qwen3.6:27b`** : tool calling cassé via Ollama (parser
+`qwen3.5` inadapté). Score ~0.03 sur `fibonacci`. Ne pas utiliser
+pour le workflow agentique.
 
 ---
 
@@ -176,7 +284,7 @@ forge benchmark --mode orch --models-config config/models_7b.json
 
 **Testé sur** : `qwen2.5-coder:14b-instruct-q4_K_M`, RTX 3060 12 GB.
 
-**Décision** : gardé.
+**Décision** : gardé (dans `override.conf`).
 
 ### `OLLAMA_FLASH_ATTENTION=1` ❌
 
@@ -193,3 +301,12 @@ forge benchmark --mode orch --models-config config/models_7b.json
 **Risque** : +1-2 GB VRAM.
 
 **Décision** : pas maintenant (`max_parallel_agents=1` dans `settings.json`).
+
+---
+
+## Voir aussi
+
+- [docs/CONTEXT.md](CONTEXT.md) — Context Engine (ranking, SBERT, cache)
+- [docs/BENCHMARK_AGENTIC.md](BENCHMARK_AGENTIC.md) — benchmark agentique (5 configs, OLLAMA_ENV)
+- [docs/CLI.md](CLI.md) — référence des commandes `forge`
+- [docs/QUALITY.md](QUALITY.md) — quality gate
