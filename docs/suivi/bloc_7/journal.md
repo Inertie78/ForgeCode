@@ -48,7 +48,23 @@ et les blocages du bloc 7 (Memory long-terme).
 
 ### Chantier 1 — Embedder local
 
-(vide)
+- **D-EMB-1** : lazy loading. Le modèle n'est instancié qu'au premier
+  `embed()`. `is_available()` ne charge rien.
+- **D-EMB-2** : `model_factory` injectable (L1). Tests sans GPU,
+  disque, réseau.
+- **D-EMB-3** : `cache_folder=None` par défaut → laisse `HF_HOME`
+  décider. Pas de dossier custom inventé pour un modèle tiers.
+- **D-EMB-4** : `embed()` retourne `np.ndarray` `(n, dim)` float32.
+  Pas de `list[float]`.
+- **D-EMB-5** : pas de fallback silencieux. `embed()` lève
+  `RuntimeError` explicite si indisponible. La résilience vit dans
+  `MemoryManager.remember_long_term()` (chantier 4).
+- **D-EMB-6** : un seul `embed(texts)`, pas `encode` +
+  `encode_batch`. Une API batch unique, pas de divergence.
+- **D-EMB-7** : `local_files_only=True` par défaut (cohérent avec
+  `SBERTRanker` du bloc 6).
+- **D-EMB-8** : modèle inconnu (`_MODEL_DIMS` absent) → `ValueError`
+  à la construction.
 
 ### Chantier 2 — Vector store (ChromaDB)
 
@@ -79,11 +95,11 @@ et les blocages du bloc 7 (Memory long-terme).
 | Métrique | Valeur |
 |----------|--------|
 | Durée totale | — |
-| Commits | 1 (chantier 0) |
-| Tests ajoutés | 19 (chantier 0) |
-| LOC src ajoutées | ~250 (`memory/config.py`) |
-| LOC tests ajoutées | ~250 (`tests/memory/test_config.py`) |
-| Suite complète | 2906 passed (2838 + 68) |
+| Commits | 3 (chantier 0, hygiène, chantier 1) |
+| Tests ajoutés | 19 (chantier 0) + 19 (chantier 1) = 38 |
+| LOC src ajoutées | ~250 (`memory/config.py`) + ~250 (`core/embedding.py`) |
+| LOC tests ajoutées | ~250 (`test_config.py`) + ~230 (`test_embedding.py`) |
+| Suite complète | 2925 passed (2838 + 87) |
 
 ---
 
