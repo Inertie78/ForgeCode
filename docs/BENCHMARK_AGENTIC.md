@@ -705,8 +705,8 @@ Traite-les une par une.
 ## Voir aussi
 
 - `docs/BENCHMARK.md` — benchmark simple (vitesse)
-- `docs/BENCH.md` — guide bench multi-modèles (Makefile)
 - `docs/DIAGNOSTIC_ORCH.md` — architecture du mode orch + bugs corrigés
 - `docs/QUALITY.md` — quality gate (pylint, xenon, auto_refactor)
 - `docs/BUGS.md` — dette technique restante
+- `docs/CONFIG.md` — configuration (ranking.json, OLLAMA_ENV, 5 configs)
 - `prompts/autonomous/*.md` — prompts de production (≠ prompts du benchmark)

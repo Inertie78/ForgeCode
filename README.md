@@ -345,7 +345,6 @@ les métriques. Décisions D-RANK-1 (`sbert` par défaut) et D-RANK-4
 - [docs/CLI.md](docs/CLI.md) — référence des commandes `forge`
 - [docs/CONFIG.md](docs/CONFIG.md) — configuration
 - [docs/CONTEXT.md](docs/CONTEXT.md) — Context Engine (ranking, SBERT, cache)
-- [docs/BENCH.md](docs/BENCH.md) — guide bench agentique + résultats multi-modèles
 - [docs/BENCHMARK_AGENTIC.md](docs/BENCHMARK_AGENTIC.md) — benchmark agentique (détails, 5 configs)
 - [docs/BENCHMARK.md](docs/BENCHMARK.md) — benchmark simple
 - [docs/DIAGNOSTIC_ORCH.md](docs/DIAGNOSTIC_ORCH.md) — diagnostic orchestrateur
