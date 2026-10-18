@@ -451,7 +451,7 @@ class TestConfig:
             summarizer=ContextSummarizer(),
             model_factory=_factory(DeterministicModel()),
         )
-        assert ranker.config.model == "all-MiniLM-L6-v2"
+        assert ranker.config.model == "all-mpnet-base-v2"
 
     def test_explicit_config_is_used(self):
         config = SBERTConfig(

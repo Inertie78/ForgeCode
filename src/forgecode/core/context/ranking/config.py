@@ -90,7 +90,7 @@ class SBERTConfig:
             download. (D-SBERT-OFFLINE)
     """
 
-    model: str = "all-MiniLM-L6-v2"
+    model: str = "all-mpnet-base-v2"
     cache_folder: str = "~/models/sbert"
     available_models: tuple[str, ...] = DEFAULT_SBERT_MODELS
 

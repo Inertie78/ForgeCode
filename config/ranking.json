@@ -5,7 +5,7 @@
         "b": 0.75
     },
     "sbert": {
-        "model": "all-MiniLM-L6-v2",
+        "model": "all-mpnet-base-v2",
         "cache_folder": "~/models/sbert",
         "available_models": [
             "all-MiniLM-L6-v2",
