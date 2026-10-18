@@ -9,8 +9,6 @@ import pytest
 from forgecode.benchmarks.ranking.ranker import (
     PROFILE_LABELS,
     RankedCell,
-    RankedModel,
-    Recommendation,
     rank,
     recommend,
 )

@@ -4,7 +4,7 @@
 
 from __future__ import annotations
 
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 
@@ -63,7 +63,7 @@ class TestHandleMaxRetries:
         with patch(
             "forgecode.agents.orchestrator.executor.retry.helpers.log_complete"
         ):
-            result, meta = _handle_max_retries(
+            result, _ = _handle_max_retries(
                 {"last": "result"},
                 exec_ctx,
             )
@@ -117,7 +117,7 @@ class TestRunPlanEmpty:
                 meta=exec_ctx.meta,
             )
 
-            result, meta = await run_plan_with_retry(
+            _, meta = await run_plan_with_retry(
                 orch,
                 dispatcher,
                 ctx,
@@ -159,7 +159,7 @@ class TestRunPlanTerminal:
                 meta=exec_ctx.meta,
             )
 
-            result, meta = await run_plan_with_retry(
+            result, _ = await run_plan_with_retry(
                 orch,
                 dispatcher,
                 ctx,

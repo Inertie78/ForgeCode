@@ -4,8 +4,6 @@
 
 from __future__ import annotations
 
-import pytest
-
 from forgecode.agents.specialized.planner.context.failure_history import (
     build_failure_history,
 )

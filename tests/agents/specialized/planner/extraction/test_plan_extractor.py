@@ -4,8 +4,6 @@
 
 from __future__ import annotations
 
-import pytest
-
 from forgecode.agents.specialized.planner.extraction.plan_extractor import (
     extract_plan,
 )

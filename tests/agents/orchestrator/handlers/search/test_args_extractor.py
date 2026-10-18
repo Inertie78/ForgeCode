@@ -9,8 +9,6 @@ from __future__ import annotations
 import json
 from typing import Any, cast
 
-import pytest
-
 from forgecode.agents.orchestrator.handlers.search.args_extractor import (
     SearchArgs,
     extract_search_args,

@@ -2,9 +2,10 @@
 
 from forgecode.models.selection.task_router import TaskRouter
 from forgecode.models.selection.task_detector import TaskDetector
+from forgecode.models.selection.scoring.selector import ModelSelector
 
 
-class DummySelector:
+class DummySelector(ModelSelector):
     def __init__(self):
         self.last = None
 

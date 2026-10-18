@@ -1,7 +1,6 @@
 # tests/core/test_config_loader.py
 
 import pytest
-from pathlib import Path
 from forgecode.models.core.config_loader import load_config
 
 

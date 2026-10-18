@@ -5,14 +5,11 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import pytest
-
 from forgecode.agents.orchestrator.patch_pipeline.hasher import hash_file
 from forgecode.tools.patch.generate_patch_from_instructions.result_builder import (
     _hash,
     _normalize,
 )
-
 
 class TestHashConsistency:
     """Le hash du code (via _hash) doit matcher le hash du fichier

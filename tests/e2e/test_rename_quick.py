@@ -1,5 +1,5 @@
 # tests/e2e/test_rename_quick.py
-import asyncio
+
 from pathlib import Path
 import tempfile
 import pytest

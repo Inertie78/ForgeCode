@@ -1,8 +1,8 @@
 # tests/cli/test_chat_modes.py
 
 import pytest
-from forgecode.chat.core.chat_modes import handle_auto_mode, handle_normal_mode
-from forgecode.agents.core.base_agent import AgentContext
+from forgecode.chat.core.chat_modes import handle_normal_mode
+
 
 
 class DummyModel:

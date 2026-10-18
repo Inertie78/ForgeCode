@@ -8,8 +8,6 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock
 
-import pytest
-
 from forgecode.agents.orchestrator.handlers.ast_edit.tool_provider import (
     get_ast_tool,
 )

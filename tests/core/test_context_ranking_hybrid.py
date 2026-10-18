@@ -48,7 +48,7 @@ class FakeReader:
 def make_factory(mapping: dict[str, FakeRanker]):
     """Return a ranker_factory that yields preset FakeRankers."""
     def _factory(strategy: str) -> FileRanker:
-        return mapping[strategy]  # type: ignore[return-value]
+        return mapping[strategy]
     return _factory
 
 
@@ -260,7 +260,7 @@ class TestConfig:
         ranker = HybridRanker(
             reader=FakeReader(),
             config=HybridConfig(strategies=("lexical", "bm25", "sbert")),
-            ranker_factory=lambda s: OrderTrackingRanker(s),  # type: ignore[arg-type]
+            ranker_factory=lambda s: OrderTrackingRanker(s),
         )
         ranker.rank(["a.py"], "/root", "q")
         assert order_seen == ["lexical", "bm25", "sbert"]
@@ -297,7 +297,7 @@ class TestErrorPropagation:
         ranker = HybridRanker(
             reader=FakeReader(),
             config=HybridConfig(strategies=("bm25",)),
-            ranker_factory=lambda s: BoomRanker(),  # type: ignore[arg-type]
+            ranker_factory=lambda s: BoomRanker(),
         )
         with pytest.raises(RuntimeError, match="boom"):
             ranker.rank(["a.py"], "/root", "q")

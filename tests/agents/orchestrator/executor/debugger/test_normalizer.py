@@ -6,8 +6,6 @@ from __future__ import annotations
 
 import json
 
-import pytest
-
 from forgecode.agents.orchestrator.executor.debugger.normalizer import (
     normalize_debug_result,
 )

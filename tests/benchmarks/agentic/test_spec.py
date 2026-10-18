@@ -15,7 +15,6 @@ from forgecode.benchmarks.agentic.spec import (
     LLMSpec,
     VALID_BACKENDS,
     VALID_DEVICES,
-    build_llm,
     find_spec,
     load_specs,
     unload_llm,

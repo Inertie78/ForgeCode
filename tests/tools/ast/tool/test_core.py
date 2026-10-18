@@ -9,7 +9,6 @@ from forgecode.tools.ast.tool._core import ASTEditTool as CoreASTEditTool
 
 from .conftest import (
     FakeContext,
-    FakeLogger,
     FakeRegistry,
     FakeSandbox,
     FakeWriteTool,

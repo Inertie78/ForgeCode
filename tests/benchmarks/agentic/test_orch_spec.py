@@ -9,7 +9,6 @@ from pathlib import Path
 import pytest
 
 from forgecode.benchmarks.agentic.orch_spec import (
-    DEFAULT_MODELS_CONFIG,
     ORCH_BACKEND,
     ORCH_DEVICE,
     ORCH_SPEC_PREFIX,

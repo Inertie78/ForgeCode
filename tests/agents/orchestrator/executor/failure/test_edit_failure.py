@@ -29,7 +29,7 @@ class TestHandleEditFailure:
 
         snapshot = snapshot_workspace(ctx)
 
-        result, meta = await handle_edit_failure(
+        result, _ = await handle_edit_failure(
             result={"success": False, "error": "patch failed"},
             ctx=ctx,
             exec_ctx=exec_ctx,

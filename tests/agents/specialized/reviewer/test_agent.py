@@ -66,7 +66,7 @@ def agent(monkeypatch) -> Any:
     return ReviewerAgent(
         llm=FakeLLM(),          # type: ignore[arg-type]
         tools={},
-        memory=FakeMemory(),    # type: ignore[arg-type]
+        memory=FakeMemory(),
     )
 
 

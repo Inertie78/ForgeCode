@@ -48,7 +48,7 @@ def tool_with_sandbox(fake_sandbox):
         registry = None
         workspace_root = None
 
-    return RunPylintTool(context=_Ctx())  # type: ignore[arg-type]
+    return RunPylintTool(context=_Ctx())
 
 # ============================================================================
 # ARGS

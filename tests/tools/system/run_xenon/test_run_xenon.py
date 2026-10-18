@@ -50,7 +50,7 @@ def tool_with_sandbox(fake_sandbox):
         registry = None
         workspace_root = None
 
-    return RunXenonTool(context=_Ctx())  # type: ignore[arg-type]
+    return RunXenonTool(context=_Ctx())
 
 
 def _make_radon_json(files: dict[str, list[dict]]) -> str:

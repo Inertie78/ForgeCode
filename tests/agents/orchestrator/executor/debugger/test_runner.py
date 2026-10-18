@@ -82,7 +82,7 @@ class TestDebuggerUnavailable:
         orch = MagicMock()
         orch.agents = {}
 
-        result, meta = await run_debugger(
+        result, _ = await run_debugger(
             orch,
             mock_ctx,
             mock_exec_ctx,

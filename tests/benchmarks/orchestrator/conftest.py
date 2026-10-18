@@ -11,7 +11,7 @@ import pytest
 from forgecode.agents.orchestrator.base import AgentOrchestrator
 from forgecode.agents.orchestrator.config import OrchestratorConfig
 
-from .fake_llm import FakeModelManager, OrchFakeLLM
+from .fake_llm import FakeModelManager
 from .responses import DEFAULT_RESPONSES
 
 

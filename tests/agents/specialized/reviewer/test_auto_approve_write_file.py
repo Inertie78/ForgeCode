@@ -12,8 +12,6 @@ from __future__ import annotations
 import json
 from typing import Any
 
-import pytest
-
 from forgecode.agents.specialized.reviewer.auto_approve import (
     should_auto_approve,
 )

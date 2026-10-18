@@ -71,7 +71,7 @@ class TestPrepareOutput:
         assert truncated is False
 
     def test_stdout_and_stderr(self):
-        raw, truncated = prepare_output(b"out", b"err", 100)
+        raw, _ = prepare_output(b"out", b"err", 100)
         assert "out" in raw
         assert "[stderr]" in raw
         assert "err" in raw
@@ -83,7 +83,7 @@ class TestPrepareOutput:
         assert len(raw) <= 100 + len("\n...[truncated]...")
 
     def test_no_truncation(self):
-        raw, truncated = prepare_output(b"x" * 50, b"", 100)
+        _, truncated = prepare_output(b"x" * 50, b"", 100)
         assert truncated is False
 
     def test_empty_inputs(self):

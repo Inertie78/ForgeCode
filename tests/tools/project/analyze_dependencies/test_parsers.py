@@ -7,8 +7,6 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-import pytest
-
 from forgecode.tools.project.analyze_dependencies.parsers.cargo_toml import CargoTomlParser
 from forgecode.tools.project.analyze_dependencies.parsers.package_json import PackageJsonParser
 from forgecode.tools.project.analyze_dependencies.parsers.poetry_lock import PoetryLockParser

@@ -4,8 +4,6 @@
 
 from __future__ import annotations
 
-import pytest
-
 from forgecode.agents.specialized.planner.prompts.user_prompt_builder import (
     build_user_prompt,
 )

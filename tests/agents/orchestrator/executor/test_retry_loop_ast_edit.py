@@ -4,8 +4,6 @@
 
 from __future__ import annotations
 
-import pytest
-
 from forgecode.agents.orchestrator.executor.constants import EDIT_STEP_TYPES
 from forgecode.agents.orchestrator.executor.retry.constants import STEP_TYPE_EDIT
 

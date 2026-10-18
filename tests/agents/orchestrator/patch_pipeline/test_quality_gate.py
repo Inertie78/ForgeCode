@@ -308,7 +308,7 @@ class TestScoreExtraction:
         # Fichier cible (doit exister pour passer la vérif de path)
         (tmp_path / "foo.py").write_text("x = 1\n")
 
-        tool = RunPylintTool(context=_Ctx())  # type: ignore[arg-type]
+        tool = RunPylintTool(context=_Ctx())
 
         # Format json2
         fake_stdout = json.dumps({

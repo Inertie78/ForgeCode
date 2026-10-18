@@ -22,12 +22,12 @@ def _make_tool(
     ctx = FakeContext(sandbox=sandbox) if sandbox is not None else None
 
     tool = GeneratePatchFromInstructionsTool(
-        llm=llm,       # type: ignore[arg-type]
+        llm=llm,
         context=ctx,
     )
 
     if sandbox is not None:
-        tool.get_sandbox = lambda: sandbox  # type: ignore[method-assign]
+        tool.get_sandbox = lambda: sandbox
 
     return tool
 

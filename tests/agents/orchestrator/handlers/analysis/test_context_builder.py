@@ -6,12 +6,10 @@ Tests unitaires pour context_builder.
 
 from __future__ import annotations
 
-from typing import cast
 from unittest.mock import MagicMock
 
 import pytest
 
-from forgecode.agents.core.base_agent import AgentContext
 from forgecode.agents.orchestrator.handlers.analysis.context_builder import (
     build_analysis_context,
 )

@@ -6,8 +6,6 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import pytest
-
 from forgecode.tools.system.run_tests.report import (
     parse_raw_output,
     read_report,

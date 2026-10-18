@@ -2,7 +2,7 @@
 
 import pytest
 
-from forgecode.tools.shell.shell_security import ShellSecurity, ShellSecurityTool
+from forgecode.tools.shell.shell_security import ShellSecurity
 from forgecode.tools.shell.process_manager import ProcessManagerTool
 
 

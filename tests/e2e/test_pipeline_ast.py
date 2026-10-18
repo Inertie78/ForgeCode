@@ -19,7 +19,7 @@ async def test_ast_full_pipeline(orch, ctx, tmp_path, monkeypatch):
     ctx.user_input = "Rename foo to bar"
     ctx.workspace_root = str(tmp_path)
 
-    result, meta = await orch.handle(ctx)
+    _, meta = await orch.handle(ctx)
 
     content = file_path.read_text()
     assert "def bar" in content

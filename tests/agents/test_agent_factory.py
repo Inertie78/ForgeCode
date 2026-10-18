@@ -34,5 +34,5 @@ def test_agent_factory_creates_all():
         "architect": factory.create_architect(),
     }
 
-    for key, agent in agents.items():
+    for _, agent in agents.items():
         assert agent is not None

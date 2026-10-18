@@ -9,9 +9,7 @@ Ils vérifient le flux complet de bout en bout.
 
 from __future__ import annotations
 
-import json
-from pathlib import Path
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -48,7 +46,7 @@ class TestInvalidPlan:
         ctx.workspace_root = "workspace"
         ctx.metadata = {}
 
-        result, meta = await execute_plan(
+        result, _ = await execute_plan(
             simple_orch,
             "not a dict",
             ctx,
@@ -63,7 +61,7 @@ class TestInvalidPlan:
         ctx.workspace_root = "workspace"
         ctx.metadata = {}
 
-        result, meta = await execute_plan(
+        result, _ = await execute_plan(
             simple_orch,
             {"steps": "not a list"},
             ctx,
@@ -84,7 +82,7 @@ class TestEmptyPlan:
         ctx.workspace_root = "workspace"
         ctx.metadata = {}
 
-        result, meta = await execute_plan(
+        _, meta = await execute_plan(
             simple_orch,
             {"steps": []},
             ctx,
@@ -112,7 +110,7 @@ class TestFinishStep:
             ]
         }
 
-        result, meta = await execute_plan(
+        _, meta = await execute_plan(
             simple_orch,
             plan,
             ctx,

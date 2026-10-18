@@ -44,7 +44,7 @@ class TestEdgeCases:
         assert sanitize_patch("") == ""
 
     def test_none(self):
-        assert sanitize_patch(None) == ""  # type: ignore[arg-type]
+        assert sanitize_patch(None) == ""
 
     def test_no_change(self):
         patch = "--- a.py\n+++ a.py\n"

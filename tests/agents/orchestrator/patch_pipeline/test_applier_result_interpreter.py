@@ -1,6 +1,6 @@
 # tests/agents/orchestrator/patch_pipeline/test_applier_result_interpreter.py
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any
 
 from forgecode.agents.orchestrator.patch_pipeline.applier.result_interpreter import (

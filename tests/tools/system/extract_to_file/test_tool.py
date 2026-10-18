@@ -37,8 +37,7 @@ def _tool_with_sandbox(tmp_path: Path) -> ExtractToFileTool:
         registry = None
         workspace_root = None
 
-    return ExtractToFileTool(context=_Ctx())  # type: ignore[arg-type]
-
+    return ExtractToFileTool(context=_Ctx())
 
 def _fake_llm_response(text: str):
     """Crée un faux objet response compatible avec le tool."""

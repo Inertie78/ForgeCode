@@ -1,7 +1,7 @@
 # tests/agents/orchestrator/patch_pipeline/test_pipeline.py
 
 from pathlib import Path
-from typing import Any, cast
+from typing import Any
 
 import pytest
 
@@ -16,7 +16,6 @@ from .conftest import (
     FakeApplyTool,
     FakeBackupManager,
     FakeContext,
-    FakeOrchestrator,
     FakeReviewer,
     FakeTool,
     FakeToolResult,
@@ -125,7 +124,7 @@ class TestPipelineErrors:
         pipeline = _make_pipeline(workspace, gen_tool, apply_tool, reviewer)
         ctx = _make_ctx(workspace)
 
-        result, meta = await pipeline.run(ctx, "../outside.py", {})
+        result, _ = await pipeline.run(ctx, "../outside.py", {})
         assert "Invalid path" in result
 
     async def test_target_not_found(self, workspace: Path):
@@ -136,7 +135,7 @@ class TestPipelineErrors:
         pipeline = _make_pipeline(workspace, gen_tool, apply_tool, reviewer)
         ctx = _make_ctx(workspace)
 
-        result, meta = await pipeline.run(ctx, "nonexistent.py", {})
+        result, _ = await pipeline.run(ctx, "nonexistent.py", {})
         assert "Target file not found" in result
 
     async def test_missing_tool(self, workspace: Path):
@@ -151,7 +150,7 @@ class TestPipelineErrors:
         )
         ctx = _make_ctx(workspace)
 
-        result, meta = await pipeline.run(ctx, "target.py", {})
+        result, _ = await pipeline.run(ctx, "target.py", {})
         assert "Missing tool" in result
 
     async def test_backup_fails(self, workspace: Path):
@@ -165,7 +164,7 @@ class TestPipelineErrors:
         )
         ctx = _make_ctx(workspace)
 
-        result, meta = await pipeline.run(ctx, "target.py", {})
+        result, _ = await pipeline.run(ctx, "target.py", {})
         assert "Backup failed" in result
 
     async def test_no_patch_generated(self, workspace: Path):
@@ -179,7 +178,7 @@ class TestPipelineErrors:
         pipeline = _make_pipeline(workspace, gen_tool, apply_tool, reviewer)
         ctx = _make_ctx(workspace)
 
-        result, meta = await pipeline.run(ctx, "target.py", {})
+        result, _ = await pipeline.run(ctx, "target.py", {})
         assert "No patch generated" in result
 
     async def test_review_crashes(self, workspace: Path):

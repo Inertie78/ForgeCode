@@ -42,7 +42,7 @@ def tool_with_sandbox(fake_sandbox):
         registry = None
         workspace_root = None
 
-    return AutoRefactorTool(context=_Ctx())  # type: ignore[arg-type]
+    return AutoRefactorTool(context=_Ctx())
 
 
 # ============================================================================

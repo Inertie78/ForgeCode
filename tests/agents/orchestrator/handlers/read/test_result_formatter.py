@@ -10,8 +10,6 @@ import json
 from dataclasses import dataclass
 from typing import Any
 
-import pytest
-
 from forgecode.agents.orchestrator.handlers.read.result_formatter import (
     format_read_result,
 )

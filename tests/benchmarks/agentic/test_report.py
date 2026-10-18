@@ -8,8 +8,6 @@ import json
 from datetime import datetime
 from pathlib import Path
 
-import pytest
-
 from forgecode.benchmarks.agentic.harness import CellSummaryAgentic
 from forgecode.benchmarks.agentic.report import (
     Alert,

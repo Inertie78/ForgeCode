@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import pytest
-
 from forgecode.agents.orchestrator.state import (
     MAX_FAILURE_HISTORY,
     AutonomousState,
