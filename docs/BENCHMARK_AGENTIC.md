@@ -730,6 +730,41 @@ Traite-les une par une.
 
 ---
 
+## Anomalies connues
+
+### 14b sur `debug_complex` (2026-10-18)
+
+**Symptôme** : `qwen2.5-coder:14b` échoue systématiquement sur `debug_complex`
+(0.083, 3/3 runs). Le 7b et le 32b réussissent (0.933).
+
+**Cause** : le 14b est **"trop zélé"**. En optimisant `_check_divisors`, il
+**supprime `is_prime`** (qu'il juge inutile). Le pipeline `write_file` du bench
+**remplace tout `solution.py`** par le code généré, donc `is_prime` est perdu.
+Le test externe échoue (`ImportError: is_prime`).
+
+**Pourquoi 7b et 32b réussissent** : ils **gardent `is_prime`** et modifient
+seulement `_check_divisors`.
+
+**Ce n'est PAS un bug de ForgeCode** :
+
+- Le bench utilise `write_file` (remplace tout `solution.py`)
+- En production, ForgeCode utilise `edit` ciblé (modifie une partie)
+
+**Ce n'est PAS un bug du prompt** :
+
+- Le prompt dit explicitement `⚠️ CRITICAL — NE PAS SUPPRIMER is_prime`
+- Le 14b l'ignore quand même
+- Testé avec `max_tokens: 2048` et `import math` dans `initial_code` : pas de changement
+
+**Décision** :
+
+- **Documenté** (cette section)
+- **Pas de fix** : c'est un comportement du modèle, pas du pipeline
+- **Le 14b reste bon sur 10/13 tâches** (0.790)
+- **En production** : utiliser `qwen2.5-coder:7b` pour `coding` (D-RANK-5)
+
+---
+
 ## Voir aussi
 
 - `docs/BENCHMARK.md` — benchmark simple (vitesse)
