@@ -195,6 +195,55 @@ python -c "from llama_cpp import llama_cpp; print('CUDA:', llama_cpp.llama_suppo
 
 ---
 
+## Configuration des modèles
+
+Le bench agentique utilise **5 configs** (`config/models_*.json`), chacune
+définissant un modèle par rôle (planner, coding, reasoning, debugger,
+analysis, reviewer, fallback) :
+
+| Config | Modèle principal | Taille | Rôle |
+|--------|------------------|--------|------|
+| `models_7b.json` | `qwen2.5-coder:7b-instruct` | 4.7 GB | Référence rapide |
+| `models_14b.json` | `qwen2.5-coder:14b-instruct-q4_K_M` | 9 GB | Équilibre |
+| `models_32b.json` | `qwen2.5-coder:32b-instruct-q4_K_M` | 19 GB | Qualité max (lent) |
+| `models_qwen3_27b.json` | `qwen3.6:27b-q4_K_M` | 17 GB | Planner/coding |
+| `models_qwen3_30b.json` | `qwen3-coder:30b` (MoE) | 18 GB | Coding spécialisé |
+
+### ⚠️ Pièges connus
+
+- **`qwen3.6:27b`** : **tool calling cassé via Ollama**.
+  Le modèle répond mais n'émet pas de tool calls valides (le template
+  Ollama parse `qwen3.6` avec le parser `qwen3.5`, ce qui avale les
+  tool calls). Résultat : `solution.py` reste inchangé, score ~0.03
+  sur `fibonacci` (vs 0.908 pour 7B). **Ne pas utiliser** pour le
+  workflow agentique tant que ce n'est pas corrigé côté Ollama.
+- **`qwen3-coder:30b`** : **OK**. Spécialisé code (MoE), tool calling
+  fiable. Score à mesurer sur les 13 tâches.
+- **`qwen2.5-coder:*`** : **fiables**. Référence pour le bench.
+
+### `OLLAMA_ENV` — critique
+
+Toutes les cibles `make bench-*` utilisent :
+
+    OLLAMA_ENV := \
+        OLLAMA_MAX_LOADED_MODELS=1 \
+        OLLAMA_NUM_PARALLEL=1 \
+        OLLAMA_KEEP_ALIVE=60s
+
+**Pourquoi** :
+- `OLLAMA_MAX_LOADED_MODELS=1` : un seul modèle en VRAM à la fois
+  → **évite les OOM** quand on enchaîne 5 configs.
+- `OLLAMA_NUM_PARALLEL=1` : une seule requête parallèle
+  → **comportement déterministe**.
+- `OLLAMA_KEEP_ALIVE=60s` : décharge le modèle après 60s d'inactivité
+  → **libère la VRAM** entre les tâches.
+
+**Sans `OLLAMA_ENV`**, Ollama peut charger 2 modèles en parallèle
+pendant `bench-all-configs`, ce qui provoque un OOM sur les GPU
+< 24 GB.
+
+---
+
 ## Utilisation
 
 ### CLI unifié `forge`
@@ -248,6 +297,47 @@ forge benchmark --mode orch --runs 3
 | `--timeout S` | Timeout sandbox par exécution |
 | `--no-save` | Ne pas écrire de rapport |
 | `-q` | Mode silencieux |
+
+---
+
+## Commandes Makefile
+
+Depuis v0.8.6, le `Makefile` est splitté en `make/*.mk`
+(`variables`, `docker`, `quality`, `tests`, `bench`, `context-rank`,
+`clean`). Toutes les cibles `bench-*` utilisent `$(OLLAMA_ENV)`.
+
+### Bench mono-config
+
+    make bench-7b          # 13 tâches sur models_7b.json
+    make bench-14b         # 13 tâches sur models_14b.json
+    make bench-32b         # 13 tâches sur models_32b.json (lent, ~10h)
+    make bench-qwen3-27b   # 13 tâches sur models_qwen3_27b.json
+    make bench-qwen3-30b   # 13 tâches sur models_qwen3_30b.json
+
+### Bench complet
+
+    make bench-all          # 3 configs (7b, 14b, 32b) — ~16h
+    make bench-all-configs  # 5 configs (7b, 14b, 32b, qwen3_27b, qwen3_30b) — ~26h
+
+### Bench mono-tâche
+
+    make bench-task TASK=fibonacci MODEL=7b
+    make bench-task TASK=refactor_split MODEL=qwen3_30b
+
+### Diagnostic et rapports
+
+    make bench-list        # liste les tâches disponibles
+    make bench-verify      # vérifie que les tests externes existent
+    make bench-summary     # résumé des 13 derniers runs
+    make bench-report      # comparaison complète (tous les runs)
+    make bench-clean       # nettoie les runs
+
+### Lancer en arrière-plan
+
+    nohup make bench-all-configs > /tmp/bench-all.log 2>&1 &
+    echo "PID: $!"
+
+    tail -f /tmp/bench-all.log
 
 ---
 
@@ -460,6 +550,24 @@ proche de 0 indique un système **déterministe** sur les tâches testées.
 ---
 
 ## Résultats de référence
+
+### Bench en cours — 5 configs (v0.8.7, 2026-10-18)
+
+Run en cours : `make bench-all-configs` (5 configs × 13 tâches = 65 runs,
+~26h). Les résultats seront consolidés dans le récap une fois terminé.
+
+| Config | Modèle | Score attendu | Statut |
+|--------|--------|---------------|--------|
+| `models_7b.json` | qwen2.5-coder:7b | ~0.881 | ✅ mesuré (13/13) |
+| `models_14b.json` | qwen2.5-coder:14b | ~0.728 | ✅ mesuré |
+| `models_32b.json` | qwen2.5-coder:32b | ~0.800 | ✅ mesuré |
+| `models_qwen3_27b.json` | qwen3.6:27b | ~0.03 | ⚠️ échec attendu (tool calling) |
+| `models_qwen3_30b.json` | qwen3-coder:30b | ? | 🚀 en cours |
+
+**Note** : `qwen3.6:27b` échoue sur `fibonacci` (score 0.033), ce qui
+confirme que le tool calling via Ollama n'est pas fiable pour ce modèle.
+`qwen3-coder:30b` passe `fibonacci` sans alerte (à confirmer sur les
+13 tâches).
 
 ### Bench 7b — 13 tâches (v0.8.5, 2026-10-11)
 
