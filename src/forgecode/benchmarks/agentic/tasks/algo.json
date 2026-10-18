@@ -1,6 +1,6 @@
 {
   "id": "algo",
-  "description": "Écrire une fonction quicksort(arr: list) -> list qui trie une liste d'entiers par ordre croissant en utilisant l'algorithme du tri rapide. La fonction ne doit pas modifier la liste d'entrée.",
+  "description": "Écrire une fonction quicksort(arr: list) -> list qui trie une liste d'entiers par ordre croissant en utilisant l'algorithme du tri rapide. La fonction ne doit pas modifier la liste d'entrée.\n\n⚠️ CRITICAL — WRITE THE FUNCTION IN `solution.py`.\n\nThe external test does `from solution import quicksort`.\nSo you MUST create the file `solution.py` (NOT `quicksort.py`, NOT `sort.py`, NOT `main.py`).\n\nThe file `solution.py` must contain ONLY:\n\n```python\ndef quicksort(arr: list) -> list:\n    ...\n```\n\nNo imports, no `if __name__ == \"__main__\"`, no extra code.",
   "initial_code": "",
   "expected": {
     "function_name": "quicksort",
