@@ -8,6 +8,29 @@ Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- **context-ranking** : benchmark de ranking de fichiers (lexical/bm25/sbert/hybrid).
+  Module `src/forgecode/benchmarks/context_ranking/` (loader, metrics, ranker, report, run).
+  CLI `forge context-rank`. Dataset 30 queries. Commit `d6dca1f`.
+- **context-ranking** : cache `SentenceTransformer` via `lru_cache` (1 chargement
+  au lieu de 2 pour `sbert` + `hybrid`). Commit `d6dca1f`.
+
+### Changed
+- **context-ranking** : `all-mpnet-base-v2` par défaut (D-RANK-4).
+  Benchmark : hit@1 0.367 → 0.500 (+36%), mrr 0.538 → 0.614,
+  ndcg@10 0.617 → 0.682. Commit `8484490`.
+- **context-ranking** : `strategy: "sbert"` par défaut (D-RANK-1).
+  Benchmark : sbert > bm25 sur toutes les métriques. Commit `ca7bc70`.
+- **Makefile** : split en `make/*.mk` (variables, docker, quality, tests,
+  bench, context-rank, clean). Commit `b31fab1`.
+
+### Fixed
+- **pyright** : 17 warnings résolus (0 errors, 0 warnings).
+  `nvidia-ml-py` au lieu de `pynvml` déprécié, `__all__` dans les
+  `__init__.py`, suppression de `# type: ignore` inutiles. Commit `a5bf51f`.
+- **bench** : `OLLAMA_MAX_LOADED_MODELS=1` sur toutes les cibles
+  (évite les OOM). Commit `b31fab1`.
+
 ## [v0.8.6] — 2026-10-13 — Nettoyage dettes
 
 ### Fixed
