@@ -9,6 +9,11 @@ et les blocages du bloc 7 (Memory long-terme).
 
 ## Chronologie
 
+> **Note** : le commit `81708d6` (chantier 0) a été poussé avant
+> l'installation des hooks git. Le `pre-commit run --all-files` a été
+> exécuté a posteriori (8/8 Passed). Les commits suivants sont protégés
+> par `pre-commit install` (`.git/hooks/pre-commit`).
+
 | # | Chantier | Statut | Commit |
 |---|----------|--------|--------|
 | 0 | Config mémoire | ✅ terminé | `feat(memory): MemoryConfig (XDG default, no activation flag, fail-fast on relative path)` |
