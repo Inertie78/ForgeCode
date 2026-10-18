@@ -20,6 +20,8 @@ Dependencies:
 
 from __future__ import annotations
 
+from functools import lru_cache
+
 from typing import Any, Callable
 
 import numpy as np
@@ -63,6 +65,35 @@ def _default_model_factory(
 
     return SentenceTransformer(model_name, **kwargs)
 
+@lru_cache(maxsize=4)
+def _cached_default_model_factory(
+    model_name: str,
+    cache_folder: str | None,
+    local_files_only: bool = True,
+) -> Any:
+    """Cached wrapper around `_default_model_factory`.
+
+    Two rankers using the same model (e.g. `sbert` and `hybrid` when
+    both are benchmarked) must share the same `SentenceTransformer`
+    instance: loading is expensive (~30s for a 100MB model) and
+    holding two copies wastes GPU VRAM.
+
+    `maxsize=4` covers the realistic case of 2-3 models benchmarked
+    in one process (e.g. MiniLM + mpnet for D-RANK-4). Set it higher
+    if you benchmark many models in a single process.
+
+    Cache key is `(model_name, cache_folder, local_files_only)`:
+    - Two `SBERTRanker` instances with the same config share the model.
+    - Changing `cache_folder` or `local_files_only` yields a new entry.
+    - Custom `model_factory` in tests bypasses this cache entirely.
+
+    Note: `lru_cache` holds a strong reference to the returned model.
+    The cache is cleared on process exit. To force-clear during tests:
+    `_cached_default_model_factory.cache_clear()`.
+    """
+    return _default_model_factory(
+        model_name, cache_folder, local_files_only,
+    )
 
 # ---------------------------------------------------------------------------
 # Ranker
@@ -101,11 +132,14 @@ class SBERTRanker:
                 (model_name, cache_folder, local_files_only) and must
                 return an object with an `encode(texts, ...)` method
                 returning a 2D numpy array (shape [n_texts, dim]).
+                If None (the default), a process-wide cache is used
+                (`_cached_default_model_factory`), so two rankers
+                with the same config share the same model instance.
         """
         self._reader = reader
         self._summarizer = summarizer
         self._config = config or SBERTConfig()
-        self._model_factory = model_factory or _default_model_factory
+        self._model_factory = model_factory or _cached_default_model_factory
         self._model: Any = None
         self._logger = LoggerManager.get_logger(__name__)
 

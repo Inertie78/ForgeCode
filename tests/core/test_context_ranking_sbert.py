@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+from typing import Protocol
+
 import numpy as np
 import pytest
 
@@ -14,6 +16,22 @@ from forgecode.core.context.summarizer import (
     ContextSummarizer,
     SummarizerConfig,
 )
+
+class _ModelProtocol(Protocol):
+    """Structural type for the SBERT test models.
+
+    Only `encode` is required: `_factory` and `SBERTRanker` only call
+    that method. `ConstantModel`, `DeterministicModel` and
+    `CapturingModel` all satisfy this Protocol.
+    """
+
+    def encode(
+        self,
+        texts: list[str],
+        batch_size: int = 32,
+        show_progress_bar: bool = False,
+        convert_to_numpy: bool = True,
+    ) -> np.ndarray: ...
 
 # -------------------------------------------------------------------
 # Test doubles
@@ -70,7 +88,7 @@ class DeterministicModel:
         return [v / norm for v in vec]
 
 
-def _factory(model: DeterministicModel):
+def _factory(model: _ModelProtocol):
     """Return a factory that ignores (model_name, cache_folder, local_files_only)."""
     def _make(
         model_name: str,
@@ -313,9 +331,20 @@ class TestSummarizerIntegration:
         captured: list[list[str]] = []
 
         class CapturingModel(DeterministicModel):
-            def encode(self, texts, **kwargs):  # noqa: ARG002
+            def encode(
+                self,
+                texts,
+                batch_size=32,
+                show_progress_bar=False,
+                convert_to_numpy=True,
+            ):
                 captured.append(list(texts))
-                return super().encode(texts, **kwargs)
+                return super().encode(
+                    texts,
+                    batch_size=batch_size,
+                    show_progress_bar=show_progress_bar,
+                    convert_to_numpy=convert_to_numpy,
+                )
 
         reader = FakeReader({
             "a.py": '"""Docstring."""\n\ndef foo():\n    pass\n',
@@ -474,3 +503,109 @@ class TestDependencyCheck:
 
         with pytest.raises(ImportError, match="sentence-transformers"):
             _default_model_factory("all-MiniLM-L6-v2", None)
+
+# -------------------------------------------------------------------
+# Model caching (D-SBERT-CACHE)
+# -------------------------------------------------------------------
+
+
+class TestModelCaching:
+    def test_cached_factory_returns_same_instance(self, monkeypatch):
+        """Two calls with identical args must return the same instance."""
+        from forgecode.core.context.ranking import sbert as sbert_module
+
+        sbert_module._cached_default_model_factory.cache_clear()
+        calls: list[tuple] = []
+        fake_model = object()
+
+        def fake_factory(model_name, cache_folder, local_files_only=True):
+            calls.append((model_name, cache_folder, local_files_only))
+            return fake_model
+
+        monkeypatch.setattr(
+            sbert_module, "_default_model_factory", fake_factory,
+        )
+
+        m1 = sbert_module._cached_default_model_factory(
+            "all-MiniLM-L6-v2", "/tmp/sbert", True,
+        )
+        m2 = sbert_module._cached_default_model_factory(
+            "all-MiniLM-L6-v2", "/tmp/sbert", True,
+        )
+
+        assert m1 is m2
+        assert len(calls) == 1  # factory called exactly once
+
+    def test_cached_factory_different_args_yield_different_models(
+        self, monkeypatch,
+    ):
+        """Different model_name or cache_folder bypass the cache."""
+        from forgecode.core.context.ranking import sbert as sbert_module
+
+        sbert_module._cached_default_model_factory.cache_clear()
+        calls: list[tuple] = []
+
+        def fake_factory(model_name, cache_folder, local_files_only=True):
+            calls.append((model_name, cache_folder, local_files_only))
+            return object()
+
+        monkeypatch.setattr(
+            sbert_module, "_default_model_factory", fake_factory,
+        )
+
+        m_a = sbert_module._cached_default_model_factory(
+            "all-MiniLM-L6-v2", "/tmp/sbert", True,
+        )
+        m_b = sbert_module._cached_default_model_factory(
+            "all-mpnet-base-v2", "/tmp/sbert", True,
+        )
+        m_c = sbert_module._cached_default_model_factory(
+            "all-MiniLM-L6-v2", "/other/folder", True,
+        )
+
+        assert m_a is not m_b
+        assert m_a is not m_c
+        assert len(calls) == 3
+
+    def test_two_rankers_share_model_via_cache(self, monkeypatch):
+        """Two SBERTRanker instances with same config share the model."""
+        from forgecode.core.context.ranking import sbert as sbert_module
+
+        sbert_module._cached_default_model_factory.cache_clear()
+        calls: list[tuple] = []
+
+        class FakeModel:
+            def encode(self, texts, **kwargs):  # noqa: ARG002
+                return np.ones((len(texts), 4), dtype=np.float32)
+
+        def fake_factory(model_name, cache_folder, local_files_only=True):
+            calls.append((model_name, cache_folder, local_files_only))
+            return FakeModel()
+
+        monkeypatch.setattr(
+            sbert_module, "_default_model_factory", fake_factory,
+        )
+
+        config = SBERTConfig(
+            model="all-MiniLM-L6-v2",
+            cache_folder="/tmp/sbert",
+            local_files_only=True,
+        )
+
+        r1 = SBERTRanker(
+            reader=FakeReader({"a.py": "hello"}),
+            summarizer=ContextSummarizer(),
+            config=config,
+        )
+        r2 = SBERTRanker(
+            reader=FakeReader({"a.py": "hello"}),
+            summarizer=ContextSummarizer(),
+            config=config,
+        )
+
+        # Trigger lazy load on both
+        r1.rank(["a.py"], "/root", "hello")
+        r2.rank(["a.py"], "/root", "hello")
+
+        # The factory must have been called only once.
+        assert len(calls) == 1
