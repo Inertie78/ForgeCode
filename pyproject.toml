@@ -115,6 +115,7 @@ disable = [
     "arguments-differ",
     "too-many-return-statements",
     "unused-argument",
+    "redefined-outer-name",
 ]
 
 # ------------------------------------------------------------

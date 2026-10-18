@@ -187,7 +187,7 @@ class RankingConfig:
     file (e.g. in tests or fresh installs).
     """
 
-    strategy: RankingStrategy = "lexical"
+    strategy: RankingStrategy = "sbert"
     bm25: BM25Config = field(default_factory=BM25Config)
     sbert: SBERTConfig = field(default_factory=SBERTConfig)
     hybrid: HybridConfig = field(default_factory=HybridConfig)
