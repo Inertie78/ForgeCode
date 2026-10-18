@@ -9,13 +9,10 @@ from pathlib import Path
 from typing import Any, Optional
 
 from forgecode.benchmarks.agentic.power_monitor import measure_power
-from forgecode.benchmarks.agentic.sandbox import run_code
 from forgecode.benchmarks.agentic.scorer import (
     WorkflowScore,
     WorkflowStep,
-    score_workflow,
 )
-from forgecode.benchmarks.agentic.tasks import load_external_tests
 from forgecode.benchmarks.agentic.workflow_llm import (
     STEP_TESTER,
     WorkflowResult,
@@ -26,10 +23,11 @@ from .audit import OrchRunContext
 from .constants import DEFAULT_SANDBOX_TIMEOUT_S, STEP_ORCH
 from .extraction import _ExtractionResult, _extract_solution
 from .generator import _build_default_tests
-from .quality_measure import (
-    build_quality_metrics,
-    list_quality_files,
-    measure_quality,
+from .quality_measure import list_quality_files, measure_quality
+from .sandbox_helpers import run_sandbox_with_debugger
+from .scoring_helpers import (
+    finalize_with_quality,
+    handle_no_code_error,
 )
 from .workspace import (
     _cleanup_new_files,
@@ -42,7 +40,7 @@ logger = LoggerManager.get_logger(__name__)
 
 
 # ---------------------------------------------------------------------------
-# HELPERS DE run_workflow_orch
+# HELPERS
 # ---------------------------------------------------------------------------
 
 
@@ -51,9 +49,8 @@ def _prepare_workspace(
     task: dict[str, Any],
     workspace: Optional[Path],
 ) -> tuple[Path, set[Path]]:
-    """
-    Prépare le workspace : résolution, snapshot, écriture initiale,
-    suppression de solution.py résiduel.
+    """Prepare the workspace: resolve, snapshot, write initial files,
+    remove stale solution.py.
 
     Returns:
         (workspace, files_before)
@@ -72,7 +69,7 @@ def _prepare_workspace(
 
 
 def _extract_agents_meta(meta: dict[str, Any]) -> dict[str, Any]:
-    """Construit le dict d'instrumentation agents depuis le meta."""
+    """Build the agent instrumentation dict from `meta`."""
     return {
         "architect_used": bool(meta.get("architect_used", False)),
         "analysis_used": bool(meta.get("analysis_used", False)),
@@ -86,14 +83,10 @@ async def _run_orchestrator(
     orchestrator: Any,
     prompt: str,
 ) -> tuple[Any, dict[str, Any], float]:
-    """
-    Lance l'orchestrateur et mesure le temps.
+    """Run the orchestrator and measure elapsed time.
 
     Returns:
         (result, meta, elapsed_s)
-
-    Raises:
-        Exception : propagée telle quelle (capturée par l'appelant).
     """
     ctx = orchestrator.context_factory.create(prompt)
     start = time.perf_counter()
@@ -108,11 +101,10 @@ def _prepare_code_and_tests(
     task_id: str,
     steps: list[WorkflowStep],
 ) -> tuple[Optional[str], Optional[_ExtractionResult], Optional[str]]:
-    """
-    Extrait le code et construit l'étape tester.
+    """Extract the code and build the tester step.
 
     Returns:
-        (error, extraction, tests) — error != None si échec.
+        (error, extraction, tests) — error != None on failure.
     """
     extraction = _extract_solution(workspace, task, task_id)
 
@@ -133,57 +125,35 @@ def _prepare_code_and_tests(
     return None, extraction, tests
 
 
-async def _run_sandbox(
-    extraction: _ExtractionResult,
-    tests: str,
-    task: dict[str, Any],
-    timeout_s: float,
-) -> None:
+def _log_agents_used(task_id: str, meta_agents: dict[str, Any]) -> None:
+    """Log the agents used for this run (excluding the timeline).
+
+    Extracted from `_run_workflow_body` (R0914): keeps the variable
+    count under 21 by moving the log call to its own function.
     """
-    Exécute la sandbox (LLM + externes), attache le résultat à
-    `extraction.code_step.sandbox`, et log si les tests externes échouent.
-    """
-    external_tests = load_external_tests(task)
-    sandbox = await run_code(
-        extraction.code,
-        tests,
-        external_tests,
-        timeout_s=timeout_s,
-        extra_files=extraction.extra_files,
+    logger.info(
+        "🧪 [BENCH] task=%s agents_used=%s",
+        task_id,
+        {k: v for k, v in meta_agents.items() if k != "timeline"},
     )
-    if extraction.code_step is not None:
-        extraction.code_step.sandbox = sandbox
-
-    if sandbox.external_passed is False:
-        logger.warning(
-            "🔴 [BENCH] external_tests ON ÉCHOUÉ :\n"
-            "  external_error = %s\n"
-            "  external_output (tronqué 2000 chars) :\n%s",
-            sandbox.external_error,
-            (sandbox.external_output or "")[:2000],
-        )
 
 
-def _score_and_finalize(
+async def _handle_orchestrator_failure(
+    task_id: str,
     steps: list[WorkflowStep],
-    task: dict[str, Any],
-    tests: str,
-    meta_agents: dict[str, Any],
-    quality_dict: Optional[dict[str, Any]] = None,
-) -> WorkflowScore:
-    """
-    Score le workflow avec les métadonnées nécessaires.
+    exc: Exception,
+) -> WorkflowResult:
+    """Build a failed WorkflowResult when the orchestrator raises.
 
-    #31-bis : injecte `_quality_metrics` si fourni, pour activer
-    la dimension QUALITY (25% opt-in).
+    Extracted from `_run_workflow_body` (R0914).
     """
-    task_for_score = dict(task)
-    task_for_score["_generated_tests"] = tests
-    task_for_score["_reviewer_verdict"] = None
-    task_for_score["_meta_agents"] = meta_agents
-    if quality_dict is not None:
-        task_for_score["_quality_metrics"] = quality_dict
-    return score_workflow(steps, task_for_score)
+    error = f"{type(exc).__name__}: {exc}"
+    return WorkflowResult(
+        task_id=task_id,
+        score=WorkflowScore(),
+        steps=steps,
+        error=error,
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -191,107 +161,115 @@ def _score_and_finalize(
 # ---------------------------------------------------------------------------
 
 
-async def run_workflow_orch(  # pylint: disable=too-many-locals
+async def run_workflow_orch(
     orchestrator: Any,
     task: dict[str, Any],
     *,
     sandbox_timeout_s: float = DEFAULT_SANDBOX_TIMEOUT_S,
     workspace: Optional[Path] = None,
+    max_debug_attempts: int = 2,
 ) -> WorkflowResult:
-    """
-    Exécute un workflow agentique via AgentOrchestrator.
+    """Run an agentic workflow via AgentOrchestrator.
 
-    L'orchestrateur écrit dans `orchestrator.config.workspace_root`
-    (configuré à la création). On lit le fichier produit, puis on
-    le supprime pour ne pas polluer le run suivant.
+    The orchestrator writes into `orchestrator.config.workspace_root`
+    (configured at creation). We read the produced file, then delete
+    it so it doesn't pollute the next run.
 
-    Snapshot AVANT : on capture les fichiers présents à la racine.
-    Cleanup APRÈS : on supprime uniquement les fichiers créés.
+    Snapshot BEFORE: we capture the files present at the root.
+    Cleanup AFTER: we delete only the files that were created.
+
+    Debugger loop: if the sandbox fails, the debugger is called up to
+    `max_debug_attempts` times to fix the code.
     """
     task_id = task.get("id", "unknown")
     steps: list[WorkflowStep] = []
-    error: Optional[str] = None
-    score = WorkflowScore()
 
-    workspace, files_before = _prepare_workspace(orchestrator, task, workspace)
+    workspace, files_before = _prepare_workspace(
+        orchestrator, task, workspace,
+    )
 
-    # #31-bis — mesure qualité AVANT
+    # #31-bis — quality BEFORE
     tools = getattr(orchestrator, "tools", None)
     quality_files = list_quality_files(task)
-    quality_before = await measure_quality(tools, workspace, quality_files)
+    quality_before = await measure_quality(
+        tools, workspace, quality_files,
+    )
 
     with measure_power() as power_total:
         try:
-            prompt = task.get("description", "") or task.get("user_prompt", "")
-
-            try:
-                result, meta, elapsed = await _run_orchestrator(
-                    orchestrator, prompt
-                )
-            except Exception as exc:  # noqa: BLE001
-                error = f"{type(exc).__name__}: {exc}"
-                return WorkflowResult(
-                    task_id=task_id, score=score, steps=steps, error=error,
-                )
-
-            meta_agents = _extract_agents_meta(meta)
-            logger.info(
-                "🧪 [BENCH] task=%s agents_used=%s",
-                task_id,
-                {k: v for k, v in meta_agents.items() if k != "timeline"},
+            result = await _run_workflow_body(
+                orchestrator, task, task_id, steps, workspace,
+                sandbox_timeout_s, max_debug_attempts,
+                tools, quality_files, quality_before,
             )
-            steps.append(WorkflowStep(STEP_ORCH, code=str(result)[:500]))
-
-            error, extraction, tests = _prepare_code_and_tests(
-                workspace, task, task_id, steps,
-            )
-            if error or extraction is None:
-                # #31-bis — mesure qualité APRÈS (chemin d'erreur)
-                quality_after = await measure_quality(
-                    tools, workspace, quality_files,
-                )
-                quality_dict = build_quality_metrics(
-                    quality_before, quality_after,
-                )
-                task_with_q = dict(task)
-                if quality_dict is not None:
-                    task_with_q["_quality_metrics"] = quality_dict
-                score = score_workflow(steps, task_with_q)
-                return WorkflowResult(
-                    task_id=task_id, score=score, steps=steps, error=error,
-                )
-
-            await _run_sandbox(
-                extraction, tests or "", task, sandbox_timeout_s,
-            )
-
-            # #31-bis — mesure qualité APRÈS (chemin normal)
-            quality_after = await measure_quality(
-                tools, workspace, quality_files,
-            )
-            quality_dict = build_quality_metrics(
-                quality_before, quality_after,
-            )
-
-            score = _score_and_finalize(
-                steps, task, tests or "", meta_agents,
-                quality_dict=quality_dict,
-            )
-
-            run_ctx = OrchRunContext(
-                workspace=workspace,
-                prompt=prompt,
-                result=result,
-                meta=meta,
-                elapsed_s=elapsed,
-            )
-            logger.debug("🧪 [BENCH] run_ctx=%s", run_ctx.to_dict())
-
         finally:
             _cleanup_new_files(workspace, files_before)
 
-    score.total_power_wh = power_total.total_wh
-    score.power_details = power_total.to_dict()
+    result.score.total_power_wh = power_total.total_wh
+    result.score.power_details = power_total.to_dict()
+    return result
+
+# TODO(chantier): décomposer _run_workflow_body en sous-fonctions
+# (extraction actuelle : 21 vars locales, seuil Pylint 20).
+# Piste : extraire la branche "no code error" + le scoring dans
+# des helpers dédiés (déjà partiellement fait dans scoring_helpers.py).
+async def _run_workflow_body( # pylint: disable=too-many-locals
+    orchestrator: Any,
+    task: dict[str, Any],
+    task_id: str,
+    steps: list[WorkflowStep],
+    workspace: Path,
+    sandbox_timeout_s: float,
+    max_debug_attempts: int,
+    tools: Any,
+    quality_files: list[str],
+    quality_before: Any,
+) -> WorkflowResult:
+    """Body of `run_workflow_orch` (without measure_power / cleanup).
+
+    Extracted to reduce the branch count (R0912).
+    """
+    prompt = task.get("description", "") or task.get("user_prompt", "")
+
+    try:
+        result, meta, elapsed = await _run_orchestrator(
+            orchestrator, prompt,
+        )
+    except Exception as exc:  # noqa: BLE001
+        return await _handle_orchestrator_failure(task_id, steps, exc)
+
+    meta_agents = _extract_agents_meta(meta)
+    _log_agents_used(task_id, meta_agents)
+    steps.append(WorkflowStep(STEP_ORCH, code=str(result)[:500]))
+
+    error, extraction, tests = _prepare_code_and_tests(
+        workspace, task, task_id, steps,
+    )
+    if error or extraction is None:
+        return await handle_no_code_error(
+            task_id, steps, error or "unknown error",
+            task, tools, workspace, quality_files, quality_before,
+            meta_agents,
+        )
+
+    await run_sandbox_with_debugger(
+        extraction, tests or "", task, sandbox_timeout_s,
+        orchestrator, max_attempts=max_debug_attempts,
+    )
+
+    score = await finalize_with_quality(
+        steps, task, tests or "", meta_agents,
+        tools, workspace, quality_files, quality_before,
+    )
+
+    run_ctx = OrchRunContext(
+        workspace=workspace,
+        prompt=prompt,
+        result=result,
+        meta=meta,
+        elapsed_s=elapsed,
+    )
+    logger.debug("🧪 [BENCH] run_ctx=%s", run_ctx.to_dict())
 
     return WorkflowResult(
         task_id=task_id, score=score, steps=steps, error=error,
@@ -303,7 +281,7 @@ def run_workflow_orch_sync(
     task: dict[str, Any],
     **kwargs: Any,
 ) -> WorkflowResult:
-    """Wrapper synchrone."""
+    """Synchronous wrapper."""
     import asyncio
 
     return asyncio.run(run_workflow_orch(orchestrator, task, **kwargs))
