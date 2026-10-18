@@ -1,7 +1,7 @@
 {
   "id": "debug_complex",
-  "description": "La fonction is_prime(n) retourne le bon résultat mais elle est excessivement lente pour les grands nombres. Le test externe appelle is_prime(10000000019) et échoue par timeout. La lenteur vient de la boucle dans _check_divisors qui itère jusqu'à n au lieu de s'arrêter à sqrt(n). Optimise _check_divisors sans changer son comportement.",
-  "initial_code": "def is_prime(n: int) -> bool:\n    \"\"\"Vérifie si n est un nombre premier.\"\"\"\n    return _check_divisors(n)\n\n\ndef _check_divisors(n: int) -> bool:\n    \"\"\"Vérifie l'absence de diviseurs (naïf).\"\"\"\n    if n < 2:\n        return False\n    if n % 2 == 0:\n        return n == 2\n    i = 3\n    while i < n:\n        if n % i == 0:\n            return False\n        i += 2\n    return True\n",
+  "description": "La fonction is_prime(n) retourne le bon résultat mais elle est excessivement lente pour les grands nombres. Le test externe appelle is_prime(10000000019) et échoue par timeout. La lenteur vient de la boucle dans _check_divisors qui itère jusqu'à n au lieu de s'arrêter à sqrt(n).\n\n⚠️ CRITICAL — Le fichier solution.py doit contenir LES DEUX fonctions :\n- is_prime(n: int) -> bool  (NE PAS SUPPRIMER)\n- _check_divisors(n: int) -> bool  (à optimiser)\n\nOptimise UNIQUEMENT _check_divisors (utilise math.sqrt(n)), sans supprimer is_prime ni changer son comportement. Le fichier doit commencer par `import math`.",
+  "initial_code": "import math\n\n\ndef is_prime(n: int) -> bool:\n    \"\"\"Vérifie si n est un nombre premier.\"\"\"\n    return _check_divisors(n)\n\n\ndef _check_divisors(n: int) -> bool:\n    \"\"\"Vérifie l'absence de diviseurs (naïf).\"\"\"\n    if n < 2:\n        return False\n    if n % 2 == 0:\n        return n == 2\n    i = 3\n    while i < n:\n        if n % i == 0:\n            return False\n        i += 2\n    return True\n",
   "expected": {
     "function_name": "is_prime",
     "external_tests": "external_tests/debug_complex.py",
@@ -9,6 +9,6 @@
   },
   "config": {
     "temperature": 0.0,
-    "max_tokens": 1024
+    "max_tokens": 2048
   }
 }
