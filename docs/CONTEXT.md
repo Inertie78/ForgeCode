@@ -4,7 +4,7 @@ Moteur de contexte ForgeCode — scan, ranking, lecture, assemblage.
 
 **Statut** : implémenté (Bloc 6, terminé).
 **Auteur** : inertie.
-**Dernière mise à jour** : 2026-10-17.
+**Dernière mise à jour** : 2026-10-18.
 **Périmètre** : `src/forgecode/core/context/`.
 
 ---
@@ -195,7 +195,7 @@ des termes concrets.
 Ranking sémantique via `sentence-transformers` (dépendance optionnelle).
 
 - Encode les **résumés de fichiers** (via `summarizer/`), pas le
-  contenu brut. Raison : `all-MiniLM-L6-v2` a une limite de 512
+  contenu brut. Raison : `all-mpnet-base-v2` a une limite de 512
   tokens ; les fichiers source la dépassent. Les résumés rentrent,
   coûtent ~20× moins cher à encoder, et préservent le sens
   structurel.
@@ -203,9 +203,20 @@ Ranking sémantique via `sentence-transformers` (dépendance optionnelle).
   résumé.
 - Chargement paresseux du modèle (premier appel à `rank()`, pas
   dans `__init__`).
-- Modèle configurable (défaut `all-MiniLM-L6-v2`) et dossier de
+- Modèle configurable (défaut `all-mpnet-base-v2`) et dossier de
   cache.
+- **Cache process-wide** : `_cached_default_model_factory` (via
+  `lru_cache(maxsize=4)`) partage l'instance `SentenceTransformer`
+  entre les rankers qui utilisent la même config. Évite 2
+  chargements quand on benche `sbert` + `hybrid`.
+- **Mode offline** : `local_files_only=True` par défaut. Aucun
+  appel réseau à HuggingFace au chargement. Le modèle doit déjà
+  être dans `cache_folder` (voir `make context-rank-download-all`).
 - Dépendance optionnelle : `pip install -e ".[semantic]"`.
+
+**Benchmark** (D-RANK-4) : `all-mpnet-base-v2` surpasse
+`all-MiniLM-L6-v2` sur 4/5 métriques (hit@1 +36 %, mrr +14 %,
+ndcg@10 +10 %). Voir la section « Benchmarks » plus bas.
 
 Précision sémantique. Complète BM25 (modes d'échec différents).
 
@@ -277,18 +288,19 @@ optionnelles ; les clés manquantes retombent sur les défauts.
 
 ```json
 {
-    "strategy": "hybrid",
+    "strategy": "sbert",
     "bm25": {
         "k1": 1.5,
         "b": 0.75
     },
     "sbert": {
-        "model": "all-MiniLM-L6-v2",
+        "model": "all-mpnet-base-v2",
         "cache_folder": "~/models/sbert",
         "available_models": [
             "all-MiniLM-L6-v2",
             "all-mpnet-base-v2"
-        ]
+        ],
+        "local_files_only": true
     },
     "hybrid": {
         "fusion": "rrf",
@@ -304,14 +316,64 @@ optionnelles ; les clés manquantes retombent sur les défauts.
 
 - `strategy` : stratégie par défaut pour `ContextManager`.
   Override possible par instance via `ContextManager(strategy=...)`.
+  **Défaut : `sbert`** (D-RANK-1, justifié par benchmark).
+- `sbert.model` : **Défaut : `all-mpnet-base-v2`** (D-RANK-4).
+  Doit figurer dans `available_models`.
 - `sbert.cache_folder` : `~` est expansé via `os.path.expanduser`.
   Chaîne vide → utilise le cache Hugging Face par défaut
   (`HF_HOME`).
+- `sbert.local_files_only` : **Défaut : `true`**. Aucun appel
+  réseau à HuggingFace au chargement (D-SBERT-OFFLINE). Le modèle
+  doit déjà être en cache.
 - `sbert.available_models` : liste blanche. `model` doit y figurer.
 
 Validation : les sous-configs valident leurs propres valeurs
 (`__post_init__`). Les valeurs invalides retombent sur les défauts
 avec un **warning** (pas de crash sur config invalide).
+
+---
+
+## Benchmarks
+
+Le benchmark de ranking de contexte (`make context-rank-*`) compare
+les stratégies sur 30 queries du codebase ForgeCode (752 fichiers).
+
+### Résultats (D-RANK-4, 2026-10-18)
+
+| Strategy | hit@1 | hit@3 | hit@5 | mrr | ndcg@10 |
+|----------|-------|-------|-------|-----|---------|
+| `lexical` | 0.300 | 0.500 | 0.500 | 0.407 | 0.461 |
+| `bm25` | 0.067 | 0.433 | 0.567 | 0.260 | 0.345 |
+| **`sbert`** | **0.500** | **0.700** | **0.800** | **0.614** | **0.682** |
+| `hybrid` | 0.333 | 0.600 | 0.667 | 0.483 | 0.537 |
+
+**Conclusion** : `sbert` gagne sur **toutes** les métriques.
+`bm25` perd (hit@1 = 0.067, trop précis). `hybrid` (RRF) fait
+moins bien que `sbert` pur (BM25 pollue).
+
+### Comparaison des modèles SBERT
+
+| Modèle | hit@1 | mrr | ndcg@10 |
+|--------|-------|-----|---------|
+| `all-MiniLM-L6-v2` | 0.367 | 0.538 | 0.617 |
+| **`all-mpnet-base-v2`** | **0.500** | **0.614** | **0.682** |
+
+**Gain** : +36 % sur hit@1, +14 % sur mrr, +10 % sur ndcg@10.
+`all-mpnet-base-v2` est **4× plus gros** (440 MB vs 90 MB) mais
+**nettement meilleur**. D-RANK-4 tranché en sa faveur.
+
+### Commandes
+
+```
+make context-rank                  # 4 stratégies (sbert gagne)
+make context-rank-sbert-mpnet      # bench mpnet
+make context-rank-sbert-minilm     # bench MiniLM
+make context-rank-reports          # rapport Markdown + JSON
+make context-rank-download-all     # télécharger les 2 modèles SBERT
+```
+
+Les cibles utilisent `HF_HUB_OFFLINE=1` (offline par défaut). Le
+modèle doit être en cache (voir `make context-rank-download-all`).
 
 ---
 
@@ -345,8 +407,8 @@ ensembles.
 - RRF : Cormack, Clarke, Buettcher, *Reciprocal Rank Fusion
   Outperforms Condorcet and Individual Rank Learning Methods*
   (SIGIR 2009).
-- MiniLM : Wang et al., *MiniLM: Deep Self-Attention Distillation
-  for Task-Agnostic Compression of Pre-Trained Transformers* (2020).
+- mpnet : Song et al., *MPNet: Masked and Permuted Pre-training
+  for Language Understanding* (NeurIPS 2020).
 - PEP 544 : Protocols — sous-typage structurel (utilisé par
   `FileRanker` et `FileReader`).
 
@@ -357,6 +419,9 @@ ensembles.
 - **Cache pour l'index BM25 / les embeddings SBERT ?** Actuellement
   aucun cache (mesuré : 0.39s pour 200 fichiers sur GPU). À
   revisiter si l'usage réel montre un goulot (Bloc 7+).
+- **Cache `SentenceTransformer`** : implémenté via `lru_cache`
+  (D-SBERT-CACHE). Le 2ᵉ ranker (ex. `hybrid`) partage l'instance
+  du 1ᵉʳ (ex. `sbert`). Gain : ~30s sur le bench.
 - **Migration `tree-sitter`** : `tree-sitter-languages` n'est plus
   maintenu et est pinné à `tree-sitter<0.22`. Migration vers les
   packages individuels `tree-sitter-*` = futur chantier.
