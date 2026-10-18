@@ -125,6 +125,8 @@ class ContextSummarizer:
         fields (imports, classes, functions) are still extracted via
         AST so downstream consumers keep stable metadata.
         """
+        if self._hook is None:
+            return None
         future = _get_executor().submit(self._hook, path, content)
         try:
             text = future.result(timeout=self._config.timeout_s)

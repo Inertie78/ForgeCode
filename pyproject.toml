@@ -43,7 +43,14 @@ dependencies = [
 # Backends LLM
 ollama = ["ollama>=0.3"]
 llama-cpp = ["llama-cpp-python>=0.2"]
-gpu = ["torch>=2.0"]
+
+# GPU (torch + monitoring NVIDIA)
+# nvidia-ml-py expose le module `pynvml` (maintenu par NVIDIA).
+# Ne PAS installer `pynvml` (déprécié depuis 2025).
+gpu = [
+    "torch>=2.0",
+    "nvidia-ml-py>=12.0.0",
+]
 
 # Ranking sémantique (Bloc 6, chantier 5)
 semantic = ["sentence-transformers>=2.0"]
@@ -115,7 +122,7 @@ disable = [
     "arguments-differ",
     "too-many-return-statements",
     "unused-argument",
-    "redefined-outer-name",
+    "redefined-outer-name",  # pytest fixtures standard pattern
 ]
 
 # ------------------------------------------------------------
@@ -141,13 +148,16 @@ pythonPlatform = "Linux"
 # plus strict et déclenche souvent des faux positifs sur numpy.
 typeCheckingMode = "basic"
 
-# Imports optionnels (sentence-transformers, ollama, llama-cpp)
-# ne doivent pas être des erreurs : ils sont dans des extras.
+# Imports optionnels (sentence-transformers, ollama, llama-cpp,
+# nvidia-ml-py) ne doivent pas être des erreurs : ils sont dans
+# des extras. Le code utilise `# type: ignore[import-not-found]`
+# pour les cas où l'extra n'est pas installé.
 reportMissingImports = "warning"
 reportMissingTypeStubs = false
 
-# Le code source utilise `# noqa` et `# type: ignore` pour les cas
-# où le typage est impossible (imports dynamiques, mocks de tests).
+# Le code source utilise `# type: ignore` pour les cas où le typage
+# est impossible (imports dynamiques, mocks de tests). Un warning
+# signale les `# type: ignore` devenus inutiles.
 reportUnnecessaryTypeIgnoreComment = "warning"
 
 # Imports/variables non utilisés : warnings (pas errors) pour ne pas

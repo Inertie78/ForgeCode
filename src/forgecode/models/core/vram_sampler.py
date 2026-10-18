@@ -59,9 +59,9 @@ from dataclasses import dataclass
 from typing import Optional
 
 try:
-    import psutil  # type: ignore[import-untyped]
+    import psutil
 except ImportError:  # pragma: no cover
-    psutil = None  # type: ignore[assignment]
+    psutil = None
 
 
 logger = LoggerManager.get_logger(__name__)

@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 from dataclasses import dataclass
-from typing import Iterator, Optional
+from typing import Any, Iterator, Optional
 
 try:
     import pynvml
@@ -73,8 +73,13 @@ class PowerMeasurement:
 # ---------------------------------------------------------------------------
 
 
-def _init_nvml() -> Optional[int]:
-    """Initialise NVML et retourne le handle GPU."""
+def _init_nvml() -> Optional[Any]:
+    """Initialise NVML et retourne le handle GPU.
+
+    The handle is opaque (`_Pointer[struct_c_nvmlDevice_t]` in
+    pynvml stubs). We type it as `Any` to avoid coupling to the
+    internal struct.
+    """
     if not HAS_NVML:
         return None
     try:
@@ -84,7 +89,7 @@ def _init_nvml() -> Optional[int]:
         return None
 
 
-def _get_gpu_energy_mj(handle: int) -> Optional[int]:
+def _get_gpu_energy_mj(handle: Any) -> Optional[int]:
     """Retourne l'énergie GPU cumulée en millijoules."""
     try:
         return pynvml.nvmlDeviceGetTotalEnergyConsumption(handle)

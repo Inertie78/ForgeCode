@@ -263,7 +263,7 @@ def _unload_ollama(llm: BaseLLM) -> None:
     payload = {"model": model_name, "keep_alive": 0}
 
     try:
-        import httpx  # type: ignore[import-not-found]
+        import httpx
 
         httpx.post(f"{api_url}/api/generate", json=payload, timeout=10.0)
         return
@@ -307,7 +307,7 @@ def _unload_llama_cpp(llm: BaseLLM) -> None:
     gc.collect()
 
     try:
-        import torch  # type: ignore[import-not-found]
+        import torch
 
         if torch.cuda.is_available():
             torch.cuda.empty_cache()

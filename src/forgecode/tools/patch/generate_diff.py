@@ -7,6 +7,8 @@ from typing import Any
 
 from forgecode.tools.base_tool import Tool, ToolResult
 
+import tree_sitter_python as tspython
+
 # ---------------------------------------------------------------------------
 # TREE-SITTER OPTIONNEL
 # ---------------------------------------------------------------------------
@@ -52,13 +54,9 @@ class GenerateDiffTool(Tool):
             return
 
         try:
-            language = Language(
-                "parsers/my-languages.so",
-                "python",
-            )
+            language = Language(tspython.language())
 
-            parser = Parser()
-            parser.set_language(language)
+            parser = Parser(language)
 
         except Exception:
             self.ts_enabled = False

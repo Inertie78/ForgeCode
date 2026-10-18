@@ -24,4 +24,18 @@ from ..handlers.finish import handle_finish
 from ..handlers.list import handle_list
 from ..handlers.ast_edit import handle_ast_edit
 
-__all__ = ["StepDispatcher"]
+__all__ = [
+    "StepDispatcher",
+    # Compat: handlers réexportés pour les tests et monkeypatches
+    "handle_analysis",
+    "handle_edit",
+    "handle_patch",
+    "handle_read",
+    "handle_search",
+    "handle_test",
+    "handle_review_step",
+    "handle_command",
+    "handle_finish",
+    "handle_list",
+    "handle_ast_edit",
+]
