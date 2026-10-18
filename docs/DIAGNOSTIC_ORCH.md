@@ -431,7 +431,6 @@ for c in data['cells']:
 ## Références
 
 - `docs/BENCHMARK_AGENTIC.md` — documentation du benchmark
-- `docs/BENCH.md` — guide bench multi-modèles
 - `docs/BUGS.md` — dette technique restante
 - `docs/QUALITY.md` — politique de complexité (0 bloc C)
 - `agents/orchestrator/executor/step/` — modules du step
