@@ -14,10 +14,8 @@ from forgecode.core.context.context_manager import (
 )
 from forgecode.core.context.ranking import (
     BM25Config,
-    HybridConfig,
     LexicalRanker,
     RankingConfig,
-    SBERTConfig,
 )
 
 
@@ -264,3 +262,20 @@ class TestSummarizerPlumbing:
             summarizer=custom,
         )
         assert cm.summarizer is custom
+
+
+# -------------------------------------------------------------------
+# Default values (D-RANK-1)
+# -------------------------------------------------------------------
+
+
+def test_default_strategy_is_sbert() -> None:
+    """Default strategy must be 'sbert' (D-RANK-1).
+
+    Justification (benchmark 30 queries, 752 files):
+      sbert:  hit@1=0.500, mrr=0.614, ndcg@10=0.682
+      bm25:   hit@1=0.067, mrr=0.260, ndcg@10=0.345
+      hybrid: hit@1=0.333, mrr=0.483, ndcg@10=0.537
+    """
+    cfg = RankingConfig()
+    assert cfg.strategy == "sbert"
