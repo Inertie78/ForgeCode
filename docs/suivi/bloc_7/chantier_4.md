@@ -1,15 +1,22 @@
-# Bloc 7 — Chantier 4 : Intégration MemoryManager + doc
+# Bloc 7 — Chantier 4 : Intégration MemoryManager + CLI
 
 **Statut** : à démarrer (après chantier 3)
-**Durée estimée** : 2h
-**Dépendances** : chantiers 1 à 3
+**Durée estimée** : 3h
+**Dépendances** : chantiers 0 à 3
 
 ---
 
 ## Objectif
 
-Brancher la mémoire long-terme dans `MemoryManager` sans casser
-la rétrocompatibilité. Produire `docs/MEMORY.md`.
+Brancher la mémoire long-terme dans `MemoryManager` sans casser la
+rétrocompatibilité, et livrer le CLI `forge memory` sans lequel la
+mémoire est une boîte noire inutilisable.
+
+**Pourquoi le CLI est obligatoire et pas un bonus** : sans
+`forge memory stats/search/prune/clear`, l'utilisateur ne peut ni
+inspecter ce qui est mémorisé, ni purger, ni vérifier que ça marche.
+Il désactive la mémoire par méfiance. Le CLI est la condition de
+viabilité du bloc 7.
 
 ---
 
@@ -17,108 +24,87 @@ la rétrocompatibilité. Produire `docs/MEMORY.md`.
 
 | # | Décision |
 |---|----------|
-| 1 | `MemoryManager` par défaut = court-terme seul (rétrocompat strict) |
-| 2 | Long-terme activé par `MemoryConfig(enable_long_term=True)` |
-| 3 | `MemoryConfig` ajouté dans `core/config.py` |
-| 4 | Si dépendances absentes et `enable_long_term=True` : warning, fallback court-terme |
-| 5 | Les tests existants passent sans modification |
+| D-MGR-1 | `MemoryManager()` sans argument = comportement actuel strict (court-terme seul). Zéro régression sur les 2906 tests. |
+| D-MGR-2 | `MemoryManager(config: MemoryConfig \| None = None)` : si config absente ou deps absentes → long-terme `None`, WARNING unique (pas à chaque appel). |
+| D-MGR-3 | `retriever` injectable (L1) : les tests injectent un fake, pas de Chroma ni de modèle. |
+| D-MGR-4 | `remember_long_term(text, metadata) -> str \| None` : `None` = long-terme indisponible, WARNING loggé. Pas de faux id. |
+| D-MGR-5 | `long_term` est une **property**, pas un attribut mutable. On ne remplace pas le retriever après construction. |
+| D-MGR-6 | `MemoryConfig` reste dans `memory/config.py` (L5). **Pas** dans `core/config.py`. `Settings` Pydantic ne la connaît pas. |
+| D-MGR-7 | CLI `forge memory` : sous-commandes `stats`, `search`, `prune`, `clear`, `download-model`. |
+| D-MGR-8 | `prune` explicite (`--keep-last N` ou `--older-than D`), pas de purge automatique. `clear` demande `--yes`. |
+| D-MGR-9 | `__init__.py` exporte explicitement via `__all__` : `MemoryManager`, `MemoryConfig`, `ShortTermMemory`, `SentenceEmbedder`, `VectorStore`, `MemoryRetriever`, `SearchHit`. Pas de wildcard implicite. |
 
 ---
 
 ## Livrables
 
-### Fichiers à modifier
+### Fichiers modifiés
 
-**`src/forgecode/core/config.py`**
+- **`src/forgecode/memory/manager.py`**
+  - `__init__(config=None, *, short_term=None, retriever=None)`
+  - `property long_term -> MemoryRetriever | None`
+  - `async remember_long_term(text, metadata) -> str | None`
+  - `get_memory()` inchangé (rétrocompat)
 
-Ajouter :
+- **`src/forgecode/memory/__init__.py`**
+  - `__all__` explicite (voir D-MGR-9)
+  - imports depuis `manager`, `short_term`, `config`, `retrieval`,
+    `vector_store`, `core.embedding`
 
-- `MemoryConfig` : dataclass avec
-  - `enable_long_term: bool = False`
-  - `storage_path: str = ".forgecode/memory"`
-  - `collection: str = "default"`
-  - `embedding_model: str = "all-MiniLM-L6-v2"`
-  - `top_k: int = 5`
-- Intégration dans `Settings` via un champ `memory: MemoryConfig`
+- **`src/forgecode/cli/app.py`**
+  - enregistrement du groupe `memory` (`forge memory ...`)
 
-**`src/forgecode/memory/manager.py`**
+### Fichiers créés
 
-- `MemoryManager.__init__` : accepte
-  `config: MemoryConfig | None = None`
-- Si `config is None` ou `enable_long_term=False` :
-  comportement actuel (court-terme seul)
-- Sinon : instancie `EmbeddingManager`, `VectorStore`,
-  `MemoryRetriever`
-- Ajoute propriété `long_term: MemoryRetriever | None`
-- Ajoute méthode `remember_long_term(id, text, metadata)` qui
-  délègue si disponible, sinon warning + no-op
+- **`src/forgecode/cli/memory.py`** (~150 LOC)
+  - commandes `stats`, `search`, `prune`, `clear`, `download-model`
+  - `download-model` : pré-télécharge le modèle SBERT pour usage
+    offline (`HF_HUB_OFFLINE=1`)
 
-**`src/forgecode/memory/__init__.py`**
+- **`tests/memory/test_manager.py`** (~7 tests)
+  - `MemoryManager()` par défaut : `long_term is None` (rétrocompat)
+  - `MemoryManager(config=MemoryConfig())` avec fake retriever :
+    `long_term` non-None
+  - `MemoryManager(config=MemoryConfig())` sans deps :
+    `long_term is None`, WARNING une seule fois
+  - `remember_long_term` retourne un id avec retriever
+  - `remember_long_term` retourne `None` sans retriever
+  - `get_memory()` signature inchangée
+  - `long_term` est une property (pas mutable)
 
-- exporter `MemoryManager`, `EmbeddingManager`, `VectorStore`,
-  `MemoryRetriever`
+- **`tests/cli/test_memory.py`** (~4 tests)
+  - `stats` affiche les compteurs
+  - `search` retourne des résultats
+  - `prune --keep-last` respecte la limite
+  - `clear --yes` vide
 
-### Fichiers à créer
+### Fichiers à ne pas créer maintenant
 
-**`tests/memory/test_manager.py`**
-
-Tests :
-
-- `MemoryManager()` par défaut : court-terme seul (rétrocompat)
-- `MemoryManager(config=MemoryConfig(enable_long_term=True))` :
-  long-terme disponible si dépendances présentes
-- `remember_long_term` no-op si long-terme absent
-- aucune régression sur les tests existants
-
-**`docs/MEMORY.md`**
-
-Sections :
-
-1. Vue d'ensemble
-2. Mémoire court-terme (existant)
-3. Mémoire long-terme :
-   - `EmbeddingManager`
-   - `VectorStore` (ChromaDB)
-   - `MemoryRetriever`
-4. `MemoryConfig`
-5. Exemples d'usage
-6. Limites et pistes futures
-
----
-
-## Fichiers dont j'ai besoin (inputs)
-
-1. `src/forgecode/core/config.py`
-2. `src/forgecode/memory/manager.py`
-3. `src/forgecode/memory/short_term.py`
-4. `src/forgecode/memory/embeddings.py`
-5. `src/forgecode/memory/vector_store.py`
-6. `src/forgecode/memory/retrieval.py`
-7. `tests/memory/test_embeddings.py`
-8. `tests/memory/test_vector_store.py`
-9. `tests/memory/test_retrieval.py`
-
----
-
-## Commit cible
-
-```
-feat(memory): wire long-term memory into MemoryManager + MEMORY.md
-```
+- **`docs/MEMORY.md`** : livré à la **fin du bloc 7** (lecture C).
 
 ---
 
 ## Critères de validation
 
-- [ ] `MemoryConfig` dans `core/config.py`
-- [ ] `MemoryManager` accepte la config
-- [ ] Rétrocompatibilité stricte (config absente = court-terme seul)
-- [ ] `docs/MEMORY.md` complet
-- [ ] Tests existants + nouveaux passent
-- [ ] Pre-commit 7/7
+- [ ] `MemoryManager()` (sans arg) : 0 régression sur les 2906
+- [ ] `MemoryManager(config=...)` : long-terme conditionnel
+- [ ] `remember_long_term` retourne `str | None`, jamais de faux id
+- [ ] CLI `forge memory` fonctionnel (5 sous-commandes)
+- [ ] `prune` / `clear` explicites, pas d'automatique
+- [ ] `__all__` explicite dans `memory/__init__.py`
+- [ ] Tests verts (11 nouveaux)
+- [ ] Pre-commit 8/8
+
+---
+
+## Commit
+
+```
+feat(memory): wire MemoryManager + CLI forge memory
+```
 
 ---
 
 ## Journal
 
-(vide)
+À remplir : décisions D-MGR-1 à 9, choix CLI (typer), métriques.

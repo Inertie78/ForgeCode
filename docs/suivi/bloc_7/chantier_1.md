@@ -1,16 +1,15 @@
-# Bloc 7 — Chantier 1 : Embeddings locaux
+# Bloc 7 — Chantier 2 : Vector store (ChromaDB)
 
-**Statut** : à démarrer
+**Statut** : à démarrer (après chantier 1)
 **Durée estimée** : 2h30
-**Dépendances** : aucune (démarrage du bloc 7)
+**Dépendances** : chantier 1 (dim du modèle), chantier 0 (config)
 
 ---
 
 ## Objectif
 
-Créer `memory/embeddings.py` : un wrapper autour de
-`sentence-transformers` pour produire des embeddings locaux, avec
-chargement lazy et fallback dégradé.
+Créer `memory/vector_store.py` : un wrapper persistant autour de
+ChromaDB pour stocker et rechercher des vecteurs par similarité.
 
 ---
 
@@ -18,79 +17,107 @@ chargement lazy et fallback dégradé.
 
 | # | Décision |
 |---|----------|
-| 1 | Dépendance `sentence-transformers` en extra `[memory]` |
-| 2 | Modèle par défaut : `all-MiniLM-L6-v2` |
-| 3 | Chargement lazy : le modèle n'est instancié qu'au premier appel |
-| 4 | `EmbeddingManager` retourne une liste vide si dépendance absente |
-| 5 | Batch encoding supporté (`encode_batch`) |
+| D-VS-1 | `VectorStore` **réutilise `MemoryConfig`**, pas de `VectorStoreConfig` séparée. Une seule source de vérité pour `path`, `collection`. |
+| D-VS-2 | `client_factory` injectable (L1). Les tests n'utilisent **pas** ChromaDB (fake dict en mémoire). Un seul test d'intégration `@pytest.mark.integration`, exclu par défaut. |
+| D-VS-3 | `SearchHit.distance` (ce que Chroma retourne) + `property similarity = 1 - distance`. Pas de `score` ambigu. |
+| D-VS-4 | `vector: np.ndarray`, pas `list[float]`. On reste en numpy. |
+| D-VS-5 | `get(id)` ajouté : le CLI `forge memory search` en a besoin. |
+| D-VS-6 | `is_available()` → `find_spec("chromadb")`, ne charge rien. |
+| D-VS-7 | Pas de fallback no-op silencieux. `add`/`search`/etc. lèvent `RuntimeError` explicite si Chroma absent. La résilience vit dans `MemoryManager` (chantier 4). |
+| D-VS-8 | Extra `[vector]` créé (chromadb seul). `sentence-transformers` reste dans `[semantic]`. |
+| D-VS-9 | `clear()` supprime et recrée la collection (pas de `delete(where={})` fragile). |
 
 ---
 
 ## Livrables
 
-### Fichiers à créer
+### Fichiers créés
 
-**`src/forgecode/memory/embeddings.py`**
+- **`src/forgecode/memory/vector_store.py`** (~180 LOC)
+  - `SearchHit` (frozen dataclass) : `id`, `distance`, `metadata`,
+    `property similarity`
+  - `VectorStore` : `__init__(config, *, client_factory=None)`,
+    `is_available()`, `add(id, vector, metadata)`,
+    `add_batch(items)`, `search(vector, top_k)`, `get(id)`,
+    `delete(id)`, `count()`, `clear()`
 
-Contenu :
+- **`tests/memory/test_vector_store.py`** (~10 tests unitaires avec
+  fake client + 1 test intégration marqué)
+  - `is_available()` suit `find_spec`
+  - `add` + `search` retourne le bon élément
+  - `search(top_k)` respecté
+  - `search` sur store vide → `[]`
+  - `get` retourne `None` si absent
+  - `delete` retire
+  - `count` cohérent
+  - `clear` vide
+  - `similarity` = `1 - distance`
+  - `@pytest.mark.integration` : persistence réelle Chroma
 
-- `EmbeddingConfig` : dataclass avec
-  - `model_name: str = "all-MiniLM-L6-v2"`
-  - `device: str = "cpu"`
-  - `normalize: bool = True`
-- `EmbeddingManager` :
-  - `__init__(config: EmbeddingConfig | None = None)`
-  - `is_available() -> bool` : True si sentence-transformers importable
-  - `encode(text: str) -> list[float]` : embedding unique
-  - `encode_batch(texts: list[str]) -> list[list[float]]`
-  - lazy loading interne
-  - fallback : si dépendance absente, `is_available() == False`
-    et `encode()` lève `RuntimeError` explicite
+### Fichiers modifiés
 
-**`tests/memory/test_embeddings.py`**
-
-Tests :
-
-- `is_available()` renvoie False si sentence-transformers absent
-- `encode()` lève `RuntimeError` si non disponible
-- `encode()` sur texte simple (si dispo) : vecteur non vide
-- `encode_batch()` retourne la bonne dimension
-- deux textes similaires ont un produit scalaire élevé
-- `EmbeddingConfig` par défaut = `all-MiniLM-L6-v2`
-
-### Fichiers à modifier
-
-**`pyproject.toml`**
-
-- ajouter extra `[memory]` avec `sentence-transformers` + `chromadb`
+- **`pyproject.toml`** — ajout extra `[vector] = ["chromadb>=0.5"]` +
+  `markers = ["integration: ..."]` dans `[tool.pytest.ini_options]`
+  + `addopts = "-m 'not integration'"` par défaut
 
 ---
 
-## Fichiers dont j'ai besoin (inputs)
+## Signature
 
-1. `pyproject.toml`
-2. `src/forgecode/core/logger.py`
+```python
+@dataclass(frozen=True)
+class SearchHit:
+    id: str
+    distance: float
+    metadata: dict[str, Any]
 
----
+    @property
+    def similarity(self) -> float:
+        return 1.0 - self.distance
 
-## Commit cible
 
-```
-feat(memory): add local EmbeddingManager with lazy loading
+class VectorStore:
+    def __init__(
+        self,
+        config: MemoryConfig | None = None,
+        *,
+        client_factory: Callable[[Path], Any] | None = None,
+    ) -> None: ...
+
+    def is_available(self) -> bool: ...
+    def add(self, id: str, vector: np.ndarray, metadata: dict) -> None: ...
+    def add_batch(self, items: list[tuple[str, np.ndarray, dict]]) -> None: ...
+    def search(self, vector: np.ndarray, top_k: int = 5) -> list[SearchHit]: ...
+    def get(self, id: str) -> SearchHit | None: ...
+    def delete(self, id: str) -> None: ...
+    def count(self) -> int: ...
+    def clear(self) -> None: ...
 ```
 
 ---
 
 ## Critères de validation
 
-- [ ] `embeddings.py` créé
-- [ ] Extra `[memory]` dans `pyproject.toml`
-- [ ] Fallback dégradé si dépendance absente
-- [ ] Tests passent (avec et sans dépendance)
-- [ ] Pre-commit 7/7
+- [ ] `vector_store.py` créé, réutilise `MemoryConfig`
+- [ ] Tests unitaires avec fake client (sans Chroma)
+- [ ] Test d'intégration marqué `@pytest.mark.integration`
+- [ ] `SearchHit.distance` + `similarity` corrects
+- [ ] `RuntimeError` explicite si Chroma absent
+- [ ] Persistence vérifiée (test intégration)
+- [ ] Extra `[vector]` dans `pyproject.toml`
+- [ ] Pre-commit 8/8
+
+---
+
+## Commit
+
+```
+feat(memory): VectorStore (ChromaDB, persistent, injectable client)
+```
 
 ---
 
 ## Journal
 
-(vide)
+À remplir : décisions D-VS-1 à 9, choix du fake client, résultat
+test intégration, métriques.
