@@ -37,8 +37,15 @@ BENCH_TASKS_ALL := \
 	$(BENCH_TASKS_REFACTOR) \
 	$(BENCH_TASKS_QUALITY)
 
+# Configs Ollama
 BENCH_MODELS := 7b 14b 32b
-BENCH_CONFIGS := $(BENCH_MODELS) qwen3_27b qwen3_30b
+BENCH_OLLAMA_CONFIGS := $(BENCH_MODELS) qwen3_27b qwen3_30b
+
+# Configs GGUF (llama.cpp)
+BENCH_GGUF_CONFIGS := gguf_qwen7b gguf_qwen7b_plain gguf_deepseek7b gguf_mistral7b
+
+# Toutes les configs (Ollama + GGUF)
+BENCH_CONFIGS := $(BENCH_OLLAMA_CONFIGS) $(BENCH_GGUF_CONFIGS)
 
 # ============================================
 # PHONY
@@ -47,16 +54,18 @@ BENCH_CONFIGS := $(BENCH_MODELS) qwen3_27b qwen3_30b
 .PHONY: \
 	bench-quick bench-7b bench-14b bench-32b \
 	bench-qwen3-27b bench-qwen3-30b \
+	bench-gguf-qwen7b bench-gguf-qwen7b-plain \
+	bench-gguf-deepseek7b bench-gguf-mistral7b \
 	bench-quick-tasks \
 	bench-refactor bench-refactor-7b bench-refactor-14b \
 	bench-quality bench-quality-7b bench-quality-14b \
-	bench-task bench-all bench-all-configs \
+	bench-task bench-all bench-all-configs bench-all-ollama bench-all-gguf \
 	bench-multi bench-multi-14b bench-multi-32b \
 	bench-verify bench-summary bench-report \
 	bench-clean bench-clean-reports bench-list
 
 # ============================================
-# MONO-MODÈLE (13 tâches, ~25-40 min)
+# MONO-MODÈLE OLLAMA (13 tâches, ~25-40 min)
 # ============================================
 
 bench-quick: bench-7b
@@ -112,6 +121,46 @@ bench-qwen3-30b:
 		rm -rf workspace/* 2>/dev/null; \
 		$(OLLAMA_ENV) forge benchmark --mode orch --task $$task --runs 1 \
 			--models-config config/models_qwen3_30b.json 2>&1 | tail -2; \
+	done'
+
+# ============================================
+# MONO-MODÈLE GGUF (llama.cpp)
+# ============================================
+
+bench-gguf-qwen7b:
+	@echo "🚀 Bench gguf_qwen7b (llama.cpp) sur $(words $(BENCH_TASKS_ALL)) tâches..."
+	@bash -c 'for task in $(BENCH_TASKS_ALL); do \
+		echo "  --- $$task ---"; \
+		rm -rf workspace/* 2>/dev/null; \
+		$(OLLAMA_ENV) forge benchmark --mode orch --task $$task --runs 1 \
+			--models-config config/models_gguf_qwen7b.json 2>&1 | tail -2; \
+	done'
+
+bench-gguf-qwen7b-plain:
+	@echo "🚀 Bench gguf_qwen7b_plain (llama.cpp, non-coder) sur $(words $(BENCH_TASKS_ALL)) tâches..."
+	@bash -c 'for task in $(BENCH_TASKS_ALL); do \
+		echo "  --- $$task ---"; \
+		rm -rf workspace/* 2>/dev/null; \
+		$(OLLAMA_ENV) forge benchmark --mode orch --task $$task --runs 1 \
+			--models-config config/models_gguf_qwen7b_plain.json 2>&1 | tail -2; \
+	done'
+
+bench-gguf-deepseek7b:
+	@echo "🚀 Bench gguf_deepseek7b (llama.cpp) sur $(words $(BENCH_TASKS_ALL)) tâches..."
+	@bash -c 'for task in $(BENCH_TASKS_ALL); do \
+		echo "  --- $$task ---"; \
+		rm -rf workspace/* 2>/dev/null; \
+		$(OLLAMA_ENV) forge benchmark --mode orch --task $$task --runs 1 \
+			--models-config config/models_gguf_deepseek7b.json 2>&1 | tail -2; \
+	done'
+
+bench-gguf-mistral7b:
+	@echo "🚀 Bench gguf_mistral7b (llama.cpp) sur $(words $(BENCH_TASKS_ALL)) tâches..."
+	@bash -c 'for task in $(BENCH_TASKS_ALL); do \
+		echo "  --- $$task ---"; \
+		rm -rf workspace/* 2>/dev/null; \
+		$(OLLAMA_ENV) forge benchmark --mode orch --task $$task --runs 1 \
+			--models-config config/models_gguf_mistral7b.json 2>&1 | tail -2; \
 	done'
 
 # ============================================
@@ -174,10 +223,10 @@ bench-quality-14b:
 
 bench-task:
 	@if [ -z "$(TASK)" ] || [ -z "$(MODEL)" ]; then \
-		echo "❌ Usage: make bench-task TASK=<task_id> MODEL=<7b|14b|32b|qwen3_27b|qwen3_30b>"; \
+		echo "❌ Usage: make bench-task TASK=<task_id> MODEL=<7b|14b|32b|qwen3_27b|qwen3_30b|gguf_qwen7b|gguf_qwen7b_plain|gguf_deepseek7b|gguf_mistral7b>"; \
 		echo "   Exemples :"; \
 		echo "     make bench-task TASK=refactor_split MODEL=7b"; \
-		echo "     make bench-task TASK=fibonacci MODEL=qwen3_27b"; \
+		echo "     make bench-task TASK=fibonacci MODEL=gguf_qwen7b"; \
 		exit 1; \
 	fi; \
 	echo "🚀 Bench $(MODEL) sur task=$(TASK)..."; \
@@ -190,7 +239,7 @@ bench-task:
 # ============================================
 
 bench-all:
-	@echo "🚀 Bench COMPLET : 3 modèles × $(words $(BENCH_TASKS_ALL)) tâches..."
+	@echo "🚀 Bench COMPLET (Ollama 3 modèles) : $(words $(BENCH_TASKS_ALL)) tâches..."
 	@echo "⚠️  Durée estimée : 2h (7b) + 4h (14b) + 10h (32b) = ~16h"
 	@for model in $(BENCH_MODELS); do \
 		echo "════════════════════════════════════════"; \
@@ -204,9 +253,43 @@ bench-all:
 		done; \
 	done
 
+bench-all-ollama:
+	@echo "🚀 Bench COMPLET (Ollama $(words $(BENCH_OLLAMA_CONFIGS)) configs) : $(words $(BENCH_TASKS_ALL)) tâches"
+	@echo "⚠️  Durée estimée : ~20 min"
+	@echo ""
+	@for cfg in $(BENCH_OLLAMA_CONFIGS); do \
+		echo "════════════════════════════════════════"; \
+		echo "  CONFIG : models_$$cfg.json"; \
+		echo "════════════════════════════════════════"; \
+		for task in $(BENCH_TASKS_ALL); do \
+			echo "  --- Task: $$task ---"; \
+			rm -rf workspace/* 2>/dev/null; \
+			$(OLLAMA_ENV) forge benchmark --mode orch --task $$task --runs 1 \
+				--models-config config/models_$$cfg.json 2>&1 | tail -2; \
+		done; \
+	done
+	@echo "✅ Bench OLLAMA terminé."
+
+bench-all-gguf:
+	@echo "🚀 Bench COMPLET (GGUF $(words $(BENCH_GGUF_CONFIGS)) configs) : $(words $(BENCH_TASKS_ALL)) tâches"
+	@echo "⚠️  Durée estimée : ~1h (llama.cpp recharge le modèle à chaque run)"
+	@echo ""
+	@for cfg in $(BENCH_GGUF_CONFIGS); do \
+		echo "════════════════════════════════════════"; \
+		echo "  CONFIG : models_$$cfg.json"; \
+		echo "════════════════════════════════════════"; \
+		for task in $(BENCH_TASKS_ALL); do \
+			echo "  --- Task: $$task ---"; \
+			rm -rf workspace/* 2>/dev/null; \
+			$(OLLAMA_ENV) forge benchmark --mode orch --task $$task --runs 1 \
+				--models-config config/models_$$cfg.json 2>&1 | tail -2; \
+		done; \
+	done
+	@echo "✅ Bench GGUF terminé."
+
 bench-all-configs:
 	@echo "🚀 Bench COMPLET : $(words $(BENCH_CONFIGS)) configs × $(words $(BENCH_TASKS_ALL)) tâches"
-	@echo "⚠️  Durée estimée : ~26h (7b+14b+32b+qwen3_27b+qwen3_30b)"
+	@echo "⚠️  Durée estimée : ~21h (5 Ollama + 4 GGUF)"
 	@echo ""
 	@for cfg in $(BENCH_CONFIGS); do \
 		echo "════════════════════════════════════════"; \
@@ -252,6 +335,7 @@ bench-report:
 bench-clean:
 	@echo "🧹 Nettoyage des runs de benchmark..."
 	@rm -f src/forgecode/benchmarks/agentic/runs/*.json
+	@rm -f src/forgecode/benchmarks/agentic/runs/current.json
 	@rm -f src/forgecode/benchmarks/agentic/report.md
 	@echo "✅ Runs nettoyés."
 
