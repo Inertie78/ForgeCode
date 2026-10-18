@@ -10,11 +10,12 @@ forge --help
 
 ```
 Commands:
-  chat       Lance le chat interactif ForgeCode.
-  benchmark  Lance le benchmark agentique (orch, llm, llm-prod, simple).
-  rank       Génère le classement pondéré des modèles.
-  config     Affiche la configuration active.
-  version    Affiche la version de ForgeCode.
+  chat          Lance le chat interactif ForgeCode.
+  benchmark     Lance le benchmark agentique (orch, llm, llm-prod, simple).
+  rank          Génère le classement pondéré des modèles.
+  context-rank  Benchmark de ranking de contexte (lexical/bm25/sbert/hybrid).
+  config        Affiche la configuration active.
+  version       Affiche la version de ForgeCode.
 ```
 
 ---
@@ -80,6 +81,10 @@ make bench-list           # Lister les tâches
 make bench-7b             # 7b sur 13 tâches
 make bench-14b            # 14b sur 13 tâches
 make bench-32b            # 32b sur 13 tâches
+make bench-qwen3-27b      # qwen3.6:27b sur 13 tâches
+make bench-qwen3-30b      # qwen3-coder:30b sur 13 tâches
+make bench-all            # 3 modèles × 13 tâches (~16h)
+make bench-all-configs    # 5 configs × 13 tâches (~26h)
 make bench-multi          # 3 modèles × 7 tâches clés
 make bench-quick-tasks    # 3 tâches rapides
 make bench-refactor       # 4 tâches de refactoring
@@ -89,7 +94,60 @@ make bench-report         # Tableau comparatif
 make bench-clean          # Nettoyer les runs
 ```
 
-Voir `docs/BENCH.md` pour le guide complet.
+Voir `docs/BENCHMARK_AGENTIC.md` pour le guide complet.
+
+---
+
+## `forge context-rank`
+
+Benchmark de ranking de contexte (sélection de fichiers).
+
+### Lancer un benchmark
+
+```bash
+forge context-rank                            # 4 stratégies (stdout Markdown)
+forge context-rank --strategies sbert         # une seule stratégie
+forge context-rank --format json              # JSON au lieu de Markdown
+forge context-rank --output /tmp/report.md    # dans un fichier
+forge context-rank --top-k 20                 # top-20 (défaut 10)
+```
+
+### Options principales
+
+| Option | Description |
+|---|---|
+| `--dataset PATH` | Dataset JSON (défaut : `forgecode_queries.json`) |
+| `--strategies LIST` | Stratégies séparées par virgules (défaut : `lexical,bm25,sbert,hybrid`) |
+| `--output PATH` | Fichier de sortie (`.json` → JSON, sinon Markdown) |
+| `--format {markdown,json}` | Format explicite (override l'extension) |
+| `--top-k N` | Nombre de résultats par requête (min 10) |
+
+### Via Makefile
+
+```bash
+make context-rank                   # 4 stratégies (Markdown)
+make context-rank-sbert             # sbert uniquement
+make context-rank-bm25              # bm25 uniquement
+make context-rank-lexical           # lexical uniquement
+make context-rank-hybrid            # hybrid uniquement
+make context-rank-sbert-mpnet       # bench all-mpnet-base-v2
+make context-rank-sbert-minilm      # bench all-MiniLM-L6-v2
+make context-rank-md                # rapport Markdown dans reports/
+make context-rank-json              # rapport JSON dans reports/
+make context-rank-reports           # les deux formats
+make context-rank-top-k TOP_K=20    # top-20
+make context-rank-download-all      # télécharger les modèles SBERT
+make context-rank-clean             # nettoyer les rapports
+make context-rank-list              # lister les datasets
+```
+
+### Offline par défaut
+
+Les cibles `make context-rank-*` utilisent `HF_HUB_OFFLINE=1`
+(aucun appel HuggingFace). Le modèle SBERT doit être en cache
+(`make context-rank-download-all`).
+
+Voir `docs/CONTEXT.md` pour les détails (D-RANK-1/4, offline, cache).
 
 ---
 
@@ -145,7 +203,7 @@ forge version
 ```
 
 ```
-ForgeCode 0.8.5
+ForgeCode 0.8.6
 Python 3.11.x
 ```
 
@@ -158,7 +216,7 @@ En plus des commandes `forge`, le Makefile fournit les cibles de qualité :
 ```bash
 make quality           # suite complète : lint + complexity + maintainability + size + test
 make lint              # pylint 10.00/10
-make test              # 2611 tests
+make test              # 2887 tests
 make complexity        # radon + xenon (0 bloc C — dette #35 résolue)
 make maintainability   # radon mi
 make size              # radon raw
@@ -187,6 +245,7 @@ Chaque commande supporte `--help` (délégué au CLI argparse sous-jacent) :
 ```bash
 forge benchmark --help
 forge rank --help
+forge context-rank --help
 forge chat --help
 forge config --help
 ```
