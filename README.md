@@ -10,8 +10,9 @@ et une boucle ReAct avancée. Il permet de :
 - **exécuter** des tâches de développement logiciel (patch, test, review, rollback)
 - **refactorer** du code avec des outils déterministes (`auto_refactor`, `extract_to_file`)
 - **vérifier la qualité** automatiquement (pylint + xenon, 3 modes off/warn/strict)
-- **benchmarker** les modèles locaux (agentic, ranking pondéré)
+- **benchmarker** les modèles locaux (agentic, context ranking, ranking pondéré)
 - **classer** les modèles par profil (vitesse, qualité, VRAM)
+- **classer les fichiers** d'un workspace par pertinence (lexical, BM25, SBERT, hybride)
 
 ---
 
@@ -21,7 +22,7 @@ et une boucle ReAct avancée. Il permet de :
 
 - Python ≥ 3.11
 - Debian/Ubuntu (testé sur Debian 12)
-- GPU CUDA optionnel (recommandé pour llama.cpp)
+- GPU CUDA optionnel (recommandé pour llama.cpp et SBERT)
 
 ### Installation rapide
 
@@ -63,19 +64,38 @@ forge benchmark --mode orch --runs 3
 ### Bench multi-modèles (recommandé)
 
 ```bash
-# Bench ciblé sur 7 tâches clés (7b / 14b / 32b)
-make bench-multi
+# Bench 5 configs (7b, 14b, 32b, qwen3_27b, qwen3_30b)
+make bench-all-configs
 
-# Bench mono-modèle
+# Bench mono-config
 make bench-7b
 make bench-14b
 make bench-32b
+make bench-qwen3-27b
+make bench-qwen3-30b
 
 # Bench mono-tâche
 make bench-task TASK=refactor_split MODEL=7b
 
 # Rapport comparatif
 make bench-report
+```
+
+### Context ranking (sélection de fichiers)
+
+```bash
+# Bench 4 stratégies (lexical, bm25, sbert, hybrid)
+make context-rank
+
+# Bench un modèle SBERT spécifique
+make context-rank-sbert-mpnet   # all-mpnet-base-v2
+make context-rank-sbert-minilm  # all-MiniLM-L6-v2
+
+# Rapports Markdown + JSON
+make context-rank-reports
+
+# Télécharger les modèles SBERT (une seule fois)
+make context-rank-download-all
 ```
 
 ### Classement pondéré
@@ -115,7 +135,7 @@ export FORGECODE_QUALITY_MODE=strict
 
 ```
 src/forgecode/
-├── cli/            # CLI unifié (typer) — forge chat/benchmark/rank/config
+├── cli/            # CLI unifié (typer) — forge chat/benchmark/rank/context-rank/config
 ├── chat/           # chat interactif (runtime, ui, handlers)
 ├── agents/         # agents spécialisés + orchestrator
 │   └── orchestrator/
@@ -129,17 +149,23 @@ src/forgecode/
 │       ├── run_xenon/          # quality gate : radon cc
 │       ├── extract_to_file/    # extraction déterministe
 │       └── auto_refactor/      # split déterministe (pattern régions)
-├── benchmarks/     # benchmarks (agentic, ranking, simple)
-│   └── agentic/
-│       ├── tasks/              # 16 tâches de bench
-│       ├── sandbox/            # exécution isolée (package)
-│       ├── scorer/             # scoring pondéré (6 dimensions, package)
-│       ├── workflow_orch/      # workflow orchestrateur (package)
-│       ├── workflow_llm.py     # workflow LLM direct
-│       ├── harness/            # harnais bench (package)
-│       ├── report/             # rapports markdown + JSON (package)
-│       └── run/                # CLI benchmark (package)
+├── benchmarks/     # benchmarks (agentic, context_ranking, ranking, simple)
+│   ├── agentic/
+│   │   ├── tasks/              # 13 tâches de bench + external_tests/
+│   │   ├── sandbox/            # exécution isolée (package)
+│   │   ├── scorer/             # scoring pondéré (6 dimensions, package)
+│   │   ├── workflow_orch/      # workflow orchestrateur (package)
+│   │   ├── harness/            # harnais bench (package)
+│   │   └── report/             # rapports markdown + JSON (package)
+│   └── context_ranking/
+│       ├── loader.py           # dataset loader (30 queries)
+│       ├── metrics.py          # hit@k, MRR, nDCG
+│       ├── ranker.py           # benchmark runner
+│       ├── report.py           # Markdown + JSON
+│       └── run.py              # CLI forge context-rank
 ├── core/           # config, logger, quality_config, événements
+│   └── context/    # Context Engine (scan → ranking → assemblage)
+│       └── ranking/            # lexical, bm25, sbert, hybrid
 ├── models/         # backends LLM (ollama, llama.cpp), sélection
 ├── memory/         # mémoire court terme
 ├── languages/      # registres par langage
@@ -207,13 +233,13 @@ travail de manière **déterministe** :
 ```bash
 make quality       # suite complète : lint + complexity + maintainability + size + test
 make lint          # pylint 10.00/10
-make test          # 2611 tests
+make test          # 2887 tests
 make complexity    # radon + xenon (0 bloc C — dette #35 résolue)
 make maintainability
 make size
 ```
 
-### Qualité du projet (2026-10-13)
+### Qualité du projet (2026-10-18)
 
 ForgeCode applique à lui-même la politique qu'il impose à ses patchs :
 
@@ -221,22 +247,37 @@ ForgeCode applique à lui-même la politique qu'il impose à ses patchs :
 |---|---|
 | Blocs xenon > B | **0** (dette #35 résolue) |
 | pylint | **10.00/10** |
-| pyright | **0 erreur** |
-| Tests | **2611 passed** |
+| pyright | **0 erreur, 0 warning** |
+| Tests | **2887 passed** |
 
 Le chantier #35 a refactoré **16 fichiers** (dont 9 transformés en
 packages, 30+ sous-modules) pour ramener tous les blocs sous le rank B.
 Voir [docs/QUALITY.md](docs/QUALITY.md) et [docs/BUGS.md](docs/BUGS.md).
 
+### Makefile splitté (v0.8.6+)
+
+Le `Makefile` est splitté en `make/*.mk` :
+
+| Fichier | Contenu |
+|---------|---------|
+| `make/variables.mk` | Variables globales (`SRC`, `PYTHON`, `OLLAMA_ENV`) |
+| `make/docker.mk` | Docker services + health + ollama |
+| `make/quality.mk` | pylint, xenon, radon |
+| `make/tests.mk` | pytest + automated |
+| `make/bench.mk` | Bench agentique (5 configs) |
+| `make/context-rank.mk` | Context ranking (4 stratégies) |
+| `make/clean.mk` | clean, reset |
+
 ### Benchmarks (Makefile)
 
 ```bash
 make bench-list                        # Lister les tâches
-make bench-7b                          # Bench 7b sur 7 tâches clés
+make bench-7b                          # Bench 7b sur 13 tâches
 make bench-14b                         # Bench 14b
 make bench-32b                         # Bench 32b (avec préchargement)
-make bench-multi                       # 3 modèles × 7 tâches
-make bench-all                         # 3 modèles × 16 tâches
+make bench-qwen3-27b                   # Bench qwen3.6:27b
+make bench-qwen3-30b                   # Bench qwen3-coder:30b
+make bench-all-configs                 # 5 configs × 13 tâches (~26h)
 make bench-task TASK=X MODEL=7b        # Une tâche + un modèle
 make bench-report                      # Tableau comparatif
 make bench-clean                       # Nettoyer les runs
@@ -251,10 +292,8 @@ tests/
 ├── cli/            # tests CLI
 ├── agents/         # tests agents
 ├── benchmarks/     # tests benchmarks
-│   └── agentic/
-│       ├── test_sandbox.py     # 31 tests
-│       ├── test_scorer.py      # 44 tests
-│       └── test_harness.py
+│   ├── agentic/
+│   └── context_ranking/
 └── e2e/            # tests bout-en-bout
 ```
 
@@ -264,17 +303,39 @@ tests/
 
 Sur RTX 3060 12 GB (Debian 12, Ryzen 7600X) :
 
+### Bench agentique (13 tâches)
+
 | Modèle | Taille | CPU/GPU | Score moyen | Verdict |
 |---|---|---|---|---|
-| **qwen2.5-coder:7b-instruct** | 4.7 GB | **100% GPU** | **0.91** | 🥇 Recommandé |
-| qwen2.5-coder:14b-instruct-q4_K_M | 9.0 GB | 100% GPU | 0.91 | 🥈 Alternative |
-| qwen2.5-coder:32b-instruct-q4_K_M | 21 GB | **50/50 CPU/GPU** | 0.91 (lent) | 🚫 Non viable |
+| **qwen2.5-coder:7b-instruct** | 4.7 GB | **100% GPU** | **0.881** | 🥇 Recommandé |
+| qwen2.5-coder:14b-instruct-q4_K_M | 9.0 GB | 100% GPU | 0.728 | 🥈 Alternative |
+| qwen2.5-coder:32b-instruct-q4_K_M | 19 GB | **50/50 CPU/GPU** | 0.800 (lent) | 🚫 Non viable |
+| qwen3.6:27b-q4_K_M | 17 GB | 100% GPU | ~0.03 | ⚠️ **Tool calling cassé** (Ollama) |
+| qwen3-coder:30b (MoE) | 18 GB | 100% GPU | ? | 🚀 En cours |
 
 **Conclusion** : sur ForgeCode (tâches structurées + outils déterministes),
 **le 7b suffit**. Il est **5× plus rapide** que le 32b et laisse
 **7 GB de VRAM** pour les autres rôles (planner, reviewer, architect).
 
 **Config recommandée** : `qwen2.5-coder:7b-instruct` pour le rôle `coding`.
+
+**⚠️ `qwen3.6:27b`** : **tool calling cassé via Ollama**. Le modèle répond
+mais n'émet pas de tool calls valides (parser `qwen3.5` inadapté). Score
+~0.03 sur `fibonacci` (vs 0.908 pour 7B). **Ne pas utiliser** pour le
+workflow agentique.
+
+### Context ranking (30 queries)
+
+| Strategy | hit@1 | hit@3 | hit@5 | mrr | ndcg@10 |
+|----------|-------|-------|-------|-----|---------|
+| `lexical` | 0.300 | 0.500 | 0.500 | 0.407 | 0.461 |
+| `bm25` | 0.067 | 0.433 | 0.567 | 0.260 | 0.345 |
+| **`sbert` (mpnet)** | **0.500** | **0.700** | **0.800** | **0.614** | **0.682** |
+| `hybrid` | 0.333 | 0.600 | 0.667 | 0.483 | 0.537 |
+
+**Conclusion** : `sbert` avec `all-mpnet-base-v2` gagne sur **toutes**
+les métriques. Décisions D-RANK-1 (`sbert` par défaut) et D-RANK-4
+(`all-mpnet-base-v2` par défaut).
 
 ---
 
@@ -283,8 +344,9 @@ Sur RTX 3060 12 GB (Debian 12, Ryzen 7600X) :
 - [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md) — installation détaillée
 - [docs/CLI.md](docs/CLI.md) — référence des commandes `forge`
 - [docs/CONFIG.md](docs/CONFIG.md) — configuration
+- [docs/CONTEXT.md](docs/CONTEXT.md) — Context Engine (ranking, SBERT, cache)
 - [docs/BENCH.md](docs/BENCH.md) — guide bench agentique + résultats multi-modèles
-- [docs/BENCHMARK_AGENTIC.md](docs/BENCHMARK_AGENTIC.md) — benchmark agentique (détails)
+- [docs/BENCHMARK_AGENTIC.md](docs/BENCHMARK_AGENTIC.md) — benchmark agentique (détails, 5 configs)
 - [docs/BENCHMARK.md](docs/BENCHMARK.md) — benchmark simple
 - [docs/DIAGNOSTIC_ORCH.md](docs/DIAGNOSTIC_ORCH.md) — diagnostic orchestrateur
 - [docs/QUALITY.md](docs/QUALITY.md) — quality gate (lint, complexité, tests)
