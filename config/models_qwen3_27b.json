@@ -1,0 +1,148 @@
+{
+    "models": [
+        {
+            "name": "planner_model",
+            "backend": "ollama",
+            "model_name": "qwen3.6:27b-q4_K_M",
+            "role": "planner",
+            "tier": "heavy",
+            "temperature": 0.0,
+            "max_tokens": 2048,
+            "extra": {
+                "description": "Qwen 3.6 27B — Planner JSON (meilleur tool calling, 100% agent accuracy)",
+                "api_url": "http://localhost:11434",
+                "response_format": "json",
+                "tags": ["planner", "json"],
+                "heavy": true,
+                "notes": "Qwen3.6-27B : 100% agent accuracy, 84.6% tool selection. Dense 27.8B, Q4_K_M, 17 GB."
+            }
+        },
+        {
+            "name": "coding_qwen3_27b",
+            "backend": "ollama",
+            "model_name": "qwen3.6:27b-q4_K_M",
+            "role": "coding",
+            "tier": "heavy",
+            "temperature": 0.0,
+            "max_tokens": 2048,
+            "extra": {
+                "description": "Qwen 3.6 27B — coding (même modèle que planner, meilleur code que 14B)",
+                "api_url": "http://localhost:11434",
+                "tags": ["coding", "reasoning"],
+                "heavy": true,
+                "notes": "77.2 SWE-bench Verified, 83.9 LiveCodeBench. Plus lent que qwen3-coder:30b (MoE), mais plus fiable."
+            }
+        },
+        {
+            "name": "reasoning_deepseek14b",
+            "backend": "ollama",
+            "model_name": "deepseek-r1:14b",
+            "role": "reasoning",
+            "tier": "heavy",
+            "temperature": 0.2,
+            "max_tokens": 2048,
+            "extra": {
+                "description": "DeepSeek R1 14B — reasoning. Actif en scoring/fallback.",
+                "api_url": "http://localhost:11434",
+                "tags": ["reasoning", "analysis", "architect"],
+                "heavy": true
+            }
+        },
+        {
+            "name": "reasoning_light_qwen7b",
+            "backend": "ollama",
+            "model_name": "deepseek-r1:7b",
+            "role": "reasoning_light",
+            "tier": "core",
+            "temperature": 0.2,
+            "max_tokens": 1024,
+            "extra": {
+                "description": "DeepSeek R1 7B — reasoning léger. Fallback reasoning.",
+                "api_url": "http://localhost:11434",
+                "tags": ["reasoning_light", "debug", "fast"],
+                "heavy": false
+            }
+        },
+        {
+            "name": "debugger_deepseek",
+            "backend": "ollama",
+            "model_name": "deepseek-r1:14b",
+            "role": "debugger",
+            "tier": "heavy",
+            "temperature": 0.2,
+            "max_tokens": 2048,
+            "extra": {
+                "description": "DeepSeek R1 14B — debugger reasoning. Modèle dédié au DebuggerAgent.",
+                "api_url": "http://localhost:11434",
+                "tags": ["debugger", "reasoning"],
+                "heavy": true
+            }
+        },
+        {
+            "name": "analysis_deepseek",
+            "backend": "ollama",
+            "model_name": "deepseek-r1:14b",
+            "role": "analysis",
+            "tier": "heavy",
+            "temperature": 0.2,
+            "max_tokens": 2048,
+            "extra": {
+                "description": "DeepSeek R1 14B — analyse de code et exploration de projet.",
+                "api_url": "http://localhost:11434",
+                "tags": ["analysis", "reasoning"],
+                "heavy": true
+            }
+        },
+        {
+            "name": "reviewer_llama",
+            "backend": "llama_cpp",
+            "model_name": "llama3.1-8b-gguf",
+            "role": "reviewer",
+            "tier": "core",
+            "temperature": 0.2,
+            "max_tokens": 512,
+            "extra": {
+                "description": "Llama 3.1 8B GGUF — reviewer GPU, contexte 32K.",
+                "model_path": "/home/inertie/models/gguf/Llama-3.1-8B-Instruct-Q4_K_M.gguf",
+                "n_ctx": 8192,
+                "n_threads": 12,
+                "n_gpu_layers": -1,
+                "tags": ["review", "analysis", "review_strict"],
+                "heavy": false,
+                "notes": "Seul modèle GGUF conservé (llama.cpp)."
+            }
+        },
+        {
+            "name": "architect_qwen14b",
+            "backend": "ollama",
+            "model_name": "qwen2.5-coder:14b-instruct-q4_K_M",
+            "role": "architect",
+            "tier": "heavy",
+            "temperature": 0.2,
+            "max_tokens": 2048,
+            "extra": {
+                "description": "Qwen 2.5 Coder 14B — analyse de projet et architecture.",
+                "api_url": "http://localhost:11434",
+                "tags": ["architect", "analysis", "code"],
+                "heavy": true,
+                "notes": "Conservé : bon équilibre qualité/vitesse pour l'architecture."
+            }
+        },
+        {
+            "name": "fallback_qwen3_5_9b",
+            "backend": "ollama",
+            "model_name": "qwen3.5:9b",
+            "role": "fallback",
+            "tier": "ephemeral",
+            "temperature": 0.1,
+            "max_tokens": 256,
+            "extra": {
+                "description": "Qwen 3.5 9B — fallback léger et rapide.",
+                "api_url": "http://localhost:11434",
+                "tags": ["fallback", "light"],
+                "heavy": false,
+                "notes": "Score agentique 3.60/4, 44.7 tok/s, 6.6 GB VRAM. Remplace phi3:medium."
+            }
+        }
+    ]
+}
