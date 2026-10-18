@@ -1,0 +1,18 @@
+{
+  "name": "coding_llama31_gguf",
+  "backend": "llama_cpp",
+  "model_name": "Llama-3.1-8B-Instruct-Q4_K_M.gguf",
+  "role": "coding",
+  "tier": "core",
+  "temperature": 0.0,
+  "max_tokens": 2048,
+  "extra": {
+    "description": "Llama 3.1 8B GGUF — déjà utilisé comme reviewer, test en coding",
+    "model_path": "/home/inertie/models/gguf/Llama-3.1-8B-Instruct-Q4_K_M.gguf",
+    "n_ctx": 8192,
+    "n_threads": 12,
+    "n_gpu_layers": -1,
+    "tags": ["coding", "gguf"],
+    "heavy": false
+  }
+}

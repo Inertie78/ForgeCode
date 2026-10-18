@@ -42,7 +42,13 @@ BENCH_MODELS := 7b 14b 32b
 BENCH_OLLAMA_CONFIGS := $(BENCH_MODELS) qwen3_27b qwen3_30b
 
 # Configs GGUF (llama.cpp)
-BENCH_GGUF_CONFIGS := gguf_qwen7b gguf_qwen7b_plain gguf_deepseek7b gguf_mistral7b
+BENCH_GGUF_CONFIGS := \
+	gguf_qwen7b \
+	gguf_qwen7b_plain \
+	gguf_deepseek7b \
+	gguf_mistral7b \
+	gguf_deepseek14b \
+	gguf_llama31
 
 # Toutes les configs (Ollama + GGUF)
 BENCH_CONFIGS := $(BENCH_OLLAMA_CONFIGS) $(BENCH_GGUF_CONFIGS)
@@ -56,6 +62,7 @@ BENCH_CONFIGS := $(BENCH_OLLAMA_CONFIGS) $(BENCH_GGUF_CONFIGS)
 	bench-qwen3-27b bench-qwen3-30b \
 	bench-gguf-qwen7b bench-gguf-qwen7b-plain \
 	bench-gguf-deepseek7b bench-gguf-mistral7b \
+	bench-gguf-deepseek14b bench-gguf-llama31 \
 	bench-quick-tasks \
 	bench-refactor bench-refactor-7b bench-refactor-14b \
 	bench-quality bench-quality-7b bench-quality-14b \
@@ -163,6 +170,24 @@ bench-gguf-mistral7b:
 			--models-config config/models_gguf_mistral7b.json 2>&1 | tail -2; \
 	done'
 
+bench-gguf-deepseek14b:
+	@echo "🚀 Bench gguf_deepseek14b (llama.cpp) sur $(words $(BENCH_TASKS_ALL)) tâches..."
+	@bash -c 'for task in $(BENCH_TASKS_ALL); do \
+		echo "  --- $$task ---"; \
+		rm -rf workspace/* 2>/dev/null; \
+		$(OLLAMA_ENV) forge benchmark --mode orch --task $$task --runs 1 \
+			--models-config config/models_gguf_deepseek14b.json 2>&1 | tail -2; \
+	done'
+
+bench-gguf-llama31:
+	@echo "🚀 Bench gguf_llama31 (llama.cpp) sur $(words $(BENCH_TASKS_ALL)) tâches..."
+	@bash -c 'for task in $(BENCH_TASKS_ALL); do \
+		echo "  --- $$task ---"; \
+		rm -rf workspace/* 2>/dev/null; \
+		$(OLLAMA_ENV) forge benchmark --mode orch --task $$task --runs 1 \
+			--models-config config/models_gguf_llama31.json 2>&1 | tail -2; \
+	done'
+
 # ============================================
 # PAR CATÉGORIE (7b par défaut)
 # ============================================
@@ -223,7 +248,7 @@ bench-quality-14b:
 
 bench-task:
 	@if [ -z "$(TASK)" ] || [ -z "$(MODEL)" ]; then \
-		echo "❌ Usage: make bench-task TASK=<task_id> MODEL=<7b|14b|32b|qwen3_27b|qwen3_30b|gguf_qwen7b|gguf_qwen7b_plain|gguf_deepseek7b|gguf_mistral7b>"; \
+		echo "❌ Usage: make bench-task TASK=<task_id> MODEL=<7b|14b|32b|qwen3_27b|qwen3_30b|gguf_qwen7b|gguf_qwen7b_plain|gguf_deepseek7b|gguf_mistral7b|gguf_deepseek14b|gguf_llama31>"; \
 		echo "   Exemples :"; \
 		echo "     make bench-task TASK=refactor_split MODEL=7b"; \
 		echo "     make bench-task TASK=fibonacci MODEL=gguf_qwen7b"; \
@@ -272,7 +297,7 @@ bench-all-ollama:
 
 bench-all-gguf:
 	@echo "🚀 Bench COMPLET (GGUF $(words $(BENCH_GGUF_CONFIGS)) configs) : $(words $(BENCH_TASKS_ALL)) tâches"
-	@echo "⚠️  Durée estimée : ~1h (llama.cpp recharge le modèle à chaque run)"
+	@echo "⚠️  Durée estimée : ~1h30 (llama.cpp recharge le modèle à chaque run)"
 	@echo ""
 	@for cfg in $(BENCH_GGUF_CONFIGS); do \
 		echo "════════════════════════════════════════"; \
@@ -289,7 +314,7 @@ bench-all-gguf:
 
 bench-all-configs:
 	@echo "🚀 Bench COMPLET : $(words $(BENCH_CONFIGS)) configs × $(words $(BENCH_TASKS_ALL)) tâches"
-	@echo "⚠️  Durée estimée : ~21h (5 Ollama + 4 GGUF)"
+	@echo "⚠️  Durée estimée : ~22h (5 Ollama + 6 GGUF)"
 	@echo ""
 	@for cfg in $(BENCH_CONFIGS); do \
 		echo "════════════════════════════════════════"; \
