@@ -25,7 +25,6 @@ classifiers = [
     "Topic :: Scientific/Engineering :: Artificial Intelligence",
 ]
 
-
 dependencies = [
     "typer>=0.12",
     "rich>=13",
@@ -49,7 +48,7 @@ gpu = ["torch>=2.0"]
 # Ranking sémantique (Bloc 6, chantier 5)
 semantic = ["sentence-transformers>=2.0"]
 
-# Développement
+# Développement (tests, lint, type-check, build)
 dev = [
     "pytest>=8",
     "pytest-asyncio",
@@ -59,6 +58,7 @@ dev = [
     "pre-commit>=3",
     "build",
     "twine",
+    "pyright>=1.1",
 ]
 
 [project.scripts]
@@ -116,3 +116,47 @@ disable = [
     "too-many-return-statements",
     "unused-argument",
 ]
+
+# ------------------------------------------------------------
+# Pyright
+# ------------------------------------------------------------
+[tool.pyright]
+include = ["src"]
+exclude = [
+    "**/__pycache__",
+    ".venv",
+    "build",
+    "dist",
+    "workspace",
+    "vendor",
+    "reports",
+]
+venvPath = "."
+venv = ".venv"
+pythonVersion = "3.11"
+pythonPlatform = "Linux"
+
+# Mode de vérification. "basic" est le standard ; "standard" est
+# plus strict et déclenche souvent des faux positifs sur numpy.
+typeCheckingMode = "basic"
+
+# Imports optionnels (sentence-transformers, ollama, llama-cpp)
+# ne doivent pas être des erreurs : ils sont dans des extras.
+reportMissingImports = "warning"
+reportMissingTypeStubs = false
+
+# Le code source utilise `# noqa` et `# type: ignore` pour les cas
+# où le typage est impossible (imports dynamiques, mocks de tests).
+reportUnnecessaryTypeIgnoreComment = "warning"
+
+# Imports/variables non utilisés : warnings (pas errors) pour ne pas
+# bloquer la CI sur du code tiers ou des réexports.
+reportUnusedImport = "warning"
+reportUnusedVariable = "warning"
+
+# Coût de la vérification : "basic" ne descend pas dans les libs
+# externes (numpy, torch) → plus rapide et moins de faux positifs.
+useLibraryCodeForTypes = true
+
+# Cache local pour accélérer les runs successifs.
+# (créé automatiquement à côté du pyproject.toml)
