@@ -35,11 +35,19 @@ from .config import SBERTConfig
 # ---------------------------------------------------------------------------
 
 
-def _default_model_factory(model_name: str, cache_folder: str | None) -> Any:
+def _default_model_factory(
+    model_name: str,
+    cache_folder: str | None,
+    local_files_only: bool = True,
+) -> Any:
     """Load a SentenceTransformer, raising ImportError if absent.
 
     Imported lazily so that `import forgecode...` does not require
     sentence-transformers (D-SBERT-2: explicit failure at construction).
+
+    If `local_files_only` is True (default), no network call to
+    HuggingFace is made: the model must already be in `cache_folder`
+    (D-SBERT-OFFLINE).
     """
     try:
         from sentence_transformers import SentenceTransformer  # noqa: PLC0415
@@ -49,7 +57,7 @@ def _default_model_factory(model_name: str, cache_folder: str | None) -> Any:
             "Install with: pip install -e '.[semantic]'"
         ) from exc
 
-    kwargs: dict[str, Any] = {}
+    kwargs: dict[str, Any] = {"local_files_only": local_files_only}
     if cache_folder:
         kwargs["cache_folder"] = cache_folder
 
@@ -80,7 +88,7 @@ class SBERTRanker:
         reader: FileReader,
         summarizer: ContextSummarizer,
         config: SBERTConfig | None = None,
-        model_factory: Callable[[str, str | None], Any] | None = None,
+        model_factory: Callable[[str, str | None, bool], Any] | None = None,
     ) -> None:
         """Initialize the ranker.
 
@@ -90,9 +98,9 @@ class SBERTRanker:
             config: SBERT config (model, cache folder, etc.). If
                 None, defaults from `SBERTConfig` are used.
             model_factory: Override for testing. Called lazily with
-                (model_name, cache_folder) and must return an object
-                with an `encode(texts, ...)` method returning a 2D
-                numpy array (shape [n_texts, dim]).
+                (model_name, cache_folder, local_files_only) and must
+                return an object with an `encode(texts, ...)` method
+                returning a 2D numpy array (shape [n_texts, dim]).
         """
         self._reader = reader
         self._summarizer = summarizer
@@ -164,13 +172,15 @@ class SBERTRanker:
         """Lazy-load the model on first use (D-SBERT-9)."""
         if self._model is None:
             self._logger.debug(
-                "Loading SBERT model %r (cache=%s)",
+                "Loading SBERT model %r (cache=%s, local_files_only=%s)",
                 self._config.model,
                 self._config.resolved_cache_folder,
+                self._config.local_files_only,
             )
             self._model = self._model_factory(
                 self._config.model,
                 self._config.resolved_cache_folder,
+                self._config.local_files_only,
             )
         return self._model
 

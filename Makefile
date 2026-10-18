@@ -50,7 +50,13 @@ AUTOMATED_TIMEOUT := 3600
 	bench-refactor bench-refactor-7b bench-refactor-14b \
 	bench-quality bench-quality-7b bench-quality-14b \
 	bench-task bench-all bench-multi bench-multi-14b bench-multi-32b \
-	bench-verify bench-summary bench-report bench-clean bench-clean-reports bench-list
+	bench-verify bench-summary bench-report bench-clean bench-clean-reports bench-list \
+	context-rank context-rank-all \
+	context-rank-lexical context-rank-bm25 context-rank-sbert context-rank-hybrid \
+	context-rank-md context-rank-json context-rank-reports \
+	context-rank-top-k context-rank-sbert-mpnet \
+	context-rank-clean context-rank-list \
+	context-rank-download-sbert context-rank-download-mpnet context-rank-download-all
 
 
 # ============================================
@@ -496,6 +502,146 @@ bench-clean-reports:
 bench-list:
 	@forge benchmark --list-tasks
 
+
+# ============================================
+# CONTEXT RANKING (bench du ranking de contexte)
+# ============================================
+
+CONTEXT_RANK_DATASET := src/forgecode/benchmarks/context_ranking/datasets/forgecode_queries.json
+CONTEXT_RANK_STRATEGIES := lexical,bm25,sbert,hybrid
+CONTEXT_RANK_REPORT_DIR := reports/context_ranking
+
+# Offline par défaut : aucun appel HuggingFace pendant le bench.
+# Le modèle SBERT doit déjà être en cache (voir `context-rank-download-sbert`).
+CONTEXT_RANK_ENV := \
+	HF_HUB_OFFLINE=1 \
+	TRANSFORMERS_OFFLINE=1 \
+	HF_HUB_DISABLE_TELEMETRY=1 \
+	HF_HUB_DISABLE_PROGRESS_BARS=1
+
+SBERT_CACHE ?= $(HOME)/models/sbert
+
+# --- Raccourci générique ---
+
+context-rank: context-rank-all
+
+# --- Par stratégie (rapide, une seule) ---
+
+context-rank-lexical:
+	@echo "🧪 [context-rank] strategy=lexical"
+	@$(CONTEXT_RANK_ENV) $(PYTHON) -m forgecode.benchmarks.context_ranking.run \
+		--dataset $(CONTEXT_RANK_DATASET) \
+		--strategies lexical
+
+context-rank-bm25:
+	@echo "🧪 [context-rank] strategy=bm25"
+	@$(CONTEXT_RANK_ENV) $(PYTHON) -m forgecode.benchmarks.context_ranking.run \
+		--dataset $(CONTEXT_RANK_DATASET) \
+		--strategies bm25
+
+context-rank-sbert:
+	@echo "🧪 [context-rank] strategy=sbert"
+	@$(CONTEXT_RANK_ENV) $(PYTHON) -m forgecode.benchmarks.context_ranking.run \
+		--dataset $(CONTEXT_RANK_DATASET) \
+		--strategies sbert
+
+context-rank-hybrid:
+	@echo "🧪 [context-rank] strategy=hybrid"
+	@$(CONTEXT_RANK_ENV) $(PYTHON) -m forgecode.benchmarks.context_ranking.run \
+		--dataset $(CONTEXT_RANK_DATASET) \
+		--strategies hybrid
+
+# --- Toutes les stratégies (défaut) ---
+
+context-rank-all:
+	@echo "🧪 [context-rank] toutes les stratégies ($(CONTEXT_RANK_STRATEGIES))"
+	@$(CONTEXT_RANK_ENV) $(PYTHON) -m forgecode.benchmarks.context_ranking.run \
+		--dataset $(CONTEXT_RANK_DATASET) \
+		--strategies $(CONTEXT_RANK_STRATEGIES)
+
+# --- Sortie Markdown / JSON dans un fichier ---
+
+context-rank-md:
+	@echo "📄 [context-rank] rapport Markdown → $(CONTEXT_RANK_REPORT_DIR)/report.md"
+	@mkdir -p $(CONTEXT_RANK_REPORT_DIR)
+	@$(CONTEXT_RANK_ENV) $(PYTHON) -m forgecode.benchmarks.context_ranking.run \
+		--dataset $(CONTEXT_RANK_DATASET) \
+		--strategies $(CONTEXT_RANK_STRATEGIES) \
+		--output $(CONTEXT_RANK_REPORT_DIR)/report.md
+
+context-rank-json:
+	@echo "📄 [context-rank] rapport JSON → $(CONTEXT_RANK_REPORT_DIR)/report.json"
+	@mkdir -p $(CONTEXT_RANK_REPORT_DIR)
+	@$(CONTEXT_RANK_ENV) $(PYTHON) -m forgecode.benchmarks.context_ranking.run \
+		--dataset $(CONTEXT_RANK_DATASET) \
+		--strategies $(CONTEXT_RANK_STRATEGIES) \
+		--output $(CONTEXT_RANK_REPORT_DIR)/report.json
+
+# --- Les deux formats d'un coup ---
+
+context-rank-reports: context-rank-md context-rank-json
+	@echo "✅ Rapports Markdown + JSON générés dans $(CONTEXT_RANK_REPORT_DIR)/"
+
+# --- Bench avec top_k configurable (usage : make context-rank-top-k TOP_K=20) ---
+
+context-rank-top-k:
+	@if [ -z "$(TOP_K)" ]; then \
+		echo "❌ Usage: make context-rank-top-k TOP_K=<int>=10"; \
+		exit 1; \
+	fi; \
+	echo "🧪 [context-rank] top_k=$(TOP_K)"; \
+	$(CONTEXT_RANK_ENV) $(PYTHON) -m forgecode.benchmarks.context_ranking.run \
+		--dataset $(CONTEXT_RANK_DATASET) \
+		--strategies $(CONTEXT_RANK_STRATEGIES) \
+		--top-k $(TOP_K)
+
+# --- Benchmark du modèle SBERT (D-RANK-4) ---
+# Compare all-mpnet-base-v2 à all-MiniLM-L6-v2 (défaut)
+
+context-rank-sbert-mpnet:
+	@echo "🧪 [context-rank] SBERT = all-mpnet-base-v2"
+	@$(CONTEXT_RANK_ENV) $(PYTHON) -c "from forgecode.benchmarks.context_ranking.loader import load_dataset; \
+from forgecode.benchmarks.context_ranking.ranker import benchmark_ranking; \
+from forgecode.core.context.ranking.config import RankingConfig, SBERTConfig; \
+ds = load_dataset('$(CONTEXT_RANK_DATASET)'); \
+cfg = RankingConfig(sbert=SBERTConfig(model='all-mpnet-base-v2')); \
+results = benchmark_ranking(ds, strategies=['sbert'], config=cfg); \
+print('SBERT (mpnet):', results['sbert'].as_dict())"
+
+# --- Téléchargement initial des modèles SBERT (une seule fois, online) ---
+# À lancer AVANT le premier `make context-rank-sbert`.
+# Sans $(CONTEXT_RANK_ENV) : le réseau est autorisé ici.
+
+context-rank-download-sbert:
+	@echo "⬇️  Téléchargement all-MiniLM-L6-v2 dans $(SBERT_CACHE)..."
+	@mkdir -p $(SBERT_CACHE)
+	@$(PYTHON) -c "from sentence_transformers import SentenceTransformer; \
+SentenceTransformer('all-MiniLM-L6-v2', cache_folder='$(SBERT_CACHE)')"
+	@echo "✅ all-MiniLM-L6-v2 téléchargé."
+
+context-rank-download-mpnet:
+	@echo "⬇️  Téléchargement all-mpnet-base-v2 dans $(SBERT_CACHE)..."
+	@mkdir -p $(SBERT_CACHE)
+	@$(PYTHON) -c "from sentence_transformers import SentenceTransformer; \
+SentenceTransformer('all-mpnet-base-v2', cache_folder='$(SBERT_CACHE)')"
+	@echo "✅ all-mpnet-base-v2 téléchargé."
+
+context-rank-download-all: context-rank-download-sbert context-rank-download-mpnet
+	@echo "✅ Tous les modèles SBERT sont en cache dans $(SBERT_CACHE)."
+
+# --- Nettoyage des rapports ---
+
+context-rank-clean:
+	@echo "🧹 [context-rank] nettoyage des rapports"
+	@rm -rf $(CONTEXT_RANK_REPORT_DIR)
+	@echo "✅ $(CONTEXT_RANK_REPORT_DIR)/ supprimé"
+
+# --- Liste les datasets disponibles ---
+
+context-rank-list:
+	@echo "📚 Datasets disponibles :"
+	@find src/forgecode/benchmarks/context_ranking/datasets -name "*.json" \
+		-exec basename {} \;
 
 # ============================================
 # CLEAN

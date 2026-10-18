@@ -31,6 +31,7 @@ class FakeReader:
         self.reads.append(path)
         return self._contents.get(path, "")
 
+
 class ConstantModel:
     """Returns the same vector regardless of input.
 
@@ -40,6 +41,7 @@ class ConstantModel:
 
     def encode(self, texts, batch_size=32, show_progress_bar=False, convert_to_numpy=True):  # noqa: ARG002
         return np.ones((len(texts), 4), dtype=np.float32)
+
 
 class DeterministicModel:
     """SBERT model mock returning hash-based embeddings.
@@ -69,8 +71,12 @@ class DeterministicModel:
 
 
 def _factory(model: DeterministicModel):
-    """Return a factory that ignores (model_name, cache_folder)."""
-    def _make(model_name: str, cache_folder: str | None):  # noqa: ARG001
+    """Return a factory that ignores (model_name, cache_folder, local_files_only)."""
+    def _make(
+        model_name: str,
+        cache_folder: str | None,
+        local_files_only: bool = True,  # noqa: ARG001
+    ):
         return model
     return _make
 
@@ -95,7 +101,7 @@ class TestContract:
             summarizer=ContextSummarizer(),
             model_factory=_factory(DeterministicModel()),
         )
-        assert ranker.rank([], "/root", "anything") == []
+        assert not ranker.rank([], "/root", "anything")
 
     def test_empty_query_returns_empty_list(self):
         ranker = SBERTRanker(
@@ -103,7 +109,7 @@ class TestContract:
             summarizer=ContextSummarizer(),
             model_factory=_factory(DeterministicModel()),
         )
-        assert ranker.rank(["a.py"], "/root", "") == []
+        assert not ranker.rank(["a.py"], "/root", "")
 
     def test_result_is_sorted_descending(self):
         reader = FakeReader({
@@ -142,7 +148,7 @@ class TestLazyLoading:
     def test_model_not_loaded_at_init(self):
         calls = []
 
-        def factory(model_name, cache_folder):  # noqa: ARG001
+        def factory(model_name, cache_folder, local_files_only=True):  # noqa: ARG001
             calls.append((model_name, cache_folder))
             return DeterministicModel()
 
@@ -152,12 +158,12 @@ class TestLazyLoading:
             model_factory=factory,
         )
         # Constructor must not call the factory.
-        assert calls == []
+        assert not calls
 
     def test_model_loaded_once_at_first_rank(self):
         calls = []
 
-        def factory(model_name, cache_folder):  # noqa: ARG001
+        def factory(model_name, cache_folder, local_files_only=True):  # noqa: ARG001
             calls.append((model_name, cache_folder))
             return DeterministicModel()
 
@@ -174,7 +180,7 @@ class TestLazyLoading:
     def test_model_receives_config_values(self):
         calls = []
 
-        def factory(model_name, cache_folder):
+        def factory(model_name, cache_folder, local_files_only=True):  # noqa: ARG001
             calls.append((model_name, cache_folder))
             return DeterministicModel()
 
@@ -196,6 +202,50 @@ class TestLazyLoading:
         assert "~" not in calls[0][1]
         assert calls[0][1].endswith("/models/sbert")
 
+    def test_model_factory_receives_local_files_only(self):
+        """The factory must receive the local_files_only flag from config.
+
+        This is the offline flag (D-SBERT-OFFLINE): when True, the
+        default factory loads the model with local_files_only=True,
+        preventing any network call to HuggingFace.
+        """
+        calls = []
+
+        def factory(model_name, cache_folder, local_files_only=True):  # noqa: ARG001
+            calls.append(local_files_only)
+            return DeterministicModel()
+
+        config = SBERTConfig(
+            model="all-MiniLM-L6-v2",
+            local_files_only=False,
+        )
+        ranker = SBERTRanker(
+            reader=FakeReader({"a.py": "hello"}),
+            summarizer=ContextSummarizer(),
+            config=config,
+            model_factory=factory,
+        )
+        ranker.rank(["a.py"], "/root", "hello")
+
+        assert calls == [False]
+
+    def test_model_factory_receives_local_files_only_default_true(self):
+        """Default local_files_only=True must be forwarded to the factory."""
+        calls = []
+
+        def factory(model_name, cache_folder, local_files_only=True):  # noqa: ARG001
+            calls.append(local_files_only)
+            return DeterministicModel()
+
+        # Default SBERTConfig() → local_files_only=True
+        ranker = SBERTRanker(
+            reader=FakeReader({"a.py": "hello"}),
+            summarizer=ContextSummarizer(),
+            model_factory=factory,
+        )
+        ranker.rank(["a.py"], "/root", "hello")
+
+        assert calls == [True]
 
 # -------------------------------------------------------------------
 # Skipping behavior
@@ -249,7 +299,7 @@ class TestSkipping:
             summarizer=ContextSummarizer(),
             model_factory=_factory(DeterministicModel()),
         )
-        assert ranker.rank(["empty.py"], "/root", "hello") == []
+        assert not ranker.rank(["empty.py"], "/root", "hello")
 
 
 # -------------------------------------------------------------------
@@ -359,6 +409,7 @@ class TestScoreSemantics:
         assert len(scores) == 2
         assert scores[0] == scores[1]
 
+
 # -------------------------------------------------------------------
 # Config plumbing
 # -------------------------------------------------------------------
@@ -398,7 +449,6 @@ class TestDependencyCheck:
         """If sentence-transformers is not importable, the default
         factory must raise ImportError with a clear message."""
         import builtins
-        import importlib
 
         # Force the default factory to try importing sentence_transformers
         # and simulate its absence.

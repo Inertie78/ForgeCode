@@ -10,7 +10,8 @@
         "available_models": [
             "all-MiniLM-L6-v2",
             "all-mpnet-base-v2"
-        ]
+        ],
+        "local_files_only": true
     },
     "hybrid": {
         "fusion": "rrf",

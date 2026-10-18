@@ -4,11 +4,12 @@
 Point d'entrée du CLI unifié ``forge``.
 
 Sous-commandes :
-    - forge chat        → chat interactif
-    - forge benchmark   → benchmark agentique (orch, llm, simple)
-    - forge rank        → classement pondéré
-    - forge config      → configuration active
-    - forge version     → version
+    - forge chat         → chat interactif
+    - forge benchmark    → benchmark agentique (orch, llm, simple)
+    - forge rank         → classement pondéré
+    - forge context-rank → benchmark de ranking de contexte (lexical/bm25/sbert/hybrid)
+    - forge config       → configuration active
+    - forge version      → version
 """
 
 from __future__ import annotations
@@ -18,6 +19,7 @@ import typer
 from forgecode.cli.commands import benchmark as cmd_benchmark
 from forgecode.cli.commands import chat as cmd_chat
 from forgecode.cli.commands import config as cmd_config
+from forgecode.cli.commands import context_rank as cmd_context_rank
 from forgecode.cli.commands import rank as cmd_rank
 from forgecode.cli.commands import version as cmd_version
 
@@ -51,6 +53,16 @@ app.command(
         "help_option_names": [],
     },
 )(cmd_rank.rank)
+
+app.command(
+    name="context-rank",
+    help="Benchmark de ranking de contexte (lexical/bm25/sbert/hybrid).",
+    context_settings={
+        "allow_extra_args": True,
+        "ignore_unknown_options": True,
+        "help_option_names": [],
+    },
+)(cmd_context_rank.context_rank)
 
 app.command(name="config", help="Affiche la configuration active.")(cmd_config.config)
 

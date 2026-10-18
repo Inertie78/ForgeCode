@@ -84,11 +84,17 @@ class SBERTConfig:
             to the default Hugging Face cache (HF_HOME).
         available_models: Whitelist of allowed model names. Acts
             both as documentation and as a guard rail.
+        local_files_only: If True, never contact HuggingFace to
+            check for model updates. The model must already be
+            in `cache_folder`. Set False only for the first
+            download. (D-SBERT-OFFLINE)
     """
 
     model: str = "all-MiniLM-L6-v2"
     cache_folder: str = "~/models/sbert"
     available_models: tuple[str, ...] = DEFAULT_SBERT_MODELS
+
+    local_files_only: bool = True
 
     def __post_init__(self) -> None:
         if self.model not in self.available_models:
