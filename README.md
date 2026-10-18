@@ -303,16 +303,15 @@ tests/
 
 Sur RTX 3060 12 GB (Debian 12, Ryzen 7600X) :
 
-### Bench agentique (13 tâches)
+### Bench agentique — 5 configs × 13 tâches (2026-10-18)
 
-| Modèle | Taille | CPU/GPU | Score moyen | Verdict |
-|---|---|---|---|---|
-| **qwen2.5-coder:7b-instruct** | 4.7 GB | **100% GPU** | **0.881** | 🥇 Recommandé |
-| qwen2.5-coder:14b-instruct-q4_K_M | 9.0 GB | 100% GPU | 0.728 | 🥈 Alternative |
-| qwen2.5-coder:32b-instruct-q4_K_M | 19 GB | **50/50 CPU/GPU** | 0.800 (lent) | 🚫 Non viable |
-| qwen3.6:27b-q4_K_M | 17 GB | 100% GPU | ~0.03 | ⚠️ **Tool calling cassé** (Ollama) |
-| qwen3-coder:30b (MoE) | 18 GB | 100% GPU | ? | 🚀 En cours |
-
+| Modèle | Taille | Score | External | Énergie | Verdict |
+|--------|--------|-------|----------|---------|---------|
+| **qwen2.5-coder:7b-instruct** | 4.7 GB | **0.881** | **13/13** | **18.1 Wh** | 🥇 **Recommandé** |
+| qwen2.5-coder:32b-instruct-q4_K_M | 19 GB | 0.881 | 13/13 | 47.0 Wh | 🥈 Égal mais 2.6× énergie |
+| qwen2.5-coder:14b-instruct-q4_K_M | 9.0 GB | 0.790 | 10/13 | 21.2 Wh | 🥉 Moins bon que 7b |
+| qwen3-coder:30b (MoE) | 18 GB | 0.799 | 10/13 | 19.7 Wh | ⚠️ Moins bon que 7b |
+| qwen3.6:27b-q4_K_M | 17 GB | **0.504** | **4/13** | 84.2 Wh | ❌ **Cassé** (tool calling) |
 **Conclusion** : sur ForgeCode (tâches structurées + outils déterministes),
 **le 7b suffit**. Il est **5× plus rapide** que le 32b et laisse
 **7 GB de VRAM** pour les autres rôles (planner, reviewer, architect).

@@ -14,23 +14,24 @@
         "response_format": "json",
         "tags": ["planner", "json"],
         "heavy": true,
-        "notes": "Partagé avec coding_deepseek et architect_qwen14b (dette technique assumée Phase 1)"
+        "notes": "Partagé avec coding_qwen7b et architect_qwen14b (dette technique assumée Phase 1)"
       }
     },
 
     {
-      "name": "coding_deepseek",
+      "name": "coding_qwen7b",
       "backend": "ollama",
-      "model_name": "deepseek-coder-v2:16b",
+      "model_name": "qwen2.5-coder:7b-instruct",
       "role": "coding",
-      "tier": "heavy",
+      "tier": "core",
       "temperature": 0.0,
       "max_tokens": 2048,
       "extra": {
-        "description": "DeepSeek Coder V2 16B — spécialisé code, bon en refactoring.",
+        "description": "Qwen 2.5 Coder 7B — référence bench (0.881, 13/13, 18.1 Wh).",
         "api_url": "http://localhost:11434",
         "tags": ["coding", "reasoning"],
-        "heavy": true
+        "heavy": false,
+        "notes": "D-RANK-5 : score 0.881 identique au 32b pour 2.6× moins d'énergie. Recommandé."
       }
     },
 
@@ -138,18 +139,19 @@
     },
 
     {
-      "name": "fallback_phi3",
+      "name": "fallback_qwen3_9b",
       "backend": "ollama",
-      "model_name": "phi3:medium",
+      "model_name": "qwen3.5:9b",
       "role": "fallback",
       "tier": "ephemeral",
       "temperature": 0.1,
       "max_tokens": 256,
       "extra": {
-        "description": "Phi-3 Medium — fallback léger et rapide.",
+        "description": "Qwen 3.5 9B — fallback léger et rapide.",
         "api_url": "http://localhost:11434",
         "tags": ["fallback", "light"],
-        "heavy": false
+        "heavy": false,
+        "notes": "Remplace phi3:medium (score agentique 3.60/4, 44.7 tok/s, 6.6 GB VRAM)."
       }
     }
   ]

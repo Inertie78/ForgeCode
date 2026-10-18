@@ -551,23 +551,51 @@ proche de 0 indique un système **déterministe** sur les tâches testées.
 
 ## Résultats de référence
 
-### Bench en cours — 5 configs (v0.8.7, 2026-10-18)
+### Bench 5 configs — 13 tâches (v0.8.7, 2026-10-18)
 
-Run en cours : `make bench-all-configs` (5 configs × 13 tâches = 65 runs,
-~26h). Les résultats seront consolidés dans le récap une fois terminé.
+**Run complet** : `make bench-all-configs` (5 configs × 13 tâches = 65 runs, ~20 min).
 
-| Config | Modèle | Score attendu | Statut |
-|--------|--------|---------------|--------|
-| `models_7b.json` | qwen2.5-coder:7b | ~0.881 | ✅ mesuré (13/13) |
-| `models_14b.json` | qwen2.5-coder:14b | ~0.728 | ✅ mesuré |
-| `models_32b.json` | qwen2.5-coder:32b | ~0.800 | ✅ mesuré |
-| `models_qwen3_27b.json` | qwen3.6:27b | ~0.03 | ⚠️ échec attendu (tool calling) |
-| `models_qwen3_30b.json` | qwen3-coder:30b | ? | 🚀 en cours |
+| Config | Modèle | Moyenne | External | Énergie | Verdict |
+|--------|--------|---------|----------|---------|---------|
+| `models_7b.json` | qwen2.5-coder:7b | **0.881** | **13/13** | **18.1 Wh** | 🥇 **Recommandé** |
+| `models_32b.json` | qwen2.5-coder:32b | 0.881 | 13/13 | 47.0 Wh | 🥈 Égal mais 2.6× énergie |
+| `models_14b.json` | qwen2.5-coder:14b | 0.790 | 10/13 | 21.2 Wh | 🥉 Moins bon que 7b |
+| `models_qwen3_30b.json` | qwen3-coder:30b | 0.799 | 10/13 | 19.7 Wh | ⚠️ Moins bon que 7b |
+| `models_qwen3_27b.json` | qwen3.6:27b | **0.504** | **4/13** | **84.2 Wh** | ❌ **Tool calling cassé** |
 
-**Note** : `qwen3.6:27b` échoue sur `fibonacci` (score 0.033), ce qui
-confirme que le tool calling via Ollama n'est pas fiable pour ce modèle.
-`qwen3-coder:30b` passe `fibonacci` sans alerte (à confirmer sur les
-13 tâches).
+**Conclusion** :
+
+- **Le 7b est le meilleur compromis** : score max (0.881), fiabilité max (13/13),
+  énergie min (18.1 Wh). **Recommandé** pour le rôle `coding` (D-RANK-5).
+- **Le 32b est égal** (0.881, 13/13) mais **2.6× plus énergivore** (47.0 Wh).
+  **Pas de gain** par rapport au 7b.
+- **Le 14b est moins bon** que le 7b (0.790, 10/13). Échecs sur
+  `analysis_explore` (0.845), `async_conversion` (0.460), `debug_complex` (0.083).
+- **`qwen3_30b` échoue** sur 3 tâches (`analysis_explore` 0.845, `fibonacci` 0.000,
+  `refactor_complex_class` 0.880). Score 0.799, **moins bon que le 7b**.
+- **`qwen3_27b` est cassé** (tool calling Ollama) : 0.504, 4/13 échecs,
+  **84.2 Wh** (le plus énergivore car il recommence). **Ne pas utiliser.**
+
+**Détail par tâche** (voir `python3 scripts/bench_compare.py --last 65`) :
+
+| Task | 7b | 14b | 32b | qwen3_27b | qwen3_30b |
+|------|----|----|-----|-----------|-----------|
+| algo | ✅ 0.908 | ✅ 0.908 | ✅ 0.908 | ✅ 0.908 | ✅ 0.908 |
+| analysis_explore | ✅ 0.925 | ❌ 0.845 | ✅ 0.925 | · 0.000 | ❌ 0.845 |
+| api | ✅ 0.933 | ✅ 0.933 | ✅ 0.933 | ✅ 0.933 | ✅ 0.933 |
+| async_conversion | ✅ 0.710 | ❌ 0.460 | ✅ 0.710 | ✅ 0.960 | ✅ 0.710 |
+| bug_fix | ✅ 0.925 | ✅ 0.925 | ✅ 0.925 | · 0.000 | ✅ 0.925 |
+| debug_complex | ✅ 0.933 | ❌ 0.083 | ✅ 0.933 | · 0.000 | ✅ 0.933 |
+| extract_class_with_decorators | ✅ 0.956 | ✅ 0.956 | ✅ 0.956 | ❌ 0.513 | ✅ 0.956 |
+| feature | ✅ 0.925 | ✅ 0.925 | ✅ 0.925 | · 0.000 | ✅ 0.925 |
+| fibonacci | ✅ 0.908 | ✅ 0.908 | ✅ 0.908 | ✅ 0.908 | · 0.000 |
+| fix_subtle_bug | ✅ 0.708 | ✅ 0.708 | ✅ 0.708 | ❌ 0.658 | ✅ 0.708 |
+| refactor_algorithmic | ✅ 0.708 | ✅ 0.708 | ✅ 0.708 | ❌ 0.675 | ✅ 0.708 |
+| refactor_complex_class | ✅ 0.955 | ✅ 0.955 | ✅ 0.955 | ❌ 0.510 | ❌ 0.880 |
+| refactor_split | ✅ 0.956 | ✅ 0.956 | ✅ 0.956 | ❌ 0.488 | ✅ 0.956 |
+
+**`qwen3_27b`** : 9 échecs sur 13 (tool calling cassé via Ollama, parser `qwen3.5` inadapté).
+**`qwen3_30b`** : 3 échecs (tool calling intermittent, moins fiable que qwen2.5-coder).
 
 ### Bench 7b — 13 tâches (v0.8.5, 2026-10-11)
 

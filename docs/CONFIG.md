@@ -259,16 +259,26 @@ forge benchmark --mode orch --models-config config/models_7b.json
 
 **Recommandation** : `models_7b.json` (même score que 32b, 3× moins d'énergie).
 
-### Tableau des configs
+### Tableau des configs (résultats bench 2026-10-18)
 
-| Config | Modèle principal | Taille | Statut |
-|--------|------------------|--------|--------|
-| `models.json` | qwen2.5-coder:14b | 9 GB | Legacy |
-| `models_7b.json` | qwen2.5-coder:7b | 4.7 GB | 🥇 Recommandé |
-| `models_14b.json` | qwen2.5-coder:14b | 9 GB | 🥈 Alternative |
-| `models_32b.json` | qwen2.5-coder:32b | 19 GB | 🚫 Lent (50/50 CPU/GPU) |
-| `models_qwen3_27b.json` | qwen3.6:27b | 17 GB | ⚠️ Tool calling cassé |
-| `models_qwen3_30b.json` | qwen3-coder:30b | 18 GB | 🚀 En cours |
+| Config | Modèle principal | Taille | Résultat | Verdict |
+|--------|------------------|--------|----------|---------|
+| `models.json` | qwen2.5-coder:14b | 9 GB | 0.790 (10/13) | Legacy |
+| `models_7b.json` | qwen2.5-coder:7b | 4.7 GB | **0.881 (13/13)** | 🥇 **Recommandé** |
+| `models_14b.json` | qwen2.5-coder:14b | 9 GB | 0.790 (10/13) | 🥈 Alternative |
+| `models_32b.json` | qwen2.5-coder:32b | 19 GB | 0.881 (13/13) | 🚫 Lent (47 Wh) |
+| `models_qwen3_27b.json` | qwen3.6:27b | 17 GB | 0.504 (4/13) | ❌ Cassé |
+| `models_qwen3_30b.json` | qwen3-coder:30b | 18 GB | 0.799 (10/13) | ⚠️ Moins bon que 7b |
+
+**Énergie** (5 configs × 13 tâches) :
+
+| Config | Énergie totale |
+|--------|----------------|
+| `7b` | **18.1 Wh** |
+| `qwen3_30b` | 19.7 Wh |
+| `14b` | 21.2 Wh |
+| `32b` | 47.0 Wh |
+| `qwen3_27b` | **84.2 Wh** (échecs + recommencements) |
 
 **⚠️ `qwen3.6:27b`** : tool calling cassé via Ollama (parser
 `qwen3.5` inadapté). Score ~0.03 sur `fibonacci`. Ne pas utiliser

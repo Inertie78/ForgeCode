@@ -13,7 +13,7 @@ Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
   Module `src/forgecode/benchmarks/context_ranking/` (loader, metrics, ranker, report, run).
   CLI `forge context-rank`. Dataset 30 queries. Commit `d6dca1f`.
 - **context-ranking** : cache `SentenceTransformer` via `lru_cache` (1 chargement
-  au lieu de 2 pour `sbert` + `hybrid`). Commit `d6dca1f`.
+  au lieu de 2 pour `sbert` + `hybrid`). Commit `xxx`.
 
 ### Changed
 - **context-ranking** : `all-mpnet-base-v2` par défaut (D-RANK-4).
@@ -24,10 +24,21 @@ Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 - **Makefile** : split en `make/*.mk` (variables, docker, quality, tests,
   bench, context-rank, clean). Commit `b31fab1`.
 
+### Benchmarks
+
+- **bench 5 configs** : 65 runs (7b, 14b, 32b, qwen3_27b, qwen3_30b) sur 13 tâches.
+  - **7b** : 0.881 (13/13) — 18.1 Wh 🥇
+  - **32b** : 0.881 (13/13) — 47.0 Wh
+  - **14b** : 0.790 (10/13) — 21.2 Wh
+  - **qwen3_30b** : 0.799 (10/13) — 19.7 Wh
+  - **qwen3_27b** : 0.504 (4/13) — 84.2 Wh ❌ (tool calling cassé)
+- **bench_compare.py** : découverte dynamique des modèles (plus de hardcode
+  `["7b", "14b", "32b"]`). Supporte `--only` et `--last`.
+
 ### Fixed
 - **pyright** : 17 warnings résolus (0 errors, 0 warnings).
   `nvidia-ml-py` au lieu de `pynvml` déprécié, `__all__` dans les
-  `__init__.py`, suppression de `# type: ignore` inutiles. Commit `a5bf51f`.
+  `__init__.py`, suppression de `# type: ignore` inutiles. Commit `xxx`.
 - **bench** : `OLLAMA_MAX_LOADED_MODELS=1` sur toutes les cibles
   (évite les OOM). Commit `b31fab1`.
 
