@@ -45,6 +45,9 @@ dependencies = [
 ollama = ["ollama>=0.3"]
 llama-cpp = ["llama-cpp-python>=0.2"]
 
+# Vector store (Bloc 7, chantier 2)
+vector = ["chromadb>=0.5"]
+
 # GPU (torch + monitoring NVIDIA)
 # nvidia-ml-py expose le module `pynvml` (maintenu par NVIDIA).
 # Ne PAS installer `pynvml` (déprécié depuis 2025).
@@ -88,6 +91,10 @@ forgecode = ["prompts/**/*.md", "py.typed"]
 testpaths = ["tests"]
 pythonpath = ["src"]
 asyncio_mode = "auto"
+markers = [
+    "integration: tests d'integration reels (Chroma, modele SBERT) — exclus par defaut",
+]
+addopts = "-m 'not integration'"
 
 # ------------------------------------------------------------
 # Pylint (config existante préservée)
