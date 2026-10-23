@@ -624,6 +624,33 @@ proche de 0 indique un système **déterministe** sur les tâches testées.
 | fibonacci | 1.00 | 0.908 | 0.0000 |
 | refactor | 1.00 | 0.925 | 0.0000 |
 
+### Comparaison Ollama vs llama.cpp (2026-10-18)
+
+**GGUF (6 configs)** :
+
+| Config | Modèle | Moyenne | External | Énergie |
+|--------|--------|---------|----------|---------|
+| `gguf_qwen7b` | qwen2.5-coder-7b | 0.894 | 12/13 | 31.7 Wh |
+| `gguf_qwen7b_plain` | qwen2.5-7b | 0.868 | 12/13 | 40.4 Wh |
+| `gguf_llama31` | llama3.1-8b | 0.834 | 11/13 | 28.6 Wh |
+| `gguf_mistral7b` | mistral-7b | 0.667 | 6/13 | 34.8 Wh |
+| `gguf_deepseek14b` | deepseek-r1-14b | 0.605 | 5/13 | 85.8 Wh |
+| `gguf_deepseek7b` | deepseek-r1-7b | 0.575 | 4/13 | 101.2 Wh |
+
+**Comparaison directe (même modèle `qwen2.5-coder:7b`)** :
+
+| Métrique | Ollama | llama.cpp | Gagnant |
+|----------|--------|-----------|---------|
+| Score | 0.881 | 0.894 | llama.cpp (+1.5%, négligeable) |
+| External | **13/13** | 12/13 | **Ollama** |
+| Énergie | **18.1 Wh** | 31.7 Wh | **Ollama** (-43%) |
+
+**Verdict** : **Ollama gagne** (fiabilité + énergie).
+- llama.cpp recharge le modèle à chaque run (13 rechargements)
+- Ollama garde le modèle chaud (`OLLAMA_KEEP_ALIVE=60s`)
+
+**Décision** : **Ollama** pour le `coding` (D-RANK-5). Les GGUF sont documentés comme alternatives.
+
 ---
 
 ## Classement pondéré
