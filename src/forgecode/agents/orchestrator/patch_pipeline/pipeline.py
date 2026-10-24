@@ -38,11 +38,18 @@ class PatchPipeline:
         reviewer_strict: Any,
         min_score: float,
         backup_manager: Any,
+        tool_registry: Any = None,
     ) -> None:
         self.tools = tools
         self.reviewer_strict = reviewer_strict
         self.min_score = min_score
         self.backup_manager = backup_manager
+        # ToolRegistry (objet avec .execute()) pour le quality gate.
+        # Fallback sur `tools` (dict) si non fourni — le quality gate
+        # échouera alors silencieusement (compat tests legacy).
+        self.tool_registry = (
+            tool_registry if tool_registry is not None else tools
+        )
 
     # ---------------------------------------------------------
     # Public entrypoint
@@ -240,7 +247,7 @@ class PatchPipeline:
         changed_paths = _extract_changed_paths(meta)
 
         gate = await run_quality_gate(
-            tools=self.tools,
+            tools=self.tool_registry,
             config=config,
             changed_paths=changed_paths,
         )

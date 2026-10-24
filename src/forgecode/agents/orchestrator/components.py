@@ -146,11 +146,20 @@ class OrchestratorComponents:
     # ------------------------------------------------------------------
 
     def _build_patch_pipeline(self) -> Any:
+        # `self.tools` est un ToolRegistry (créé par _init_tools).
+        # On extrait son dict interne pour `tools`, et on passe le
+        # ToolRegistry lui-même pour le quality gate (.execute()).
+        tools_dict = (
+            self.tools.tools
+            if hasattr(self.tools, "tools")
+            else self.tools
+        )
         return PatchPipeline(
-            tools=self.tools,
+            tools=tools_dict,
             reviewer_strict=None,  # défini après create_reviewer_strict
             min_score=self.config.min_score,
             backup_manager=self.backup_manager,
+            tool_registry=self.tools,
         )
 
     # ------------------------------------------------------------------

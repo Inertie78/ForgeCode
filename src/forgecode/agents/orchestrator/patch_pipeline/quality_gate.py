@@ -107,7 +107,27 @@ async def _safe_execute(
 ) -> ToolResult:
     """Exécute un tool et garantit un ToolResult (jamais d'exception)."""
     try:
-        result = await tools.execute(name, **kwargs)
+        # Cas 1 : ToolRegistry avec .execute()
+        if hasattr(tools, "execute"):
+            result = await tools.execute(name, **kwargs)
+        # Cas 2 : dict {name: tool} — appeler tool.run(**kwargs)
+        elif isinstance(tools, dict):
+            tool = tools.get(name)
+            if tool is None:
+                return ToolResult(
+                    success=False,
+                    output=None,
+                    error=f"Tool not found: {name}",
+                    metadata={"tool": name},
+                )
+            result = await tool.run(**kwargs)
+        else:
+            return ToolResult(
+                success=False,
+                output=None,
+                error=f"Unsupported tools type: {type(tools).__name__}",
+                metadata={"tool": name},
+            )
         if isinstance(result, ToolResult):
             return result
         # Sécurité : résultat non-ToolResult (cas anormal)

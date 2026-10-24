@@ -33,9 +33,21 @@ def build_patch_pipeline(
     Returns:
         PatchPipeline configuré
     """
+    # `orch.tools` peut être un dict (tool_dict) ou un ToolRegistry
+    # selon le contexte. On résout les deux cas :
+    # - `tool_registry` : objet avec .execute() (pour quality gate)
+    # - `tools_dict` : dict {name: tool} (pour get_tools)
+    tool_registry = orch.tools
+    tools_dict = (
+        tool_registry.tools
+        if hasattr(tool_registry, "tools")
+        else tool_registry
+    )
+
     return PatchPipeline(
-        tools=orch.tools,
+        tools=tools_dict,
         reviewer_strict=reviewer_strict_agent,
         min_score=orch.min_score,
         backup_manager=backup_manager,
+        tool_registry=tool_registry,
     )
