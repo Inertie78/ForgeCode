@@ -14,7 +14,7 @@
         "response_format": "json",
         "tags": ["planner", "json"],
         "heavy": true,
-        "notes": "Partagé avec coding_deepseek et architect_qwen14b (dette technique assumée Phase 1)"
+        "notes": "Partagé avec coding_qwen7b et architect_qwen14b (dette technique assumée Phase 1)"
       }
     },
 
@@ -136,20 +136,20 @@
         "heavy": true
       }
     },
-
     {
-      "name": "fallback_phi3",
+      "name": "fallback_qwen3_9b",
       "backend": "ollama",
-      "model_name": "phi3:medium",
+      "model_name": "qwen3.5:9b",
       "role": "fallback",
       "tier": "ephemeral",
       "temperature": 0.1,
       "max_tokens": 256,
       "extra": {
-        "description": "Phi-3 Medium — fallback léger et rapide.",
+        "description": "Qwen 3.5 9B — fallback léger et rapide.",
         "api_url": "http://localhost:11434",
         "tags": ["fallback", "light"],
-        "heavy": false
+        "heavy": false,
+        "notes": "Remplace phi3:medium (D-RANK-5)."
       }
     }
   ]
