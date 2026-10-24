@@ -666,20 +666,6 @@ proche de 0 indique un système **déterministe** sur les tâches testées.
 - `glm47` et `devstral` : échecs sur `fibonacci` (0.000) et `refactor_split` (0.463) → tool calling instable.
 - **D-RANK-5 confirmé** : `qwen2.5-coder:7b` (Ollama) pour le `coding`.
 
-### Test debugger 30b (2026-10-24) — invalide
-
-**Test** : `qwen3-coder:30b` comme `debugger` (au lieu de `deepseek-r1:14b`).
-
-**Résultat** : **`debugger_used = 0.00` sur les 13 tâches**. Le debugger n'a **jamais** été invoqué.
-
-**Pourquoi ?** Le `sandbox` réussit (score > 0.8) sur toutes les tâches → le reviewer approuve → **pas besoin de debugger**.
-
-**Conclusion** : **test invalide**. On ne peut pas conclure sur la qualité du debugger 30b.
-
-**Pour tester le debugger**, il faut une tâche où le coding **échoue totalement** (score < 0.5). Avec `qwen3-coder:30b`, aucune tâche n'échoue totalement.
-
-**Décision** : **abandonner** le test du debugger 30b. Le 7b reste le meilleur (D-RANK-5).
-
 ---
 
 ## Classement pondéré
