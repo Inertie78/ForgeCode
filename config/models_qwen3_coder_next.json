@@ -1,0 +1,144 @@
+{
+  "models": [
+    {
+      "name": "planner_model",
+      "backend": "ollama",
+      "model_name": "qwen2.5-coder:14b-instruct-q4_K_M",
+      "role": "planner",
+      "tier": "heavy",
+      "temperature": 0.0,
+      "max_tokens": 2048,
+      "extra": {
+        "description": "Planner JSON — Qwen 2.5 Coder 14B",
+        "api_url": "http://localhost:11434",
+        "response_format": "json",
+        "tags": ["planner", "json"],
+        "heavy": true
+      }
+    },
+    {
+      "name": "coding_qwen3_coder_next",
+      "backend": "ollama",
+      "model_name": "qwen3-coder-next",
+      "role": "coding",
+      "tier": "heavy",
+      "temperature": 0.0,
+      "max_tokens": 2048,
+      "extra": {
+        "description": "Qwen3-Coder-Next (80B MoE, 3B actifs) — agentic coding",
+        "api_url": "http://localhost:11434",
+        "tags": ["coding", "reasoning", "agentic"],
+        "heavy": true,
+        "notes": "80B total, 3B actifs. 256K contexte. Tool calling natif. ~49 GB Q4_K_M, nécessite beaucoup de RAM."
+      }
+    },
+    {
+      "name": "reasoning_deepseek14b",
+      "backend": "ollama",
+      "model_name": "deepseek-r1:14b",
+      "role": "reasoning",
+      "tier": "heavy",
+      "temperature": 0.2,
+      "max_tokens": 2048,
+      "extra": {
+        "description": "DeepSeek R1 14B — reasoning",
+        "api_url": "http://localhost:11434",
+        "tags": ["reasoning", "analysis", "architect"],
+        "heavy": true
+      }
+    },
+    {
+      "name": "reasoning_light_qwen7b",
+      "backend": "ollama",
+      "model_name": "deepseek-r1:7b",
+      "role": "reasoning_light",
+      "tier": "core",
+      "temperature": 0.2,
+      "max_tokens": 1024,
+      "extra": {
+        "description": "DeepSeek R1 7B — reasoning léger",
+        "api_url": "http://localhost:11434",
+        "tags": ["reasoning_light", "debug", "fast"],
+        "heavy": false
+      }
+    },
+    {
+      "name": "debugger_deepseek",
+      "backend": "ollama",
+      "model_name": "deepseek-r1:14b",
+      "role": "debugger",
+      "tier": "heavy",
+      "temperature": 0.2,
+      "max_tokens": 2048,
+      "extra": {
+        "description": "DeepSeek R1 14B — debugger",
+        "api_url": "http://localhost:11434",
+        "tags": ["debugger", "reasoning"],
+        "heavy": true
+      }
+    },
+    {
+      "name": "analysis_deepseek",
+      "backend": "ollama",
+      "model_name": "deepseek-r1:14b",
+      "role": "analysis",
+      "tier": "heavy",
+      "temperature": 0.2,
+      "max_tokens": 2048,
+      "extra": {
+        "description": "DeepSeek R1 14B — analyse",
+        "api_url": "http://localhost:11434",
+        "tags": ["analysis", "reasoning"],
+        "heavy": true
+      }
+    },
+    {
+      "name": "reviewer_llama",
+      "backend": "llama_cpp",
+      "model_name": "llama3.1-8b-gguf",
+      "role": "reviewer",
+      "tier": "core",
+      "temperature": 0.2,
+      "max_tokens": 512,
+      "extra": {
+        "description": "Llama 3.1 8B GGUF — reviewer GPU",
+        "model_path": "/home/inertie/models/gguf/Llama-3.1-8B-Instruct-Q4_K_M.gguf",
+        "n_ctx": 8192,
+        "n_threads": 12,
+        "n_gpu_layers": -1,
+        "tags": ["review", "analysis", "review_strict"],
+        "heavy": false
+      }
+    },
+    {
+      "name": "architect_qwen14b",
+      "backend": "ollama",
+      "model_name": "qwen2.5-coder:14b-instruct-q4_K_M",
+      "role": "architect",
+      "tier": "heavy",
+      "temperature": 0.2,
+      "max_tokens": 2048,
+      "extra": {
+        "description": "Qwen 2.5 Coder 14B — architect",
+        "api_url": "http://localhost:11434",
+        "tags": ["architect", "analysis", "code"],
+        "heavy": true
+      }
+    },
+    {
+      "name": "fallback_qwen3_9b",
+      "backend": "ollama",
+      "model_name": "qwen3.5:9b",
+      "role": "fallback",
+      "tier": "ephemeral",
+      "temperature": 0.1,
+      "max_tokens": 256,
+      "extra": {
+        "description": "Qwen 3.5 9B — fallback",
+        "api_url": "http://localhost:11434",
+        "tags": ["fallback", "light"],
+        "heavy": false
+      }
+    }
+  ]
+}

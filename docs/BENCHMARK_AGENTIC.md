@@ -651,6 +651,21 @@ proche de 0 indique un système **déterministe** sur les tâches testées.
 
 **Décision** : **Ollama** pour le `coding` (D-RANK-5). Les GGUF sont documentés comme alternatives.
 
+### Bench modèles alternatifs (2026-10-23)
+
+**3 modèles testés** : `qwen3_coder_next` (80B MoE), `devstral` (24B), `glm47` (30B MoE).
+
+| Modèle | Moyenne | External | Énergie | Verdict |
+|--------|---------|----------|---------|---------|
+| `qwen3_coder_next` | 0.875 | 12/13 | 31.7 Wh | 🥈 Alternative |
+| `glm47` | 0.726 | 9/13 | 33.1 Wh | ❌ Pas fiable |
+| `devstral` | 0.703 | 9/13 | 20.7 Wh | ❌ Pas fiable |
+
+**Conclusion** : **aucun ne bat le 7b** (0.881, 13/13, 18.1 Wh).
+- `qwen3_coder_next` : score quasi-identique (0.875), mais 12/13 et 2× énergie.
+- `glm47` et `devstral` : échecs sur `fibonacci` (0.000) et `refactor_split` (0.463) → tool calling instable.
+- **D-RANK-5 confirmé** : `qwen2.5-coder:7b` (Ollama) pour le `coding`.
+
 ---
 
 ## Classement pondéré
