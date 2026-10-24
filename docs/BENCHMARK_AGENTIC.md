@@ -666,22 +666,6 @@ proche de 0 indique un système **déterministe** sur les tâches testées.
 - `glm47` et `devstral` : échecs sur `fibonacci` (0.000) et `refactor_split` (0.463) → tool calling instable.
 - **D-RANK-5 confirmé** : `qwen2.5-coder:7b` (Ollama) pour le `coding`.
 
-### Debugger 30b (2026-10-24)
-
-**Test** : `qwen3-coder:30b` comme `debugger` (au lieu de `deepseek-r1:14b`), avec `coding` = `qwen3-coder:30b`.
-
-| Tâche | `qwen3_30b` (baseline) | `qwen3_30b_debugger30b` | Delta |
-|-------|------------------------|--------------------------|-------|
-| `fibonacci` | 0.000 ❌ | **0.908** ✅ | **+0.908** 🔥 |
-| `analysis_explore` | 0.845 ❌ | 0.845 ❌ | = |
-| `refactor_complex_class` | 0.880 ❌ | 0.880 ❌ | = |
-| **Moyenne** | **0.799** | **0.869** | **+0.070** |
-
-**Verdict** : le debugger 30b **corrige `fibonacci`** (0.000 → 0.908), **mais pas `analysis_explore` ni `refactor_complex_class`**.
-- **Score** : 0.869 (11/13) vs 0.799 (10/13) → **+0.070**
-- **Énergie** : 20.6 Wh vs 19.7 Wh → **+4.5%**
-- **Le 7b reste meilleur** (0.881, 13/13, 18.1 Wh).
-
 ### Test debugger 30b (2026-10-24) — invalide
 
 **Test** : `qwen3-coder:30b` comme `debugger` (au lieu de `deepseek-r1:14b`).
