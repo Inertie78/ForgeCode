@@ -27,14 +27,68 @@ Décisions structurantes (voir ``docs/suivi/bloc_7/chantier_3.md``) :
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Protocol, runtime_checkable
 from uuid import uuid4
 
 import numpy as np
 
-from ..core.embedding import SentenceEmbedder
-from .vector_store import SearchHit, VectorStore
+from .vector_store import SearchHit
 
+# ----------------------------------------------------------------------
+# PROTOCOLS (L1 : injection contre interface, pas contre implémentation)
+# ----------------------------------------------------------------------
+
+
+@runtime_checkable
+class EmbedderProtocol(Protocol):
+    """Contrat minimal d'un embedder de texte.
+
+    ``SentenceEmbedder`` l'implémente. Les fakes de test aussi,
+    structurellement.
+    """
+
+    def is_available(self) -> bool:
+        """True si l'embedder peut être utilisé."""
+        ...
+
+    def embed(self, texts: list[str]) -> np.ndarray:
+        """Embedde un batch de textes en ``(n, dim)`` float32."""
+        ...
+
+
+@runtime_checkable
+class VectorStoreProtocol(Protocol):
+    """Contrat minimal d'un vector store.
+
+    ``VectorStore`` l'implémente. Les fakes de test aussi,
+    structurellement.
+    """
+
+    def is_available(self) -> bool:
+        """True si le store peut être utilisé."""
+        ...
+
+    def add(
+        self,
+        id: str,  # pylint: disable=redefined-builtin
+        vector: np.ndarray,
+        metadata: dict[str, Any],
+    ) -> None:
+        """Ajoute ou met à jour un élément."""
+
+    def search(self, vector: np.ndarray, top_k: int = 5) -> list[SearchHit]:
+        """Recherche les ``top_k`` éléments les plus proches."""
+        ...
+
+    def delete(self, id: str) -> None:  # pylint: disable=redefined-builtin
+        """Supprime un élément par id."""
+
+    def count(self) -> int:
+        """Nombre d'éléments."""
+        ...
+
+    def clear(self) -> None:
+        """Vide le store."""
 
 # ----------------------------------------------------------------------
 # RETRIEVER
@@ -57,14 +111,14 @@ class MemoryRetriever:
 
     def __init__(
         self,
-        embedder: SentenceEmbedder,
-        store: VectorStore,
+        embedder: EmbedderProtocol,
+        store: VectorStoreProtocol,
     ) -> None:
         """Injecte les dépendances. **Ne charge rien.**
 
         Args:
-            embedder: Embedder de texte → vecteur.
-            store: Store persistant de vecteurs.
+            embedder: Embedder de texte → vecteur (Protocol L1).
+            store: Store persistant de vecteurs (Protocol L1).
         """
         self._embedder = embedder
         self._store = store
