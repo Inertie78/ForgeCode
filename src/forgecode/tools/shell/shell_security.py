@@ -24,6 +24,47 @@ from typing import Any, List
 from forgecode.tools.base_tool import Tool, ToolResult
 
 
+# ---------------------------------------------------------------------------
+# HELPERS MODULE-LEVEL (purs, testables unitairement)
+# ---------------------------------------------------------------------------
+
+def _check_metachars(command: str, forbidden: tuple[str, ...]) -> bool:
+    """True si aucun métacaractère interdit n'est présent."""
+    return not any(meta in command for meta in forbidden)
+
+
+def _check_whitelist(command: str, allowed: frozenset[str]) -> bool:
+    """True si la première commande est dans la whitelist."""
+    try:
+        parts = shlex.split(command)
+    except ValueError:
+        return False
+    if not parts:
+        return False
+    cmd = parts[0].lower().split("/")[-1]
+    return cmd in allowed
+
+
+def _check_dangerous_patterns(
+    command: str,
+    patterns: tuple[str, ...],
+) -> bool:
+    """True si aucun pattern dangereux n'est trouvé."""
+    return not any(re.search(pattern, command) for pattern in patterns)
+
+
+def _check_forbidden_paths(
+    command: str,
+    forbidden_paths: re.Pattern[str],
+) -> bool:
+    """True si aucun chemin interdit n'est référencé."""
+    return not forbidden_paths.search(command)
+
+
+# ---------------------------------------------------------------------------
+# VALIDATOR
+# ---------------------------------------------------------------------------
+
 class ShellSecurity:
     """Static validator for shell commands."""
 
@@ -44,18 +85,6 @@ class ShellSecurity:
 
     # ------------------------------------------------------------------
     # Forbidden shell metacharacters
-    #
-    # Any of these allows command chaining or redirection:
-    #   ls ; rm -rf /       → compound
-    #   ls && rm -rf /      → compound
-    #   ls | sh             → pipe to shell
-    #   echo x > ~/.ssh/... → redirection
-    #   `rm -rf /`          → command substitution
-    #   $(rm -rf /)         → command substitution
-    #
-    # We forbid them entirely. This is restrictive but safe: if the
-    # user (or the LLM) needs redirection, they should ask the tool
-    # explicitly, not write raw shell.
     # ------------------------------------------------------------------
 
     FORBIDDEN_METACHARS: tuple[str, ...] = (
@@ -112,31 +141,16 @@ class ShellSecurity:
         if not command or not command.strip():
             return False
 
-        # 1. Metacharacters
-        for meta in cls.FORBIDDEN_METACHARS:
-            if meta in command:
-                return False
-
-        # 2. First token → whitelist
-        try:
-            parts = shlex.split(command)
-        except ValueError:
+        if not _check_metachars(command, cls.FORBIDDEN_METACHARS):
             return False
 
-        if not parts:
+        if not _check_whitelist(command, cls.ALLOWED_COMMANDS):
             return False
 
-        cmd = parts[0].lower().split("/")[-1]
-        if cmd not in cls.ALLOWED_COMMANDS:
+        if not _check_dangerous_patterns(command, cls.DANGEROUS_SUBCOMMANDS):
             return False
 
-        # 3. Dangerous subcommands
-        for pattern in cls.DANGEROUS_SUBCOMMANDS:
-            if re.search(pattern, command):
-                return False
-
-        # 4. Forbidden absolute paths
-        if cls.FORBIDDEN_PATHS.search(command):
+        if not _check_forbidden_paths(command, cls.FORBIDDEN_PATHS):
             return False
 
         return True
@@ -185,6 +199,10 @@ class ShellSecurity:
         """Return the whitelist as a sorted list."""
         return sorted(cls.ALLOWED_COMMANDS)
 
+
+# ---------------------------------------------------------------------------
+# TOOL WRAPPER
+# ---------------------------------------------------------------------------
 
 class ShellSecurityTool(Tool):
     """Tool wrapper around ShellSecurity."""

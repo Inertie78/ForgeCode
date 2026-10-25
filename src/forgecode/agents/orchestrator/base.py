@@ -13,6 +13,7 @@ from forgecode.core.logger import LoggerManager
 
 from forgecode.agents.orchestrator.planner_flow import handle_planner_flow
 from forgecode.agents.orchestrator.startup_validator import StartupValidator
+from forgecode.agents.orchestrator.events.bus import AgentEventBus
 
 from .components import OrchestratorComponents
 from .config import OrchestratorConfig
@@ -195,6 +196,11 @@ class AgentOrchestrator:
     @property
     def _last_generated_patch(self) -> dict[str, Any] | None:
         return self.patches.get()
+
+    @property
+    def event_bus(self) -> AgentEventBus:
+        """Bus d'événements pour l'observabilité UI/télémétrie."""
+        return self.components.event_bus
 
     # ------------------------------------------------------------------
     # CONFIG HELPERS

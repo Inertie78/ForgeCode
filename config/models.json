@@ -21,7 +21,7 @@
     {
       "name": "coding_qwen7b",
       "backend": "ollama",
-      "model_name": "qwen2.5-coder:7b-instruct",
+      "model_name": "qwen2.5-coder:14b-instruct-q4_K_M",
       "role": "coding",
       "tier": "core",
       "temperature": 0.0,

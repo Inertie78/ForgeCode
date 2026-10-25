@@ -144,6 +144,41 @@ def _assign_setups_to_regions(
 # CALCUL DES PARAMÈTRES
 # ---------------------------------------------------------------------------
 
+def _collect_remonted_names(
+    assignments: dict[int, list[str]],
+    index: int,
+) -> set[str]:
+    """Collecte les noms bound par les setups remontés (≤ index)."""
+    remonted_names: set[str] = set()
+    for i in range(index + 1):
+        for setup_src in assignments.get(i, []):
+            remonted_names |= extract_param_names(setup_src)
+    return remonted_names
+
+def _is_setup_removed(region: Any, pattern: FunctionPattern) -> bool:
+    """True si le setup de la région a été remonté."""
+    all_remonted = _all_remonted_setups(pattern)
+    return bool(region.setup_source) and region.setup_source in all_remonted
+
+def _collect_locally_bound(region: Any, setup_removed: bool) -> set[str]:
+    """Collecte les noms définis localement (setup propre non remonté)."""
+    if not region.setup_source or setup_removed:
+        return set()
+    return extract_param_names(region.setup_source)
+
+def _order_params(
+    params: set[str],
+    assignments: dict[int, list[str]],
+    index: int,
+) -> list[str]:
+    """Ordonne les params selon l'ordre d'apparition dans les setups."""
+    ordered: list[str] = []
+    for i in range(index + 1):
+        for setup_src in assignments.get(i, []):
+            for name in extract_param_names_ordered(setup_src):
+                if name in params and name not in ordered:
+                    ordered.append(name)
+    return ordered
 
 def _compute_params_for_region(
     region: Any,
@@ -151,63 +186,30 @@ def _compute_params_for_region(
     index: int,
     assignments: dict[int, list[str]],
 ) -> list[str]:
-    """
-    Calcule la liste des paramètres à passer à un helper.
+    """Calcule la liste des paramètres à passer à un helper."""
+    # 1. Noms bound par les setups remontés
+    remonted_names = _collect_remonted_names(assignments, index)
 
-    Règles (#29-ter) :
-        1. Noms bound par les setups REMONTÉS dans la fonction
-           principale (attribués à cette région OU à une région
-           antérieure).
-        2. Intersection avec les noms UTILISÉS (Load) par le corps
-           de la région, EN EXCLUANT le setup propre s'il est remonté.
-        3. Exclusion des noms définis localement dans la région
-           (setup propre NON remonté).
-        4. Exclusion de `self`, `cls`, builtins.
+    # 2. Setup propre remonté ?
+    setup_removed = _is_setup_removed(region, pattern)
 
-    Returns:
-        Liste ordonnée des noms de paramètres.
-    """
-    # 1. Noms bound par les setups remontés (avant ou dans cette région)
-    remonted_names: set[str] = set()
-    for i in range(index + 1):
-        for setup_src in assignments.get(i, []):
-            remonted_names |= extract_param_names(setup_src)
-
-    # 2. Déterminer si le setup propre a été remonté
-    all_remonted = _all_remonted_setups(pattern)
-    setup_removed = (
-        bool(region.setup_source)
-        and region.setup_source in all_remonted
-    )
-
-    # 3. Noms utilisés par la région (guards + setup propre SI non remonté)
+    # 3. Noms utilisés par la région
     used_names = region_used_names(region, setup_removed=setup_removed)
 
-    # 4. Noms définis localement par le setup propre (si NON remonté)
-    locally_bound: set[str] = set()
-    if region.setup_source and not setup_removed:
-        locally_bound = extract_param_names(region.setup_source)
+    # 4. Noms définis localement
+    locally_bound = _collect_locally_bound(region, setup_removed)
 
-    # 5. Paramètres = (used ∩ remonted) - locally_bound - self/cls/builtins
+    # 5. Params = (used ∩ remonted) - locally_bound - self/cls/builtins
     params = (used_names & remonted_names) - locally_bound
     params -= {"self", "cls"}
     params -= set(dir(builtins))
 
-    # 6. Ordonner selon l'ordre d'apparition dans les setups remontés
-    ordered: list[str] = []
-    for i in range(index + 1):
-        for setup_src in assignments.get(i, []):
-            for name in extract_param_names_ordered(setup_src):
-                if name in params and name not in ordered:
-                    ordered.append(name)
-
-    return ordered
-
+    # 6. Ordonner
+    return _order_params(params, assignments, index)
 
 # ---------------------------------------------------------------------------
 # RENDU
 # ---------------------------------------------------------------------------
-
 
 def _render_region_main(
     pattern: FunctionPattern,
@@ -241,7 +243,6 @@ def _render_region_main(
     lines.append(f"{indent}{INDENT}return True")
     return lines
 
-
 def _append_source_block(
     lines: list[str],
     source: str,
@@ -251,7 +252,6 @@ def _append_source_block(
     for src_line in source.splitlines():
         if src_line.strip():
             lines.append(f"{indent}{INDENT}{src_line}")
-
 
 def _render_one_region(
     region: Any,

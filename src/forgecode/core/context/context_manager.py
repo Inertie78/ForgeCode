@@ -11,6 +11,12 @@ instantiate (e.g. missing optional dependency like
 sentence-transformers), it falls back to simpler strategies
 down to `lexical`, logging a single WARNING at startup.
 
+Session tracking (for UI observability):
+    - `session_files`: list of files that have been loaded (deduplicated,
+      in order of first appearance)
+    - `session_tokens`: cumulative estimated token count across all
+      build_context() calls in this session
+
 See Bloc 6, decisions D-CTX-1 to D-CTX-10.
 """
 
@@ -76,6 +82,10 @@ class ContextManager:
     The `score` is the ranking score from the active strategy.
     `is_summarized` is True when `content` is a summary produced
     by the summarizer (the full file exceeded the budget).
+
+    Session tracking attributes (read-only for UI):
+        session_files  : list[str] — files loaded, deduplicated, in order
+        session_tokens : int       — cumulative estimated tokens
     """
 
     _PYTHON_PATH_PATTERN = re.compile(r"[\w/.-]+\.py")
@@ -115,6 +125,12 @@ class ContextManager:
         self.summarizer = summarizer or ContextSummarizer()
 
         self._ranker: FileRanker = self._build_ranker_with_fallback()
+
+        # ------------------------------------------------------------------
+        # SESSION TRACKING (for UI observability)
+        # ------------------------------------------------------------------
+        self.session_files: list[str] = []
+        self.session_tokens: int = 0
 
     # ------------------------------------------------------------------
     # Ranker construction (D-CTX-9: graceful fallback)
@@ -248,15 +264,67 @@ class ContextManager:
         ]
 
     # ------------------------------------------------------------------
+    # Session tracking
+    # ------------------------------------------------------------------
+
+    def _record_session_load(
+        self,
+        context_files: list[dict[str, Any]],
+    ) -> None:
+        """Record loaded files + estimated tokens in session stats.
+
+        - session_files: deduplicated, order of first appearance
+        - session_tokens: cumulative (len(content) // 4, common heuristic)
+
+        Never raises: tracking must not break build_context.
+        """
+        try:
+            for cf in context_files:
+                path = cf.get("path")
+                if not path:
+                    continue
+                if path not in self.session_files:
+                    self.session_files.append(path)
+
+                content = cf.get("content", "") or ""
+                self.session_tokens += max(1, len(content) // 4)
+        except Exception:  # noqa: BLE001
+            self._logger.debug(
+                "ContextManager: session tracking failed (non-fatal)",
+                exc_info=True,
+            )
+
+    def reset_session(self) -> None:
+        """Reset session stats (files + tokens). Idempotent."""
+        self.session_files = []
+        self.session_tokens = 0
+
+    def get_session_stats(self) -> dict[str, Any]:
+        """Return session stats (files + tokens) for UI consumers."""
+        return {
+            "files": list(self.session_files),
+            "tokens": self.session_tokens,
+        }
+
+    # ------------------------------------------------------------------
     # Public API
     # ------------------------------------------------------------------
 
     async def build_context(self, query: str) -> list[dict[str, Any]]:
-        """Build the relevant context for a query."""
+        """Build the relevant context for a query.
+
+        Side effect: records loaded files and estimated tokens in
+        `session_files` / `session_tokens` for UI observability.
+        """
         files = self._scan_files()
 
         direct_matches = self._find_direct_matches(files, query)
         if direct_matches:
-            return self._read_matches(direct_matches)
+            result = self._read_matches(direct_matches)
+        else:
+            result = self._build_scored_context(files, query)
 
-        return self._build_scored_context(files, query)
+        # Record for UI (best-effort, never raises)
+        self._record_session_load(result)
+
+        return result

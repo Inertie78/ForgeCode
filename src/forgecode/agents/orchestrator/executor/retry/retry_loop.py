@@ -7,15 +7,18 @@ Responsabilité unique : exécuter un plan avec retry
 lorsqu'un fix a été appliqué par le DebuggerAgent,
 et vérifier que le fix est effectif avant de considérer
 le plan comme réussi.
+
+Publie les events STEP_STARTED / STEP_COMPLETED / STEP_FAILED
+sur l'AgentEventBus (si fourni).
 """
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from forgecode.core.logger import LoggerManager
 
-from ..logger import log_step_result
+from ..logger import log_step, log_step_result
 from ..step.executor import execute_step
 from ..step.post_handler import handle_post_step
 from ..step.preparer import prepare_step
@@ -35,6 +38,9 @@ from .step_outcomes import (
 from .types import AttemptResult, StepOutcome
 from .verification import verify_fix
 
+if TYPE_CHECKING:
+    from forgecode.agents.orchestrator.events.bus import AgentEventBus
+
 
 logger = LoggerManager.get_logger(__name__)
 
@@ -50,6 +56,7 @@ async def run_plan_with_retry(
     exec_ctx: Any,
     steps: list[dict[str, Any]],
     snapshot: dict[str, bytes],
+    bus: "AgentEventBus | None" = None,
 ) -> tuple[Any, dict[str, Any]]:
     """
     Exécute un plan avec retry et vérification des fixes.
@@ -61,6 +68,7 @@ async def run_plan_with_retry(
         exec_ctx: ExecutionContext
         steps: Liste des steps
         snapshot: Snapshot initial du workspace
+        bus: AgentEventBus optionnel pour publier les events
 
     Returns:
         (result, meta)
@@ -87,6 +95,7 @@ async def run_plan_with_retry(
                 step,
                 exec_ctx,
                 snapshot,
+                bus=bus,
             )
 
             if step_outcome.is_terminal:
@@ -138,6 +147,7 @@ async def _execute_single_step(
     step: dict[str, Any],
     exec_ctx: Any,
     snapshot: dict[str, bytes],
+    bus: "AgentEventBus | None" = None,
 ) -> StepOutcome:
     """
     Exécute un step individuel et retourne son outcome.
@@ -145,7 +155,9 @@ async def _execute_single_step(
     Gère :
         - validation
         - préparation
+        - logging STEP_STARTED (bus)
         - exécution + exception
+        - logging STEP_COMPLETED / STEP_FAILED (bus)
         - échec edit
         - erreur technique
         - post-traitement
@@ -161,7 +173,10 @@ async def _execute_single_step(
         )
 
     # PREPARE
-    step_type, _ = prepare_step(step, exec_ctx)
+    step_type, tool_name = prepare_step(step, exec_ctx)
+
+    # LOG STEP STARTED (bus)
+    log_step(step_type, tool_name, step, bus=bus)
 
     # EXECUTE (avec gestion d'exception)
     try:
@@ -173,6 +188,7 @@ async def _execute_single_step(
             exec_ctx,
         )
     except Exception as exc:
+        log_step_result(step_type, str(exc), bus=bus, success=False)
         return await handle_step_exception(
             exc,
             step_type,
@@ -183,7 +199,10 @@ async def _execute_single_step(
 
     # STORE RESULT
     ctx.last_result = result
-    log_step_result(step_type, result)
+
+    # Détecter succès/échec pour le bus
+    success = _is_step_successful(result)
+    log_step_result(step_type, result, bus=bus, success=success, step=step)
 
     # EDIT FAILURE → STOP IMMEDIATELY
     if step_type in EDIT_STEP_TYPES:
@@ -227,6 +246,18 @@ async def _execute_single_step(
         )
 
     return StepOutcome(result=result)
+
+
+def _is_step_successful(result: Any) -> bool:
+    """Détermine si un step a réussi (pour le bus)."""
+    if result is None:
+        return False
+    if isinstance(result, dict):
+        if result.get("success") is False:
+            return False
+        if result.get("error"):
+            return False
+    return True
 
 
 # ---------------------------------------------------------------------------

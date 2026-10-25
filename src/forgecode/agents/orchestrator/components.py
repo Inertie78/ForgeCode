@@ -11,6 +11,7 @@ from forgecode.memory.manager import MemoryManager
 from forgecode.agents.orchestrator.agent_factory import AgentFactory
 from forgecode.agents.orchestrator.backup_manager import FileBackupManager
 from forgecode.agents.orchestrator.context_factory import ContextFactory
+from forgecode.agents.orchestrator.events.bus import AgentEventBus
 from forgecode.agents.orchestrator.patch_pipeline import PatchPipeline
 from forgecode.agents.orchestrator.tool_registry import ToolRegistry
 
@@ -20,6 +21,7 @@ from .config import OrchestratorConfig
 class OrchestratorComponents:
     """
     Regroupe tous les composants lourds de l'orchestrateur :
+        - event bus (observabilité)
         - tools registry
         - patch pipeline
         - backup manager
@@ -36,6 +38,9 @@ class OrchestratorComponents:
         self._logger = LoggerManager.get_logger(self.__class__.__name__)
         self.config = config
         self.runtime_settings = runtime_settings
+
+        # Event bus — créé EN PREMIER car les composants publient dessus
+        self.event_bus = AgentEventBus()
 
         # Core
         self.memory = self._build_memory()
@@ -81,25 +86,11 @@ class OrchestratorComponents:
         )
 
     def _resolve_default_llm(self) -> Any:
-        """
-        Résout le LLM par défaut pour les outils (ToolRegistry).
-
-        IMPORTANT : ne charge PAS le modèle eagerly. On retourne un
-        LazyLLM qui chargera à la première utilisation. Sans ça, le
-        LlamaCppLLM est chargé au build_orchestrator, puis évincé par
-        le planner → l'outil garde une référence dangling → segfault.
-        """
-        # Cas 1 : LLM injecté explicitement (tests, usage direct)
+        """Résout le LLM par défaut pour les outils (LazyLLM)."""
         if self.config.llm is not None:
             return self.config.llm
-
-        # Cas 2 : pas de manager → rien à faire
         if self.config.model_manager is None:
             return None
-
-        # Cas 3 : manager → LazyLLM pour le rôle des outils
-        # On utilise le rôle 'coding' car c'est celui qui produit du
-        # code (l'outil generate_patch appelle un LLM codeur).
         try:
             return self._get_lazy_llm("coding")
         except Exception as exc:  # noqa: BLE001
@@ -109,30 +100,16 @@ class OrchestratorComponents:
             return None
 
     def _get_lazy_llm(self, role: str) -> Any:
-        """
-        Retourne un LazyLLM pour le rôle donné.
-
-        Note : _init_tools est appelé AVANT _build_agent_factory,
-        donc self.agent_factory n'existe pas encore à ce moment.
-        On utilise getattr() pour éviter l'AttributeError, et on
-        crée un proxy ad hoc. Le manager reste partagé, donc le
-        mono-instance fonctionne quand même (même modèle chargé).
-
-        Si la factory existe déjà (cas nominal hors init), on
-        utilise son cache pour partager le proxy.
-        """
-        # Essai 1 : factory déjà construite (partage du cache)
+        """Retourne un LazyLLM pour le rôle donné."""
         factory = getattr(self, "agent_factory", None)
         if factory is not None and hasattr(factory, "_llm_for"):
             return factory._llm_for(role)
 
-        # Essai 2 : création ad hoc (cas init avant factory)
         from forgecode.models.core.lazy_llm import LazyLLM
 
         config = self.config.model_manager.get_config_for_role(role)
         self._logger.info(
-            "🔍 [ToolRegistry] Using ad-hoc LazyLLM proxy "
-            "for role '%s'",
+            "🔍 [ToolRegistry] Using ad-hoc LazyLLM proxy for role '%s'",
             role,
         )
         return LazyLLM(
@@ -146,9 +123,6 @@ class OrchestratorComponents:
     # ------------------------------------------------------------------
 
     def _build_patch_pipeline(self) -> Any:
-        # `self.tools` est un ToolRegistry (créé par _init_tools).
-        # On extrait son dict interne pour `tools`, et on passe le
-        # ToolRegistry lui-même pour le quality gate (.execute()).
         tools_dict = (
             self.tools.tools
             if hasattr(self.tools, "tools")
@@ -156,7 +130,7 @@ class OrchestratorComponents:
         )
         return PatchPipeline(
             tools=tools_dict,
-            reviewer_strict=None,  # défini après create_reviewer_strict
+            reviewer_strict=None,  # injecté tardivement
             min_score=self.config.min_score,
             backup_manager=self.backup_manager,
             tool_registry=self.tools,
@@ -175,12 +149,10 @@ class OrchestratorComponents:
             min_score=self.config.min_score,
             model_manager=self.config.model_manager,
         )
-
         performance = self.runtime_settings.get("performance", {})
         factory.default_temperature = float(
             performance.get("default_temperature", 0.2)
         )
-
         return factory
 
     # ------------------------------------------------------------------
@@ -198,7 +170,6 @@ class OrchestratorComponents:
         reviewer_strict = factory.create_reviewer_strict()
         architect = self.config.architect or factory.create_architect()
 
-        # Injection tardive dans le patch pipeline
         self.patch_pipeline.reviewer_strict = reviewer_strict
 
         return {
@@ -216,7 +187,4 @@ class OrchestratorComponents:
     # ------------------------------------------------------------------
 
     def _build_context_factory(self) -> Any:
-        factory = ContextFactory(
-            self.context_manager.workspace_root
-        )
-        return factory
+        return ContextFactory(self.context_manager.workspace_root)

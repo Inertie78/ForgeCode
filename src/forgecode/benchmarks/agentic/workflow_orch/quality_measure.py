@@ -28,45 +28,27 @@ logger = LoggerManager.get_logger(__name__)
 # API PUBLIQUE
 # ---------------------------------------------------------------------------
 
-
-async def measure_quality(
-    tools: Any,
-    workspace: Path,
+def _filter_existing_py_files(
     files: list[str],
-) -> tuple[Optional[float], Optional[str]]:
-    """
-    Mesure pylint (score moyen) et xenon (rang max) sur une liste
-    de fichiers dans le workspace.
-
-    Args:
-        tools: gestionnaire de tools de l'orchestrateur (avec .get).
-        workspace: racine du workspace.
-        files: liste de chemins relatifs (.py).
-
-    Returns:
-        (pylint_score_moyen, xenon_rank_max) — (None, None) si aucun
-        fichier mesurable.
-    """
-    if not files:
-        return None, None
-
-    existing = [
+    workspace: Path,
+) -> list[str]:
+    """Filtre les fichiers .py qui existent réellement."""
+    return [
         f for f in files
         if f.endswith(".py") and (workspace / f).exists()
     ]
-    if not existing:
-        logger.debug(
-            "📊 [Quality] Aucun fichier existant parmi %s", files,
-        )
-        return None, None
 
-    pylint_tool = _get_tool(tools, "run_pylint")
-    xenon_tool = _get_tool(tools, "run_xenon")
 
+async def _collect_metrics(
+    files: list[str],
+    pylint_tool: Any,
+    xenon_tool: Any,
+) -> tuple[list[float], list[str]]:
+    """Collecte les scores pylint et rangs xenon sur les fichiers."""
     pylint_scores: list[float] = []
     xenon_ranks: list[str] = []
 
-    for f in existing:
+    for f in files:
         if pylint_tool is not None:
             score = await _run_pylint(pylint_tool, f)
             if score is not None:
@@ -76,6 +58,32 @@ async def measure_quality(
             rank = await _run_xenon(xenon_tool, f)
             if rank is not None:
                 xenon_ranks.append(rank)
+
+    return pylint_scores, xenon_ranks
+
+
+async def measure_quality(
+    tools: Any,
+    workspace: Path,
+    files: list[str],
+) -> tuple[Optional[float], Optional[str]]:
+    """Mesure pylint (score moyen) et xenon (rang max)."""
+    if not files:
+        return None, None
+
+    existing = _filter_existing_py_files(files, workspace)
+    if not existing:
+        logger.debug(
+            "📊 [Quality] Aucun fichier existant parmi %s", files,
+        )
+        return None, None
+
+    pylint_tool = _get_tool(tools, "run_pylint")
+    xenon_tool = _get_tool(tools, "run_xenon")
+
+    pylint_scores, xenon_ranks = await _collect_metrics(
+        existing, pylint_tool, xenon_tool,
+    )
 
     pylint_avg: Optional[float] = None
     if pylint_scores:

@@ -10,7 +10,7 @@ et déléguer au retry loop.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from forgecode.core.logger import LoggerManager
 
@@ -40,10 +40,9 @@ from .retry.retry_loop import run_plan_with_retry
 from .snapshot.rollbacker import rollback_workspace
 from .snapshot.snapshotter import snapshot_workspace
 
+if TYPE_CHECKING:
+    from forgecode.agents.orchestrator.events.bus import AgentEventBus
 
-# ---------------------------------------------------------------------------
-# LOGGER
-# ---------------------------------------------------------------------------
 
 logger = LoggerManager.get_logger(__name__)
 
@@ -57,78 +56,36 @@ async def execute_plan(
     plan: Any,
     ctx: Any,
 ) -> tuple[Any, dict[str, Any]]:
-    """
-    Exécute un plan d'orchestration.
-
-    Règles importantes :
-        - un edit qui échoue ARRÊTE immédiatement le plan
-        - aucun review après un edit échoué
-        - aucun debugger après un edit échoué
-        - aucun retry automatique après un edit échoué
-        - rollback avant l'arrêt
-        - les erreurs techniques des autres steps peuvent
-          encore utiliser le mécanisme debugger/retry existant
-
-    Args:
-        orch: Orchestrateur
-        plan: Plan à exécuter
-        ctx: Contexte de l'agent
-
-    Returns:
-        (result, meta)
-    """
-    # ------------------------------------------------------
-    # CONTEXT
-    # ------------------------------------------------------
-
+    """..."""
     exec_ctx = ExecutionContext(orch)
     exec_ctx.plan = plan
 
-    # ------------------------------------------------------
+    # Extraire le bus une seule fois (None si absent → backward compat)
+    bus: "AgentEventBus | None" = getattr(orch, "event_bus", None)
+
     # INVALID PLAN
-    # ------------------------------------------------------
-
     if not isinstance(plan, dict):
-        return _handle_invalid_plan(plan, exec_ctx)
+        return _handle_invalid_plan(plan, exec_ctx, bus)
 
-    # ------------------------------------------------------
     # STEPS
-    # ------------------------------------------------------
-
     steps = plan.get("steps") or []
-
     if not isinstance(steps, list):
-        return _handle_invalid_steps(steps, exec_ctx)
+        return _handle_invalid_steps(steps, exec_ctx, bus)
 
-    # ------------------------------------------------------
     # DISPATCHER
-    # ------------------------------------------------------
-
-    from ..step_dispatcher import StepDispatcher    # ✅
+    from ..step_dispatcher import StepDispatcher
     dispatcher = StepDispatcher()
 
-    # ------------------------------------------------------
     # INITIAL SNAPSHOT
-    # ------------------------------------------------------
-
     snapshot = snapshot_workspace(ctx)
 
-    # ------------------------------------------------------
     # DEFAULT METADATA
-    # ------------------------------------------------------
-
     _initialize_metadata(exec_ctx)
 
-    # ------------------------------------------------------
-    # LOG START
-    # ------------------------------------------------------
+    # LOG START (avec bus)
+    log_start(len(steps), plan, bus=bus)
 
-    log_start(len(steps), plan)
-
-    # ------------------------------------------------------
-    # RETRY LOOP
-    # ------------------------------------------------------
-
+    # RETRY LOOP (transmet le bus)
     try:
         result, meta = await run_plan_with_retry(
             orch,
@@ -137,77 +94,55 @@ async def execute_plan(
             exec_ctx,
             steps,
             snapshot,
+            bus=bus,
         )
-
     except Exception:
-        logger.exception(
-            "💥 [EXECUTOR] Fatal error in retry loop"
-        )
-
-        # Rollback de sécurité
+        logger.exception("💥 [EXECUTOR] Fatal error in retry loop")
         rollback_ok = rollback_workspace(snapshot, ctx)
         exec_ctx.meta[META_ROLLBACK_KEY] = rollback_ok
-
         raise
 
-    # ------------------------------------------------------
     # FINAL ROLLBACK CHECK
-    # ------------------------------------------------------
-    #
-    # Le retry_loop retourne toujours un résultat final.
-    # On vérifie si le plan a été marqué comme réussi
-    # via les flags de vérification.
-    # ------------------------------------------------------
-
     plan_successful = _is_plan_successful(meta, result)
 
     if not plan_successful:
-        logger.warning(
-            "⚠️ [EXECUTOR] Plan failed - rolling back workspace"
-        )
+        logger.warning("⚠️ [EXECUTOR] Plan failed - rolling back workspace")
         rollback_ok = rollback_workspace(snapshot, ctx)
         meta[META_ROLLBACK_KEY] = rollback_ok
 
         if rollback_ok:
-            logger.info(
-                "🔍 [EXECUTOR] Workspace rollback completed: success=True"
-            )
+            logger.info("🔍 [EXECUTOR] Workspace rollback completed: success=True")
         else:
-            logger.error(
-                "🚨 [EXECUTOR] Workspace rollback FAILED"
-            )
+            logger.error("🚨 [EXECUTOR] Workspace rollback FAILED")
     else:
-        logger.info(
-            "🔍 [EXECUTOR] Plan successful - keeping workspace changes"
-        )
+        logger.info("🔍 [EXECUTOR] Plan successful - keeping workspace changes")
 
-    log_complete(result, meta)
+    log_complete(result, meta, bus=bus)
 
     return result, meta
 
 
 # ---------------------------------------------------------------------------
-# HELPERS - INVALID INPUT
+# HELPERS — INVALID INPUT
 # ---------------------------------------------------------------------------
 
 def _handle_invalid_plan(
     plan: Any,
     exec_ctx: Any,
+    bus: "AgentEventBus | None" = None,
 ) -> tuple[Any, dict[str, Any]]:
-    """Gère un plan invalide."""
     logger.error(
         "🚨 [EXECUTOR] Invalid plan: expected dict, got %s",
         type(plan).__name__,
     )
-
-    exec_ctx.meta[META_TIMELINE_KEY].append(
-        "[Error] Invalid plan format"
-    )
+    exec_ctx.meta[META_TIMELINE_KEY].append("[Error] Invalid plan format")
     exec_ctx.meta[META_ERRORS_DETECTED_KEY] = 1
     exec_ctx.meta[META_ROLLBACK_KEY] = False
     exec_ctx.meta[META_DEBUGGER_INVOKED_KEY] = False
     exec_ctx.meta[META_DEBUGGER_FIX_APPLIED_KEY] = False
     exec_ctx.meta[META_RETRY_COUNT_KEY] = 0
+
+    _publish_failure(bus, "Invalid plan format")
 
     result = {
         "success": False,
@@ -215,28 +150,26 @@ def _handle_invalid_plan(
         "error_type": ERROR_TYPE_INVALID_PLAN,
         "execution_stopped": True,
     }
-
     return result, exec_ctx.meta
 
 
 def _handle_invalid_steps(
     steps: Any,
     exec_ctx: Any,
+    bus: "AgentEventBus | None" = None,
 ) -> tuple[Any, dict[str, Any]]:
-    """Gère des steps invalides."""
     logger.error(
         "🚨 [EXECUTOR] Invalid steps: expected list, got %s",
         type(steps).__name__,
     )
-
-    exec_ctx.meta[META_TIMELINE_KEY].append(
-        "[Error] Invalid steps format"
-    )
+    exec_ctx.meta[META_TIMELINE_KEY].append("[Error] Invalid steps format")
     exec_ctx.meta[META_ERRORS_DETECTED_KEY] = 1
     exec_ctx.meta[META_ROLLBACK_KEY] = False
     exec_ctx.meta[META_DEBUGGER_INVOKED_KEY] = False
     exec_ctx.meta[META_DEBUGGER_FIX_APPLIED_KEY] = False
     exec_ctx.meta[META_RETRY_COUNT_KEY] = 0
+
+    _publish_failure(bus, "Invalid steps format")
 
     result = {
         "success": False,
@@ -244,16 +177,32 @@ def _handle_invalid_steps(
         "error_type": ERROR_TYPE_INVALID_STEPS,
         "execution_stopped": True,
     }
-
     return result, exec_ctx.meta
 
 
+def _publish_failure(bus: "AgentEventBus | None", error: str) -> None:
+    """Publie PLAN_FAILED sur le bus (si présent)."""
+    if bus is None:
+        return
+    try:
+        from forgecode.agents.orchestrator.events.bus import (
+            AgentEvent,
+            EventKind,
+        )
+        bus.publish_nowait(AgentEvent(
+            kind=EventKind.PLAN_FAILED,
+            agent="Executor",
+            data={"error": error},
+        ))
+    except Exception:  # noqa: BLE001
+        pass
+
+
 # ---------------------------------------------------------------------------
-# HELPERS - METADATA
+# HELPERS — METADATA & SUCCESS
 # ---------------------------------------------------------------------------
 
 def _initialize_metadata(exec_ctx: Any) -> None:
-    """Initialise les métadonnées par défaut."""
     defaults = {
         META_FIX_APPLIED_AND_SKIPPED_KEY: False,
         META_FIX_APPLIED_AND_VERIFIED_KEY: False,
@@ -270,44 +219,20 @@ def _initialize_metadata(exec_ctx: Any) -> None:
         META_RETRY_COUNT_KEY: 0,
         META_MAX_RETRIES_KEY: DEFAULT_MAX_RETRIES,
     }
-
     for key, value in defaults.items():
         exec_ctx.meta.setdefault(key, value)
 
 
-# ---------------------------------------------------------------------------
-# HELPERS - PLAN SUCCESS
-# ---------------------------------------------------------------------------
-
-def _is_plan_successful(
-    meta: dict[str, Any],
-    result: Any,
-) -> bool:
-    """
-    Détermine si le plan a réussi.
-
-    Un plan est considéré comme réussi si :
-        - le fix a été appliqué et vérifié
-        - OU le résultat final est un succès
-        - ET aucun échec terminal n'est présent
-    """
-    # Fix appliqué et vérifié
+def _is_plan_successful(meta: dict[str, Any], result: Any) -> bool:
     if meta.get(META_FIX_APPLIED_AND_VERIFIED_KEY):
         return True
-
-    # Échecs terminaux
     if meta.get(META_EDIT_FAILED_KEY):
         return False
-
     if meta.get(META_FIX_VERIFICATION_FAILED_KEY):
         return False
-
-    # Vérifier le résultat final
     if isinstance(result, dict):
         if result.get("execution_stopped"):
             return False
-
         if result.get("success") is False:
             return False
-
     return True
