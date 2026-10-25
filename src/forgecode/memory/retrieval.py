@@ -87,6 +87,10 @@ class VectorStoreProtocol(Protocol):
         """Nombre d'éléments."""
         ...
 
+    def list_ids(self) -> list[tuple[str, dict[str, Any]]]:
+        """Liste les ``(id, metadata)`` du store."""
+        ...
+
     def clear(self) -> None:
         """Vide le store."""
 
@@ -231,6 +235,14 @@ class MemoryRetriever:
         """
         self._ensure_store_available()
         return self._store.count()
+
+    def list_ids(self) -> list[tuple[str, dict[str, Any]]]:
+        """Liste les ``(id, metadata)`` du store (délègue au store).
+
+        Utile pour le CLI ``forge memory stats/prune``.
+        """
+        self._ensure_store_available()
+        return self._store.list_ids()
 
     # ------------------------------------------------------------------
     # INTERNES

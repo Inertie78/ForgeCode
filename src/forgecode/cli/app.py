@@ -10,6 +10,7 @@ Sous-commandes :
     - forge context-rank → benchmark de ranking de contexte (lexical/bm25/sbert/hybrid)
     - forge config       → configuration active
     - forge version      → version
+    - forge memory       → mémoire long-terme (stats/search/prune/clear/download-model)
 """
 
 from __future__ import annotations
@@ -20,6 +21,7 @@ from forgecode.cli.commands import benchmark as cmd_benchmark
 from forgecode.cli.commands import chat as cmd_chat
 from forgecode.cli.commands import config as cmd_config
 from forgecode.cli.commands import context_rank as cmd_context_rank
+from forgecode.cli.commands import memory as cmd_memory
 from forgecode.cli.commands import rank as cmd_rank
 from forgecode.cli.commands import version as cmd_version
 
@@ -68,6 +70,7 @@ app.command(name="config", help="Affiche la configuration active.")(cmd_config.c
 
 app.command(name="version", help="Affiche la version de ForgeCode.")(cmd_version.version)
 
+app.add_typer(cmd_memory.memory_app, name="memory")
 
 def main() -> int:
     """Point d'entrée console (utilisé par ``[project.scripts]``)."""

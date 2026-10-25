@@ -25,6 +25,8 @@ Décisions structurantes (voir ``docs/suivi/bloc_7/chantier_2.md``) :
   ``MemoryManager`` (chantier 4).
 - **D-VS-8** : extra ``[vector]`` séparé de ``[semantic]``.
 - **D-VS-9** : ``clear()`` supprime et recrée la collection.
+- **D-VS-10** : ``list_ids()`` ajouté (bloc 7, chantier 4) pour
+  ``forge memory stats/prune``. Ne charge pas les vecteurs.
 """
 
 from __future__ import annotations

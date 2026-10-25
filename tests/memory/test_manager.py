@@ -63,6 +63,9 @@ class FakeStore:
     def count(self) -> int:
         return len(self._items)
 
+    def list_ids(self) -> list[tuple[str, dict[str, Any]]]:
+        return [(i, meta) for i, (_, meta) in self._items.items()]
+
     def search(self, vector: np.ndarray, top_k: int = 5):
         return []
 
