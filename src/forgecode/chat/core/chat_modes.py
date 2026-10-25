@@ -6,30 +6,33 @@ from forgecode.agents.orchestrator.base import AgentOrchestrator
 from forgecode.chat.runtime.streaming import StreamRenderer
 
 
-async def handle_auto_mode(
-    user_input,
-    renderer,
-    ui_state,
-    ctx,
-    model_manager,
-):
+async def handle_auto_mode(user_input, renderer, ui_state, ctx, model_manager):
     """Handle /auto mode: run the orchestrator and update UI."""
-    model_name = model_manager.get_current()
-    model = model_manager.get(model_name)
 
-    orchestrator = AgentOrchestrator(
-        llm=model,
-        memory=ctx.memory,
-        workspace_root=ctx.workspace_root,
-        min_score=80,
-        model_manager=model_manager,
-    )
+    # Réutiliser l'orchestrateur partagé du contexte (créé dans chat_loop).
+    # Fallback : en construire un si absent (tests, appels isolés).
+    orchestrator = getattr(ctx, "orchestrator", None)
+    if orchestrator is None:
+        model_name = model_manager.get_current()
+        model = model_manager.get(model_name)
+
+        memory = getattr(ctx, "memory", None)
+        if memory is None:
+            from forgecode.memory.manager import MemoryManager
+            memory = MemoryManager().get_memory()
+
+        orchestrator = AgentOrchestrator(
+            llm=model,
+            memory=memory,
+            workspace_root=ctx.workspace_root,
+            min_score=80,
+            model_manager=model_manager,
+        )
 
     ui_state.status.mode = "auto"
     ui_state.status.agent = "Orchestrator"
     ui_state.status.step += 1
 
-    # Run via orchestrator (uses PlannerAgent internally)
     result = await orchestrator.handle(user_input)
 
     text = result if isinstance(result, str) else str(result)

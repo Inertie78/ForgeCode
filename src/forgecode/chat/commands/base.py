@@ -26,6 +26,7 @@ class CLIContext:
     orchestrator: Any | None = None
 
     workspace_root: str = "workspace"
+    memory: Any | None = None   # ← AJOUTER
 
     @classmethod
     def create(
@@ -34,6 +35,7 @@ class CLIContext:
         model_manager: Any | None = None,
         workspace_root: str = "workspace",
         orchestrator: Any | None = None,
+        memory: Any | None = None,
     ) -> "CLIContext":
         ctx = cls(
             console=None,
@@ -41,6 +43,7 @@ class CLIContext:
             model_manager=model_manager,
             workspace_root=workspace_root,
             orchestrator=orchestrator,
+            memory=memory,
         )
 
         ctx.console = ForgeConsole.create(ctx)

@@ -9,6 +9,8 @@ from forgecode.chat.commands.base import CLIContext
 from forgecode.chat.runtime.router import CommandRouter
 from forgecode.chat.ui.renderer import ChatRenderer
 from ..core.input_utils import smart_input
+from forgecode.agents.orchestrator.base import AgentOrchestrator
+from forgecode.memory.manager import MemoryManager
 from ..core.chat_modes import handle_auto_mode, handle_normal_mode
 from ..ui.state_factory import (
     build_ui_state,
@@ -32,11 +34,17 @@ logger = LoggerManager.get_logger(__name__)
 async def _refresh_all(ui_state, ctx) -> None:
     """Rafraîchit tous les panneaux dépendants de la mémoire agentique."""
     orch = getattr(ctx, "orchestrator", None)
-
-    if orch is None or not hasattr(orch, "memory"):
+    if orch is None:
         return
 
-    events = await orch.memory.get_events()
+    mem = getattr(orch, "memory", None)
+    if mem is None:
+        components = getattr(orch, "components", None)
+        mem = getattr(components, "memory", None)
+    if mem is None:
+        return
+
+    events = await mem.get_events()
 
     refresh_memory_and_timeline(ui_state, events)
     refresh_tools_panel(ui_state, events)
@@ -149,13 +157,28 @@ async def interactive_chat(auto: bool = False) -> None:
 
     renderer = ChatRenderer(None)
 
-    model_manager = load_models_from_config(
-        "config/models.json"
+    model_manager = load_models_from_config("config/models.json")
+
+    # --- Mémoire + orchestrateur partagés (source de vérité unique) ---
+    memory = MemoryManager().get_memory()
+
+    model_name = model_manager.get_current()
+    model = model_manager.get(model_name)
+
+    orchestrator = AgentOrchestrator(
+        llm=model,
+        memory=memory,
+        workspace_root="workspace",
+        min_score=80,
+        model_manager=model_manager,
     )
 
     ctx = CLIContext.create(
         renderer=renderer,
         model_manager=model_manager,
+        workspace_root="workspace",
+        orchestrator=orchestrator,
+        memory=memory,                # ← injecté
     )
 
     if ctx.console is None:
