@@ -3,8 +3,12 @@
 """
 Préparation d'un step avant exécution.
 
-Responsabilité unique : logger le step et mettre à jour
-les métadonnées (timeline, tools_used, last_tool).
+Responsabilité unique : mettre à jour les métadonnées du step
+(timeline, tools_used, last_tool) et retourner (step_type, tool_name).
+
+Note : le logging (`log_step`) et la publication d'events sur
+`AgentEventBus` sont faits par `retry_loop._execute_single_step`,
+qui a accès au bus. Ne pas logger ici pour éviter les doublons.
 """
 
 from __future__ import annotations
@@ -16,7 +20,6 @@ from ..constants import (
     META_TIMELINE_KEY,
     META_TOOLS_USED_KEY,
 )
-from ..logger import log_step
 
 
 # ---------------------------------------------------------------------------
@@ -40,7 +43,8 @@ def prepare_step(
     step_type = _extract_step_type(step)
     tool_name = _extract_tool_name(step)
 
-    log_step(step_type, tool_name, step)
+    # ⚠️ PAS de log_step ici : déjà fait par retry_loop (avec bus).
+    # Sinon → doublon dans les logs console.
 
     _append_timeline(step_type, tool_name, exec_ctx)
     _record_tool_usage(tool_name, exec_ctx)
@@ -74,7 +78,7 @@ def _append_timeline(
     tool_name: str | None,
     exec_ctx: Any,
 ) -> None:
-    """Ajoute une entrée à la timeline."""
+    """Ajoute une entrée à la timeline (exec_ctx.meta)."""
     exec_ctx.meta.setdefault(
         META_TIMELINE_KEY,
         [],
