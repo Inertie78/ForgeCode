@@ -308,6 +308,34 @@ class VectorStore:
             metadata=dict(metadata) if metadata is not None else {},
         )
 
+    def list_ids(self) -> list[tuple[str, dict[str, Any]]]:
+        """Liste tous les ``(id, metadata)`` du store.
+
+        Utile pour ``prune`` / ``stats``. **Ne retourne pas les
+        vecteurs** (coûteux et inutiles pour l'inspection).
+
+        Returns:
+            Liste de ``(id, metadata)`` triée par id croissant
+            (déterministe).
+
+        Raises:
+            RuntimeError: si ChromaDB absent (factory par défaut).
+        """
+        collection = self._ensure_collection()
+
+        result = collection.get(include=["metadatas"])
+
+        ids = result.get("ids", [])
+        metadatas = result.get("metadatas", [None] * len(ids))
+
+        pairs: list[tuple[str, dict[str, Any]]] = []
+        for item_id, meta in zip(ids, metadatas):
+            metadata = dict(meta) if meta is not None else {}
+            pairs.append((item_id, metadata))
+
+        pairs.sort(key=lambda x: x[0])
+        return pairs
+
     def count(self) -> int:
         """Nombre d'éléments dans la collection.
 

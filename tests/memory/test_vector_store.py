@@ -90,18 +90,15 @@ class FakeCollection:
     def get(
         self,
         *,
-        ids: list[str],
+        ids: list[str] | None = None,
         include: list[str] | None = None,
     ) -> dict[str, Any]:
-        found_ids: list[str] = []
-        found_metas: list[dict[str, Any]] = []
-        for item_id in ids:
-            if item_id in self._items:
-                found_ids.append(item_id)
-                found_metas.append(self._items[item_id][1])
+        target_ids = list(self._items.keys()) if ids is None else [
+            i for i in ids if i in self._items
+        ]
         return {
-            "ids": found_ids,
-            "metadatas": found_metas if found_metas else [],
+            "ids": target_ids,
+            "metadatas": [self._items[i][1] for i in target_ids],
         }
 
     def count(self) -> int:
@@ -289,6 +286,21 @@ def test_clear_empties_store(store: VectorStore, fake_client: FakeClient) -> Non
 def test_similarity_property() -> None:
     hit = SearchHit(id="x", distance=0.25, metadata={})
     assert hit.similarity == pytest.approx(0.75)
+
+def test_list_ids_returns_sorted_pairs(store: VectorStore) -> None:
+    store.add("b", _rand_vector(seed=1), {"k": "vb"})
+    store.add("a", _rand_vector(seed=2), {"k": "va"})
+    store.add("c", _rand_vector(seed=3), {"k": "vc"})
+
+    pairs = store.list_ids()
+
+    assert [p[0] for p in pairs] == ["a", "b", "c"]
+    assert all(isinstance(p[1], dict) for p in pairs)
+    assert pairs[0][1]["k"] == "va"
+
+
+def test_list_ids_on_empty_store(store: VectorStore) -> None:
+    assert store.list_ids() == []
 
 
 # ----------------------------------------------------------------------
