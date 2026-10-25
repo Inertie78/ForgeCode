@@ -14,24 +14,24 @@
         "response_format": "json",
         "tags": ["planner", "json"],
         "heavy": true,
-        "notes": "Partagé avec coding_qwen7b et architect_qwen14b (dette technique assumée Phase 1)"
+        "notes": "Partagé avec coding_qwen14b et architect_qwen14b (dette technique assumée Phase 1)"
       }
     },
 
     {
-      "name": "coding_qwen7b",
+      "name": "coding_qwen14b",
       "backend": "ollama",
       "model_name": "qwen2.5-coder:14b-instruct-q4_K_M",
       "role": "coding",
       "tier": "core",
       "temperature": 0.0,
-      "max_tokens": 2048,
+      "max_tokens": 4096,
       "extra": {
-        "description": "Qwen 2.5 Coder 7B — référence bench (0.881, 13/13, 18.1 Wh).",
+        "description": "Qwen 2.5 Coder 14B — modèle codeur principal (patches complets, fichiers longs).",
         "api_url": "http://localhost:11434",
         "tags": ["coding", "reasoning"],
         "heavy": false,
-        "notes": "D-RANK-5 : score 0.881 identique au 32b pour 2.6× moins d'énergie. Recommandé."
+        "notes": "Upgradé de 7B à 14B (max_tokens 2048→4096) pour éviter les fragments au lieu de fichiers complets sur generate_patch_from_instructions."
       }
     },
 
@@ -53,7 +53,7 @@
     },
 
     {
-      "name": "reasoning_light_qwen7b",
+      "name": "reasoning_light_deepseek7b",
       "backend": "ollama",
       "model_name": "deepseek-r1:7b",
       "role": "reasoning_light",
