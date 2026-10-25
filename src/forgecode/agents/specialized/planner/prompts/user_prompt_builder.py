@@ -114,29 +114,37 @@ def _build_header(
 # ---------------------------------------------------------------------------
 
 def _build_critical_rules() -> str:
-    """Construit les règles critiques."""
+    """Construit les règles critiques.
+
+    IMPORTANT : depuis la refonte 2026-10, les règles interdisent
+    formellement ``generate_patch_from_instructions`` sur un fichier
+    existant. Le LLM local (coding_qwen32b) ne respecte pas le
+    contrat "renvoie un diff" : il renvoie un fragment de code, ce
+    qui produit un patch inversé ou un fichier vide.
+
+    La règle unique est donc : ``write_file`` avec le contenu
+    COMPLET pour toute création ET toute modification.
+    """
     return (
         "CRITICAL RULES:\n"
         "1. NEVER use both 'write_file' AND "
         "'generate_patch_from_instructions' on the same file.\n"
         "2. Choose ONE method per file:\n"
-        "   - Use 'write_file' ONLY for CREATING new files "
-        "or COMPLETELY REPLACING existing content.\n"
+        "   - Use 'write_file' for CREATING new files AND for "
+        "MODIFYING existing files. You MUST provide the FULL new "
+        "content in 'new_content' (every line, imports included).\n"
         "   - Use 'apply_patch' ONLY when a UNIFIED DIFF is "
         "already known and provided in the 'patch' field.\n"
-        "   - Use 'generate_patch_from_instructions' to MODIFY "
-        "an existing file when you don't have the exact diff.\n"
         "   - Use 'ast_edit' for STRUCTURAL changes "
         "(rename, delete, extract functions, etc.).\n"
-        "3. If the user asks to 'apply the patch to FILE' "
-        "WITHOUT providing the diff, you MUST:\n"
-        "   a) first read the target file with 'read_file'\n"
-        "   b) then use 'generate_patch_from_instructions' "
-        "with clear instructions describing the intended change.\n"
-        "   NEVER use 'apply_patch' when no diff is available.\n"
+        "3. NEVER use 'generate_patch_from_instructions'. "
+        "This tool is DEPRECATED. The local LLM cannot reliably "
+        "produce unified diffs, and its output is rejected by the "
+        "pipeline.\n"
         "4. If a file already exists and you want to modify it, "
-        "use 'generate_patch_from_instructions' or 'ast_edit', "
-        "not 'write_file'.\n"
+        "use 'write_file' with the COMPLETE new content. "
+        "DO NOT use 'generate_patch_from_instructions', DO NOT use "
+        "'apply_patch' unless you have an explicit diff.\n"
         "5. For new files, use 'write_file' with 'new_content'.\n"
         "6. ALWAYS start your plan with a 'list' or 'search' step "
         "to discover available files. Never assume a file exists.\n"
@@ -154,48 +162,52 @@ def _build_critical_rules() -> str:
 # ---------------------------------------------------------------------------
 
 def _build_tool_rules() -> str:
-    """Construit les règles de sélection d'outils."""
+    """Construit les règles de sélection d'outils.
+
+    ``generate_patch_from_instructions`` est retiré de la liste des
+    outils recommandés. Il est mentionné uniquement pour être
+    interdit (règle 3).
+    """
     return (
         "TOOL SELECTION RULES:\n"
         "1. Use 'write_file' to CREATE new files "
         "(requires 'new_content')\n"
-        "2. Use 'apply_patch' ONLY to APPLY an already-known "
+        "2. Use 'write_file' to MODIFY existing files "
+        "(requires 'new_content' with the COMPLETE new content)\n"
+        "3. Use 'apply_patch' ONLY to APPLY an already-known "
         "unified diff (requires 'patch' with the diff body)\n"
-        "3. Use 'generate_patch_from_instructions' to MODIFY "
-        "existing files (requires 'instructions')\n"
-        "4. Use 'edit_file' to MODIFY existing files with full "
-        "content (requires 'new_content')\n"
-        "5. Use 'ast_edit' for STRUCTURAL changes or EXTRACTION "
+        "4. Use 'ast_edit' for STRUCTURAL changes or EXTRACTION "
         "(rename, delete, insert, extract_functions, find_symbol, "
         "code_mapper, replace_body)\n"
-        "6. Use 'list_files' to LIST files in a directory "
+        "5. Use 'list_files' to LIST files in a directory "
         "(type 'list')\n"
-        "7. Use 'search_in_files' to SEARCH for text in files "
+        "6. Use 'search_in_files' to SEARCH for text in files "
         "(type 'search')\n"
-        "8. Use 'create_directory' to CREATE a directory "
+        "7. Use 'create_directory' to CREATE a directory "
         "(type 'edit')\n"
-        "9. Use 'delete_file' to DELETE a file (type 'edit')\n"
-        "10. Use 'summarize_project' to SUMMARIZE the project "
+        "8. Use 'delete_file' to DELETE a file (type 'edit')\n"
+        "9. Use 'summarize_project' to SUMMARIZE the project "
         "(type 'edit')\n"
-        "11. Use 'analyze_dependencies' to ANALYZE dependencies "
+        "10. Use 'analyze_dependencies' to ANALYZE dependencies "
         "(type 'edit')\n"
-        "12. Use 'generate_architecture' to GENERATE architecture "
+        "11. Use 'generate_architecture' to GENERATE architecture "
         "diagram (type 'edit')\n"
-        "13. Use 'read_file' to READ a file (type 'read')\n"
-        "14. Use 'run_command' to EXECUTE a shell command "
+        "12. Use 'read_file' to READ a file (type 'read')\n"
+        "13. Use 'run_command' to EXECUTE a shell command "
         "(type 'execute')\n"
-        "15. Use 'analysis' to REQUEST AN ANALYSIS from the "
+        "14. Use 'analysis' to REQUEST AN ANALYSIS from the "
         "AnalysisAgent when the task is ambiguous or complex. "
         "DO NOT use it for simple tasks. (type 'analysis')\n\n"
         "The path must be from the list above for modifications.\n"
         "Never invent a file path without first listing available "
         "files.\n"
         "For new files, the path can be new (not in the list).\n\n"
-        "IMPORTANT: If you need to create a file AND modify it, "
-        "do it in ONE step using 'write_file' with the final "
-        "content.\n"
-        "Do NOT create the file with 'write_file' and then modify "
-        "it with 'generate_patch_from_instructions'.\n\n"
+        "IMPORTANT: When modifying an existing file with "
+        "'write_file', you MUST provide the FULL new content "
+        "(all lines, not just the changed ones). The pipeline will "
+        "reject a partial content as a fragment.\n\n"
+        "DO NOT USE 'generate_patch_from_instructions'. "
+        "This tool is DEPRECATED and will be rejected.\n\n"
     )
 
 
@@ -204,7 +216,11 @@ def _build_tool_rules() -> str:
 # ---------------------------------------------------------------------------
 
 def _build_examples() -> str:
-    """Construit les exemples de steps."""
+    """Construit les exemples de steps.
+
+    Les exemples ``generate_patch_from_instructions`` ont été
+    remplacés par des exemples ``write_file`` avec contenu complet.
+    """
     return (
         # AST edit examples
         "Example for extracting functions:\n"
@@ -242,6 +258,16 @@ def _build_examples() -> str:
         '{"type": "edit", "tool": "write_file", "path": '
         '"new_file.py", "new_content": "def hello(): pass"}\n\n'
 
+        # Modify existing file (full content required)
+        "Example for modifying an existing file "
+        "(USE THIS for ALL modifications, not just new files). "
+        "You MUST include the COMPLETE new content, not just "
+        "the changed lines:\n"
+        '{"type": "edit", "tool": "write_file", "path": '
+        '"hello.py", "new_content": "from flask import Flask\\n\\n'
+        'app = Flask(__name__)\\n\\n@app.route(\'/\')\\n'
+        'def index():\\n    return \'Hello, world!\'\\n"}\n\n'
+
         # Apply patch WITH explicit diff
         "Example for applying an EXPLICIT patch "
         "(USE THIS ONLY when the unified diff is already known):\n"
@@ -249,23 +275,6 @@ def _build_examples() -> str:
         '"patch": "--- hello.py\\n+++ hello.py\\n@@ -1,3 +1,3 @@\\n'
         ' def greet(name):\\n-    return \\"Hello \\" + name\\n'
         '+    return \\"Hello, \\" + name\\n"}\n\n'
-
-        # Apply patch WITHOUT explicit diff (MOST COMMON CASE)
-        "Example for applying a patch to a file when the user says "
-        "'apply the patch to X' but does NOT provide the diff "
-        "(USE THIS pattern - read first, then generate):\n"
-        "  Step 1 (read current content):\n"
-        '{"type": "read", "tool": "read_file", "path": "hello.py"}\n'
-        "  Step 2 (generate the change from the user request):\n"
-        '{"type": "edit", "tool": "generate_patch_from_instructions", '
-        '"path": "hello.py", "instructions": '
-        '"Apply the patch requested by the user: <describe the change>"}\n\n'
-
-        # Modify existing file (generic)
-        "Example for modifying an existing file:\n"
-        '{"type": "edit", "tool": "generate_patch_from_instructions", '
-        '"path": "hello.py", "instructions": '
-        '"Change the function to return f-string"}\n\n'
 
         # List example
         "Example for listing files:\n"

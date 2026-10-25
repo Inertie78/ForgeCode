@@ -214,19 +214,75 @@ class TestCleanWrongExtractSteps:
         cleaned = clean_wrong_extract_steps(plan, user_input="")
         assert len(cleaned["steps"]) == 0
 
-    def test_does_not_touch_valid_steps(self):
+    def test_does_not_convert_generate_patch_on_existing_file(self):
+        """generate_patch sur fichier existant reste inchangé.
+
+        Depuis 2026-10, la conversion generate_patch → write_file a été
+        DÉSACTIVÉE dans steps_cleanup : elle créait des fichiers vides
+        (new_content=""). Le vrai fix est dans le prompt du planner
+        (user_prompt_builder.py) qui force write_file avec contenu complet.
+
+        steps_cleanup ne doit donc PLUS toucher à un generate_patch sur
+        fichier existant : il laisse le step inchangé, et le tool
+        generate_patch tentera ses 3 retries (avec is_fragment comme
+        filet). En pratique, le prompt corrigé empêche ce cas d'arriver.
+        """
         plan = {
-            "steps": [
-                {
-                    "type": "edit",
-                    "tool": "generate_patch_from_instructions",
-                    "path": "foo.py",
-                    "instructions": "Add a method",
-                },
-            ],
+            "steps": [{
+                "type": "edit",
+                "tool": "generate_patch_from_instructions",
+                "path": "foo.py",
+                "instructions": "Add a method",
+            }],
         }
         cleaned = clean_wrong_extract_steps(plan, user_input="")
-        assert cleaned["steps"][0]["tool"] == "generate_patch_from_instructions"
+        step = cleaned["steps"][0]
+        assert step["tool"] == "generate_patch_from_instructions"
+        assert step["path"] == "foo.py"
+        assert step["instructions"] == "Add a method"
+
+
+    def test_detects_generate_patch_on_existing_file(self):
+        """is_generate_patch_on_existing_file détecte le cas (pour usage futur).
+
+        La fonction de détection reste publique et testée, même si la
+        conversion est désactivée. Elle pourra être réutilisée si un jour
+        on veut faire un fix conditionnel (par ex. seulement si le LLM
+        supporte le full-file de façon fiable).
+        """
+        from forgecode.agents.orchestrator.planner_flow.steps_cleanup.extract_fix import (
+            is_generate_patch_on_existing_file,
+        )
+
+        assert is_generate_patch_on_existing_file({
+            "tool": "generate_patch_from_instructions",
+            "path": "foo.py",
+        })
+        assert not is_generate_patch_on_existing_file({
+            "tool": "generate_patch_from_instructions",
+            "path": None,
+        })
+        assert not is_generate_patch_on_existing_file({
+            "tool": "write_file",
+            "path": "foo.py",
+        })
+        assert not is_generate_patch_on_existing_file({
+            "tool": "generate_patch_from_instructions",
+        })
+
+    def test_does_not_touch_valid_write_file_step(self):
+        """write_file sur fichier existant reste inchangé."""
+        plan = {
+            "steps": [{
+                "type": "edit",
+                "tool": "write_file",
+                "path": "foo.py",
+                "new_content": "def foo():\n    pass\n",
+            }],
+        }
+        cleaned = clean_wrong_extract_steps(plan, user_input="")
+        assert cleaned["steps"][0] == plan["steps"][0]
+        assert cleaned["steps"][0]["tool"] == "write_file"
 
     def test_handles_non_dict_plan(self):
         assert not clean_wrong_extract_steps({}, user_input="")

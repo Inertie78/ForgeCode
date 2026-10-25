@@ -36,13 +36,15 @@ class TestHandleFinishSuccess:
 
     @pytest.mark.asyncio
     async def test_default_output(self, mock_orch, ctx):
-        """Retourne 'Done.' par défaut."""
+        """Retourne '' par défaut (le résumé est construit par le chat mode)."""
         step = {}
         meta = {}
 
         result = await handle_finish(mock_orch, ctx, step, meta)
 
-        assert result == "Done."
+        assert result == ""
+        assert "timeline" in meta
+        assert "[Finish] Plan finished" in meta["timeline"]
 
     @pytest.mark.asyncio
     async def test_custom_output(self, mock_orch, ctx):

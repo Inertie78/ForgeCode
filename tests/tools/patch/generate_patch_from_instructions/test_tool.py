@@ -129,12 +129,14 @@ class TestRunGeneratesPatch:
         assert r.success is False
 
     async def test_no_def_in_response(self, workspace, sandbox):
-        """
-        Une réponse non-Python est rejetée.
+        """Une réponse non-Python est rejetée.
 
-        Note : 'def' n'est plus un critère. Ce test vérifie qu'un
-        texte totalement invalide (pas du Python) est rejeté via
-        SyntaxError.
+        Note : le message d'erreur peut être :
+            - "is not valid Python" (si le LLM retourne du texte non-Python
+            mais assez long pour passer le size check)
+            - "empty" (si le LLM retourne une chaîne vide)
+            - "fragment" (si le LLM retourne du texte trop court,
+            détecté par le fallback full-file)
         """
         target = workspace / "f.py"
         target.write_text("def f():\n    return 1\n")
@@ -146,8 +148,13 @@ class TestRunGeneratesPatch:
 
         assert r.success is False
         assert r.error is not None
-        # Le message doit mentionner l'invalidité Python
-        assert "valid Python" in r.error or "empty" in r.error.lower()
+        # Accepter les 3 messages possibles
+        error_lower = r.error.lower()
+        assert (
+            "valid python" in error_lower
+            or "empty" in error_lower
+            or "fragment" in error_lower
+        ), f"Unexpected error message: {r.error}"
 
     async def test_no_change_response(self, workspace, sandbox):
         """

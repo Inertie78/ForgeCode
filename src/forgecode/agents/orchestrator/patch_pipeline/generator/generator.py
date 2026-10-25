@@ -1,5 +1,20 @@
 # agents/orchestrator/patch_pipeline/generator/generator.py
 
+"""Patch generation + validation for the patch pipeline.
+
+Responsibilities:
+    1. Invoke the generation tool (with crash protection).
+    2. Validate the tool result (success, hashes, patch).
+    3. Sanitize the patch (Markdown fences, language).
+    4. Normalize the paths.
+    5. Record the result in ``meta``.
+
+NOTE: The fallback logic (when the LLM produces a fragment) is
+handled by the generation tool itself (``generate_patch_from_instructions``).
+This module stays simple: it calls the tool, validates the result,
+and returns the patch. No fallback here.
+"""
+
 from __future__ import annotations
 
 from pathlib import Path
@@ -15,15 +30,29 @@ from .sanitizer import sanitize_patch
 logger = LoggerManager.get_logger(__name__)
 
 
+# ---------------------------------------------------------------------------
+# HELPERS
+# ---------------------------------------------------------------------------
+
+
 async def _run_generation_tool(
     gen_tool: Any,
     args: dict[str, Any],
     meta: dict[str, Any],
 ) -> Any | None:
-    """Exécute le tool de génération. Retourne None si crash."""
+    """Run the generation tool, returning None on crash.
+
+    Args:
+        gen_tool: Generation tool (must have ``run(**args)``).
+        args: Tool arguments.
+        meta: Pipeline metadata (mutated in place on error).
+
+    Returns:
+        Tool result, or None on crash.
+    """
     try:
         return await gen_tool.run(**args)
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001
         logger.exception(
             "💥 [PatchPipeline] Patch generation failed: %s",
             exc,
@@ -38,9 +67,10 @@ def _validate_hashes(
     target_hash: Any,
     meta: dict[str, Any],
 ) -> tuple[str, str] | None:
-    """
-    Valide et nettoie source_hash / target_hash.
-    Retourne (source_hash, target_hash) ou None en cas d'erreur.
+    """Validate and clean source_hash / target_hash.
+
+    Returns:
+        (source_hash, target_hash) on success, None on error.
     """
     if not source_hash:
         logger.error(
@@ -91,10 +121,10 @@ def _normalize_or_fail(
     workspace_root: str | Path | None,
     meta: dict[str, Any],
 ) -> str | None:
-    """Normalise les chemins du patch. Retourne None si erreur."""
+    """Normalize the patch paths, returning None on error."""
     try:
         return normalize_patch_paths(patch, workspace_root)
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001
         logger.error(
             "🚨 [PatchPipeline] Patch path normalization failed: %s",
             exc,
@@ -107,43 +137,54 @@ def _normalize_or_fail(
         return None
 
 
+# ---------------------------------------------------------------------------
+# PUBLIC API
+# ---------------------------------------------------------------------------
+
+
 async def generate_patch(
     gen_tool: Any,
     args: dict[str, Any],
     meta: dict[str, Any],
     workspace_root: str | Path | None = None,
 ) -> str | None:
-    """
-    Génère un patch via le tool de génération et valide son intégrité.
+    """Generate a patch and validate its integrity.
 
-    Retourne le patch normalisé ou None en cas d'échec.
+    Args:
+        gen_tool: Generation tool (must have ``run(**args)``).
+        args: Tool arguments (path, instructions, language, ...).
+        meta: Pipeline metadata (mutated in place).
+        workspace_root: Workspace root for path normalization.
+
+    Returns:
+        Normalized patch string, or None on failure.
     """
     gen = await _run_generation_tool(gen_tool, args, meta)
     if gen is None:
         return None
 
-    # Vérifier success=False
+    # Validate success=False
     error = validate_generation_result(gen)
     if error:
         logger.error("🚨 [PatchPipeline] %s", error)
         meta_utils.set_error(meta, error, "Patch generation error")
         return None
 
-    # Extraire patch + hashes
+    # Extract patch + hashes
     patch, source_hash, target_hash = extract_patch_and_hashes(gen)
 
-    # Sanitize (fences markdown, langage)
+    # Sanitize (Markdown fences, language)
     if isinstance(patch, str) and patch:
         patch = sanitize_patch(patch)
 
-    # Vérifier que le patch n'est pas vide
+    # Verify patch is not empty
     if not isinstance(patch, str) or not patch.strip():
         error = "Patch generation returned an empty patch"
         logger.warning("⚠️ [PatchPipeline] %s", error)
         meta_utils.set_error(meta, error, "No patch generated")
         return None
 
-    # Valider les hashes
+    # Validate hashes
     validated = _validate_hashes(patch, source_hash, target_hash, meta)
     if validated is None:
         return None
@@ -152,7 +193,7 @@ async def generate_patch(
     meta["source_hash"] = source_hash
     meta["target_hash"] = target_hash
 
-    # Normaliser les chemins
+    # Normalize paths
     normalized = _normalize_or_fail(patch, workspace_root, meta)
     if normalized is None:
         return None
@@ -166,3 +207,6 @@ async def generate_patch(
     logger.debug("🔧 [PatchPipeline] Target hash: %s", target_hash)
 
     return patch
+
+
+__all__ = ["generate_patch"]

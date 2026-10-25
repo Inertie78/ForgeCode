@@ -19,19 +19,19 @@
     },
 
     {
-      "name": "coding_qwen14b",
+      "name": "coding_qwen32b",
       "backend": "ollama",
-      "model_name": "qwen2.5-coder:14b-instruct-q4_K_M",
+      "model_name": "qwen2.5-coder:32b-instruct-q4_K_M",
       "role": "coding",
-      "tier": "core",
+      "tier": "heavy",
       "temperature": 0.0,
-      "max_tokens": 4096,
+      "max_tokens": 8192,
       "extra": {
-        "description": "Qwen 2.5 Coder 14B — modèle codeur principal (patches complets, fichiers longs).",
+        "description": "Qwen 2.5 Coder 32B — modèle codeur principal (patches complets, fichiers longs, qualité pylint).",
         "api_url": "http://localhost:11434",
         "tags": ["coding", "reasoning"],
-        "heavy": false,
-        "notes": "Upgradé de 7B à 14B (max_tokens 2048→4096) pour éviter les fragments au lieu de fichiers complets sur generate_patch_from_instructions."
+        "heavy": true,
+        "notes": "Upgradé de 14B à 32B (max_tokens 4096→8192) pour éviter les fragments et améliorer la qualité pylint. VRAM: ~19 GB."
       }
     },
 

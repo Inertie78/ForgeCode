@@ -1,12 +1,19 @@
 # agents/specialized/planner/validators/edit/write_tools.py
 
-"""
-Validators pour les outils d'écriture.
+"""Validators pour les outils d'écriture.
 
-Outils :
-    - write_file
-    - append_file
-    - generate_patch_from_instructions
+Outils gérés :
+    - write_file                          : écrire un fichier complet
+    - append_file                         : ajouter du contenu
+    - edit_file                           : modifier un fichier
+    - generate_patch_from_instructions    : générer un patch (legacy)
+    - apply_patch                         : appliquer un patch (legacy)
+
+Design :
+    - Chaque validator retourne un step normalisé (dict).
+    - Les instructions vides sont normalisées avec DEFAULT_INSTRUCTIONS.
+    - Les chemins sont résolus via resolve_path() sauf pour les
+      nouveaux fichiers (pas encore dans allowed_paths).
 """
 
 from __future__ import annotations
@@ -24,11 +31,20 @@ from ..path_resolver import resolve_path
 # PUBLIC API
 # ---------------------------------------------------------------------------
 
+
 def validate_apply_patch(
     step: dict[str, Any],
     path: str | None,
 ) -> dict[str, Any]:
-    """Valide un step apply_patch (préserve le diff brut)."""
+    """Valide un step apply_patch (préserve le diff brut).
+
+    Args:
+        step: Step à valider.
+        path: Chemin normalisé.
+
+    Returns:
+        Step normalisé (apply_patch ou fallback generate_patch_from_instructions).
+    """
     patch = (
         step.get("patch")
         or step.get("diff")
@@ -37,9 +53,6 @@ def validate_apply_patch(
     )
 
     if not patch:
-        # Pas de diff fourni : on retombe sur la génération par instructions
-        # ET on transmet le user_input original si disponible, sinon
-        # on laisse _normalize_instructions gérer le défaut.
         return validate_patch_instructions(step, path)
 
     return {
@@ -49,6 +62,7 @@ def validate_apply_patch(
         "patch": patch,
     }
 
+
 def validate_write_file(
     step: dict[str, Any],
     path: str | None,
@@ -56,20 +70,18 @@ def validate_write_file(
     logger: Any,
     is_new_file: bool,
 ) -> dict[str, Any]:
-    """
-    Valide un step write_file.
+    """Valide un step write_file.
 
     Args:
-        step: Step à valider
-        path: Chemin (déjà normalisé)
-        allowed_paths: Chemins autorisés
-        logger: Logger
-        is_new_file: True si c'est un nouveau fichier
+        step: Step à valider.
+        path: Chemin (déjà normalisé).
+        allowed_paths: Chemins autorisés (pour resolve_path).
+        logger: Logger pour debug.
+        is_new_file: True si le fichier n'existe pas encore.
 
     Returns:
-        Step normalisé
+        Step normalisé (write_file avec new_content).
     """
-    # Résoudre le path SEULEMENT si ce n'est pas un nouveau fichier
     if not is_new_file:
         path = resolve_path(path, allowed_paths, logger, "edit")
 
@@ -89,7 +101,17 @@ def validate_edit_file(
     allowed_paths: list[str],
     logger: Any,
 ) -> dict[str, Any]:
-    """Valide un step edit_file."""
+    """Valide un step edit_file.
+
+    Args:
+        step: Step à valider.
+        path: Chemin normalisé.
+        allowed_paths: Chemins autorisés.
+        logger: Logger pour debug.
+
+    Returns:
+        Step normalisé (edit_file avec new_content).
+    """
     path = resolve_path(path, allowed_paths, logger, "edit")
     new_content = _normalize_content(step.get("new_content"))
 
@@ -105,7 +127,15 @@ def validate_append_file(
     step: dict[str, Any],
     path: str | None,
 ) -> dict[str, Any]:
-    """Valide un step append_file."""
+    """Valide un step append_file.
+
+    Args:
+        step: Step à valider.
+        path: Chemin normalisé.
+
+    Returns:
+        Step normalisé (append_file avec content).
+    """
     content = _extract_append_content(step)
 
     return {
@@ -120,7 +150,15 @@ def validate_patch_instructions(
     step: dict[str, Any],
     path: str | None,
 ) -> dict[str, Any]:
-    """Valide un step generate_patch_from_instructions."""
+    """Valide un step generate_patch_from_instructions.
+
+    Args:
+        step: Step à valider.
+        path: Chemin normalisé.
+
+    Returns:
+        Step normalisé (generate_patch_from_instructions avec instructions).
+    """
     instructions = _normalize_instructions(step)
 
     return {
@@ -135,16 +173,31 @@ def validate_patch_instructions(
 # HELPERS
 # ---------------------------------------------------------------------------
 
+
 def _normalize_content(content: Any) -> str:
-    """Normalise le contenu (new_content)."""
+    """Normalise le contenu (new_content).
+
+    Args:
+        content: Contenu brut (str, None, ou autre).
+
+    Returns:
+        Contenu normalisé (str non-None).
+    """
     if not isinstance(content, str):
         return str(content) if content is not None else ""
-
     return content
 
 
 def _extract_append_content(step: dict[str, Any]) -> str:
-    """Extrait le contenu d'append."""
+    """Extrait le contenu d'append depuis plusieurs champs possibles.
+
+    Args:
+        step: Step contenant potentiellement append_content, content,
+              new_content, ou instructions.
+
+    Returns:
+        Contenu extrait (ou DEFAULT_APPEND_CONTENT).
+    """
     content = (
         step.get("append_content")
         or step.get("content")
@@ -161,7 +214,14 @@ def _extract_append_content(step: dict[str, Any]) -> str:
 
 
 def _normalize_instructions(step: dict[str, Any]) -> str:
-    """Normalise les instructions."""
+    """Normalise les instructions (fallback DEFAULT_INSTRUCTIONS).
+
+    Args:
+        step: Step contenant potentiellement instructions/instruction.
+
+    Returns:
+        Instructions normalisées (str non-vide).
+    """
     instructions = (
         step.get("instructions")
         or step.get("instruction")

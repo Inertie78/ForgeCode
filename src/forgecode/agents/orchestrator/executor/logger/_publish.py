@@ -51,7 +51,16 @@ def _publish(
         data: Event payload (dict).
     """
     if bus is None:
+        logger.warning(
+            "🚨 [EXECUTOR] _publish called with bus=None (kind=%s, agent=%s)",
+            kind_name, agent,
+        )
         return
+    logger.info(
+        "🔍 [EXECUTOR] Publishing %s from %s (bus=%r)",
+        kind_name, agent, bus,
+    )
+
     try:
         from forgecode.agents.orchestrator.events.bus import (
             AgentEvent,

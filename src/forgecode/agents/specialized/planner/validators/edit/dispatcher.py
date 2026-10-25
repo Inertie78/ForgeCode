@@ -1,10 +1,9 @@
 # agents/specialized/planner/validators/edit/dispatcher.py
 
-"""
-Dispatcher principal pour les steps d'édition.
+"""Dispatcher principal pour les steps d'édition.
 
-Responsabilité unique : router un step d'édition
-vers le bon validateur spécialisé.
+Responsabilité unique : router un step d'édition vers le bon
+validateur spécialisé.
 
 C'est le point d'entrée `validate_edit` (anciennement Ranking F).
 """
@@ -55,44 +54,45 @@ PATCH_TOOLS = {
     "generate_diff",
 }
 
+
 # ---------------------------------------------------------------------------
 # PUBLIC API
 # ---------------------------------------------------------------------------
+
 
 def validate_edit(
     step: dict[str, Any],
     allowed_paths: list[str],
     logger: Any,
 ) -> dict[str, Any]:
-    """
-    Normalise un step d'édition.
+    """Normalise un step d'édition.
 
     Args:
-        step: Step à normaliser
-        allowed_paths: Liste des chemins autorisés
-        logger: Logger pour debug
+        step: Step à normaliser.
+        allowed_paths: Liste des chemins autorisés.
+        logger: Logger pour debug.
 
     Returns:
-        Step normalisé
+        Step normalisé.
     """
     tool_name = step.get("tool")
     path = _extract_path(step)
 
     # Étage 1 : tools identifiés par leur appartenance à un set
     result = _dispatch_known_tools(
-        tool_name, step, path, allowed_paths, logger
+        tool_name, step, path, allowed_paths, logger,
     )
     if result is not None:
         return result
 
-    # Étage 2 : détection souple (prédicats sur tool_name ou step)
+    # Étage 2 : détection souple
     result = _dispatch_soft_detection(tool_name, step, path)
     if result is not None:
         return result
 
     # Étage 3 : write_file / edit_file
     result = _dispatch_write_edit(
-        tool_name, step, path, allowed_paths, logger
+        tool_name, step, path, allowed_paths, logger,
     )
     if result is not None:
         return result
@@ -105,6 +105,7 @@ def validate_edit(
 # ÉTAGES DE DISPATCH
 # ---------------------------------------------------------------------------
 
+
 def _dispatch_known_tools(
     tool_name: Any,
     step: dict[str, Any],
@@ -113,10 +114,6 @@ def _dispatch_known_tools(
     logger: Any,
 ) -> dict[str, Any] | None:
     """Route les tools identifiés par leur appartenance à un set."""
-    # ast_edit : routage prioritaire vers son validateur dédié.
-    # Le step peut avoir type="edit" avec tool="ast_edit", et dans ce cas
-    # il faut préserver operation/target/language (sinon le pipeline
-    # tombe dans generate_patch_from_instructions avec un prompt vide).
     if tool_name == "ast_edit":
         return validate_ast_edit(step, allowed_paths, logger)
 
@@ -140,6 +137,7 @@ def _dispatch_known_tools(
 
     return None
 
+
 def _dispatch_patch(
     tool_name: str,
     step: dict[str, Any],
@@ -149,8 +147,8 @@ def _dispatch_patch(
     if tool_name == "apply_patch":
         return validate_apply_patch(step, path)
 
-    # generate_diff : on le laisse passer tel quel (pas d'édition directe)
     return step
+
 
 def _dispatch_soft_detection(
     tool_name: Any,
@@ -180,25 +178,21 @@ def _dispatch_write_edit(
     allowed_paths: list[str],
     logger: Any,
 ) -> dict[str, Any] | None:
-    """Route write_file / edit_file (avec détection nouveau fichier)."""
-    is_new_file = _is_new_file(tool_name, path, allowed_paths)
+    """Route write_file / edit_file.
 
+    Priorité à write_file si new_content présent (même si tool
+    n'est pas explicitement write_file).
+    """
+    # Priorité 1 : write_file explicite OU new_content présent
     if tool_name == "write_file" or _has_new_content(step):
+        is_new_file = _is_new_file(tool_name, path, allowed_paths)
         return validate_write_file(
-            step,
-            path,
-            allowed_paths,
-            logger,
-            is_new_file,
+            step, path, allowed_paths, logger, is_new_file,
         )
 
-    if _is_edit_file_tool(tool_name, step):
-        return validate_edit_file(
-            step,
-            path,
-            allowed_paths,
-            logger,
-        )
+    # Priorité 2 : edit_file explicite
+    if tool_name == "edit_file":
+        return validate_edit_file(step, path, allowed_paths, logger)
 
     return None
 
@@ -206,6 +200,7 @@ def _dispatch_write_edit(
 # ---------------------------------------------------------------------------
 # HELPERS - PATH
 # ---------------------------------------------------------------------------
+
 
 def _extract_path(step: dict[str, Any]) -> str | None:
     """Extrait et normalise le path du step."""
@@ -220,6 +215,7 @@ def _extract_path(step: dict[str, Any]) -> str | None:
 # ---------------------------------------------------------------------------
 # HELPERS - DISPATCH WEB
 # ---------------------------------------------------------------------------
+
 
 def _dispatch_web(
     tool_name: str,
@@ -236,6 +232,7 @@ def _dispatch_web(
 # HELPERS - DISPATCH GIT
 # ---------------------------------------------------------------------------
 
+
 def _dispatch_git(
     tool_name: str,
     step: dict[str, Any],
@@ -250,6 +247,7 @@ def _dispatch_git(
 # ---------------------------------------------------------------------------
 # HELPERS - DISPATCH PROJECT
 # ---------------------------------------------------------------------------
+
 
 def _dispatch_project(
     tool_name: str,
@@ -270,6 +268,7 @@ def _dispatch_project(
 # HELPERS - DISPATCH FILESYSTEM
 # ---------------------------------------------------------------------------
 
+
 def _dispatch_filesystem(
     tool_name: str,
     step: dict[str, Any],
@@ -286,11 +285,11 @@ def _dispatch_filesystem(
 # HELPERS - DÉTECTION SOUPLE DES TOOLS
 # ---------------------------------------------------------------------------
 
+
 def _is_list_tool(tool_name: Any) -> bool:
-    """Détecte un outil de listage (list_files ou contenant 'list')."""
+    """Détecte un outil de listage."""
     if tool_name == "list_files":
         return True
-
     return "list" in str(tool_name).lower()
 
 
@@ -298,7 +297,6 @@ def _is_search_tool(tool_name: Any) -> bool:
     """Détecte un outil de recherche."""
     if tool_name == "search_in_files":
         return True
-
     return "search" in str(tool_name).lower()
 
 
@@ -314,46 +312,26 @@ def _is_append_tool(
     """Détecte un outil d'append."""
     if tool_name == "append_file":
         return True
-
     if "append_content" in step:
         return True
-
     return "content" in step and tool_name not in ("write_file", "edit_file")
-
-
-def _is_edit_file_tool(
-    tool_name: Any,
-    step: dict[str, Any],
-) -> bool:
-    """Détecte un outil edit_file."""
-    if tool_name == "edit_file":
-        return True
-
-    return "new_content" in step and tool_name == "edit_file"
 
 
 # ---------------------------------------------------------------------------
 # HELPERS - DÉTECTION NOUVEAU FICHIER
 # ---------------------------------------------------------------------------
 
+
 def _is_new_file(
     tool_name: Any,
     path: str | None,
     allowed_paths: list[str],
 ) -> bool:
-    """
-    Détecte si un step write_file crée un nouveau fichier.
-
-    Un fichier est nouveau si :
-        - le tool est write_file
-        - ET le path n'est PAS dans allowed_paths
-    """
+    """Détecte si un step write_file crée un nouveau fichier."""
     if tool_name != "write_file":
         return False
-
     if not allowed_paths:
         return True
-
     return path not in allowed_paths
 
 

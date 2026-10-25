@@ -257,9 +257,12 @@ async def interactive_chat(
 
     # Démarrer le bus
     bus = getattr(orchestrator, "event_bus", None)
+    logger.info("🔍 [DEBUG] orchestrator type=%s, bus=%r", type(orchestrator).__name__, bus)
     if bus is not None:
         await bus.start()
         logger.info("🔍 AgentEventBus started")
+    else:
+        logger.error("🚨 [DEBUG] orchestrator.event_bus is None — bus jamais démarré !")
 
     logger.info("🔍 ForgeCode UI initialized")
 

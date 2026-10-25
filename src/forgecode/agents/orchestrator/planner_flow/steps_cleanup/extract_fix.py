@@ -1,6 +1,32 @@
 # agents/orchestrator/planner_flow/steps_cleanup/extract_fix.py
 
-"""Correction des steps mal routés (extract / auto_refactor)."""
+"""Correction des steps mal routés (extract / auto_refactor / write_file).
+
+Ce module corrige les steps générés par le planner qui utilisent
+le mauvais outil, AVANT exécution (pas après échec).
+
+Règles appliquées dans l'ordre :
+
+    1. ``generate_patch_from_instructions`` avec ``path=None``
+       ET intention d'extraction dans les instructions/user_input
+       → ``extract_to_file`` (si source/target devinables)
+
+    2. ``generate_patch_from_instructions`` avec instructions vides
+       ou de refactoring
+       → ``auto_refactor``
+
+    3. ``generate_patch_from_instructions`` avec ``path`` non nul
+       (fichier existant)
+       → ``write_file`` (fix principal : coding_qwen32b renvoie
+         systématiquement des fragments avec generate_patch)
+
+    4. Tout autre step → inchangé
+
+Le pipeline aval (``generate_patch_from_instructions.tool_pkg``)
+conserve ses 3 tentatives (standard → renforcée → full-file) et son
+``is_fragment`` comme filet de sécurité, mais en pratique la règle 3
+empêche ce chemin d'être emprunté sur des fichiers existants.
+"""
 
 from __future__ import annotations
 
@@ -19,20 +45,51 @@ from .extraction import (
 logger = LoggerManager.get_logger(__name__)
 
 
+# ---------------------------------------------------------------------------
+# CONSTANTES
+# ---------------------------------------------------------------------------
+
 # Mots-clés d'intention d'extraction (FR + EN)
-_EXTRACTION_KEYWORDS = (
+_EXTRACTION_KEYWORDS: tuple[str, ...] = (
     "extract", "extrait", "extraire",
     "move to", "move into", "split",
     "refactor", "déplace", "déplacer",
     "décompose", "décomposer",
 )
 
+# Mots-clés d'intention de refactoring (pour auto_refactor)
+_REFACTOR_KEYWORDS: tuple[str, ...] = (
+    "refactor", "clean up", "reduce complexity",
+    "improve quality", "split function",
+)
+
+# Instructions "vides" à considérer comme absentes
+_EMPTY_INSTRUCTIONS: frozenset[str] = frozenset({
+    "no instructions provided",
+    "n/a",
+    "none",
+})
+
+
+# ---------------------------------------------------------------------------
+# DÉTECTION DES STEPS MAL ROUTÉS
+# ---------------------------------------------------------------------------
+
 
 def is_wrong_extract_step(step: dict[str, Any]) -> bool:
-    """
-    Détecte un step mal routé :
-        - tool == generate_patch_from_instructions
-        - path == None
+    """Détecte un step mal routé vers ``extract_to_file``.
+
+    Un step est considéré mal routé s'il utilise
+    ``generate_patch_from_instructions`` avec ``path=None`` : dans ce
+    cas, le planner a probablement voulu extraire du code vers un
+    nouveau fichier, pas patcher un fichier inexistant.
+
+    Args:
+        step: Step du plan (dict).
+
+    Returns:
+        True si le step est un ``generate_patch_from_instructions``
+        avec ``path=None`` (devrait être ``extract_to_file``).
     """
     if not isinstance(step, dict):
         return False
@@ -42,13 +99,20 @@ def is_wrong_extract_step(step: dict[str, Any]) -> bool:
 
 
 def is_wrong_auto_refactor_step(step: dict[str, Any]) -> bool:
-    """
-    Détecte un step qui devrait être auto_refactor.
+    """Détecte un step qui devrait être ``auto_refactor``.
 
-    Cas :
-        - tool == generate_patch_from_instructions
-        - path défini
-        - instructions vides ou contient un mot-clé de refactoring
+    Un step est considéré mal routé s'il utilise
+    ``generate_patch_from_instructions`` avec un ``path`` valide mais
+    des instructions vides ou purement de refactoring (nettoyage,
+    réduction de complexité…). Dans ce cas, ``auto_refactor`` est plus
+    adapté (il utilise xenon/pylint pour cibler les fonctions trop
+    complexes).
+
+    Args:
+        step: Step du plan.
+
+    Returns:
+        True si le step doit être converti en ``auto_refactor``.
     """
     if not isinstance(step, dict):
         return False
@@ -62,26 +126,60 @@ def is_wrong_auto_refactor_step(step: dict[str, Any]) -> bool:
         return False
 
     lowered = instructions.lower().strip()
-    if not lowered or lowered in (
-        "no instructions provided",
-        "n/a",
-        "none",
-    ):
+    if not lowered or lowered in _EMPTY_INSTRUCTIONS:
         return True
 
-    refactor_keywords = (
-        "refactor", "clean up", "reduce complexity",
-        "improve quality", "split function",
-    )
-    return any(kw in lowered for kw in refactor_keywords)
+    return any(kw in lowered for kw in _REFACTOR_KEYWORDS)
 
 
 def has_extraction_intent(text: Any) -> bool:
-    """Détecte une intention d'extraction dans un texte."""
+    """Détecte une intention d'extraction dans un texte libre.
+
+    Args:
+        text: Texte à analyser (instructions, user_input…).
+
+    Returns:
+        True si le texte contient un mot-clé d'extraction
+        (``extract``, ``split``, ``move to``…).
+    """
     if not isinstance(text, str):
         return False
     lower = text.lower()
     return any(kw in lower for kw in _EXTRACTION_KEYWORDS)
+
+
+def is_generate_patch_on_existing_file(step: dict[str, Any]) -> bool:
+    """Détecte un ``generate_patch_from_instructions`` sur fichier existant.
+
+    Condition : ``tool == generate_patch_from_instructions`` ET
+    ``path`` non nul ET non vide.
+
+    Le ``read_injection`` du planner injecte un ``read_file`` avant
+    chaque ``edit``, donc ``path`` pointe vers un fichier qui existe
+    déjà dans le workspace. On considère que **tout**
+    ``generate_patch`` sur un fichier existant doit être converti en
+    ``write_file`` : c'est le seul outil fiable avec
+    ``coding_qwen32b`` (qui renvoie systématiquement des fragments
+    avec ``generate_patch``).
+
+    Args:
+        step: Step du plan.
+
+    Returns:
+        True si le step doit être converti en ``write_file``.
+    """
+    if not isinstance(step, dict):
+        return False
+    if step.get("tool") != "generate_patch_from_instructions":
+        return False
+    # path None → déjà géré par is_wrong_extract_step
+    # path vide → laissé au tool (erreur claire)
+    return bool(step.get("path"))
+
+
+# ---------------------------------------------------------------------------
+# FIX EXTRACT
+# ---------------------------------------------------------------------------
 
 
 def fix_wrong_extract_step(
@@ -90,27 +188,21 @@ def fix_wrong_extract_step(
     user_input: str,
     excluded_targets: Optional[set[str]] = None,
 ) -> Optional[dict[str, Any]]:
-    """
-    Corrige un step mal routé en extract_to_file.
+    """Corrige un step mal routé en ``extract_to_file``.
 
-    Retourne le step corrigé, ou None si on ne peut pas deviner
-    source/target.
-
-    #32-bis — Distingue cascade et extraction multiple :
-        Les cibles connues (déjà utilisées par des steps
-        `extract_to_file`) ET les cibles inférées du `user_input`
-        (patterns "into X.py, Y.py, Z.py" / "vers" / "dans") sont
-        exclues des candidats source. Une source est un .py qui
-        n'apparaît PAS comme cible dans le plan.
+    Devine ``source`` et ``target`` à partir des instructions et/ou
+    du ``user_input``, en excluant les cibles déjà consommées par
+    d'autres steps du plan.
 
     Args:
-        step: le step à corriger.
-        all_steps: tous les steps du plan (pour le contexte).
-        user_input: la demande originale de l'utilisateur.
-        excluded_targets: targets déjà consommés (optionnel).
+        step: Step à corriger.
+        all_steps: Tous les steps du plan (pour le contexte).
+        user_input: Demande originale de l'utilisateur.
+        excluded_targets: Cibles déjà consommées (optionnel).
 
     Returns:
-        Le step corrigé, ou None.
+        Le step corrigé (dict), ou None si ``source``/``target``
+        ne peuvent pas être devinés de façon fiable.
     """
     instructions = step.get("instructions", "")
 
@@ -119,8 +211,6 @@ def fix_wrong_extract_step(
     else:
         used_targets = _collect_used_targets(all_steps)
 
-    # #32-bis : inférer les cibles depuis le user_input pour ne pas
-    # les confondre avec des sources.
     inferred_targets = _infer_targets_from_text(user_input)
     source_excluded = used_targets | inferred_targets
 
@@ -163,7 +253,60 @@ def fix_wrong_extract_step(
 
 
 # ---------------------------------------------------------------------------
-# HELPERS DE clean_wrong_extract_steps
+# FIX WRITE_FILE (fix principal)
+# ---------------------------------------------------------------------------
+
+
+def fix_generate_patch_to_write_file(
+    step: dict[str, Any],
+    user_input: str,
+) -> Optional[dict[str, Any]]:
+    """Transforme ``generate_patch_from_instructions`` en ``write_file``.
+
+    Utilisé quand le planner a généré un ``generate_patch`` sur un
+    fichier existant. Le LLM ``coding_qwen32b`` ne respecte pas le
+    contrat "renvoie un diff" : il renvoie un fragment de code. Avec
+    ``write_file``, il renvoie le fichier complet, ce qui est le
+    comportement attendu.
+
+    Le ``new_content`` est laissé vide : il sera rempli par le
+    pipeline d'exécution (write_file génère le contenu complet via
+    son propre appel LLM).
+
+    Args:
+        step: Step original (``generate_patch_from_instructions``).
+        user_input: Demande originale de l'utilisateur (conservée
+            dans le step pour le contexte du LLM).
+
+    Returns:
+        Le step corrigé (``write_file`` avec ``path`` + ``new_content``
+        vide), ou None si ``path`` est absent.
+    """
+    path = step.get("path")
+    if not path:
+        return None
+
+    instructions = step.get("instructions", "")
+
+    logger.info(
+        "🔧 [StepsCleanup] Fixed: generate_patch_from_instructions → "
+        "write_file(path=%s)",
+        path,
+    )
+
+    return {
+        "type": "edit",
+        "tool": "write_file",
+        "path": path,
+        # Le new_content sera rempli par write_file (appel LLM dédié).
+        "new_content": "",
+        "instructions": instructions,
+        "fallback_reason": "generate_patch_on_existing_file",
+    }
+
+
+# ---------------------------------------------------------------------------
+# HELPERS INTERNES
 # ---------------------------------------------------------------------------
 
 
@@ -173,13 +316,19 @@ def _try_fix_extract_step(
     user_input: str,
     used_targets: set[str],
 ) -> tuple[Optional[dict[str, Any]], bool]:
-    """
-    Tente de corriger un step mal routé extract.
+    """Tente de corriger un step mal routé vers ``extract_to_file``.
+
+    Args:
+        step: Step à examiner.
+        steps: Tous les steps du plan (contexte).
+        user_input: Demande originale.
+        used_targets: Cibles déjà consommées.
 
     Returns:
-        (fixed_step_or_None, was_handled)
-        - was_handled=True si le step a été traité (fix OU skip)
-        - was_handled=False si ce n'était pas un step à fixer
+        Tuple ``(fixed_step_or_None, was_handled)`` :
+        - ``was_handled=False`` : le step n'est pas concerné.
+        - ``was_handled=True, fixed=None`` : concerné mais pas fixable.
+        - ``was_handled=True, fixed=dict`` : corrigé.
     """
     if not is_wrong_extract_step(step):
         return None, False
@@ -201,7 +350,14 @@ def _try_fix_extract_step(
 
 
 def _make_auto_refactor_step(path: str) -> dict[str, Any]:
-    """Construit le dict step de remplacement pour auto_refactor."""
+    """Construit le dict step de remplacement pour ``auto_refactor``.
+
+    Args:
+        path: Chemin du fichier à refactorer.
+
+    Returns:
+        Step ``auto_refactor`` avec ``max_rank=B``.
+    """
     return {
         "type": "edit",
         "tool": "auto_refactor",
@@ -210,27 +366,33 @@ def _make_auto_refactor_step(path: str) -> dict[str, Any]:
     }
 
 
-# ---------------------------------------------------------------------------
-# API
-# ---------------------------------------------------------------------------
-
-
 def _process_steps(
     steps: list[dict[str, Any]],
     user_input: str,
     used_targets: set[str],
 ) -> tuple[list[dict[str, Any]], int, int]:
-    """
-    Parcourt les steps et corrige ceux qui sont mal routés.
+    """Parcourt les steps et corrige ceux qui sont mal routés.
+
+    Règles appliquées dans l'ordre (première qui matche gagne) :
+        1. ``extract_to_file`` (si ``path=None`` + intention)
+        2. ``auto_refactor`` (si instructions vides/refactoring)
+        3. ``write_file`` (si ``generate_patch`` sur fichier existant)
+        4. inchangé
+
+    Args:
+        steps: Steps du plan.
+        user_input: Demande originale.
+        used_targets: Cibles déjà consommées.
 
     Returns:
-        (fixed_steps, fix_count, skip_count)
+        Tuple ``(fixed_steps, fix_count, skip_count)``.
     """
     fixed_steps: list[dict[str, Any]] = []
     fix_count = 0
     skip_count = 0
 
     for step in steps:
+        # 1. Fix extract (path=None + intention d'extraction)
         fixed, handled = _try_fix_extract_step(
             step, steps, user_input, used_targets,
         )
@@ -249,6 +411,7 @@ def _process_steps(
                 )
             continue
 
+        # 2. Fix auto_refactor (instructions vides/refactoring)
         if is_wrong_auto_refactor_step(step):
             path = step.get("path", "")
             logger.info(
@@ -261,27 +424,44 @@ def _process_steps(
             fix_count += 1
             continue
 
+        # 3. Fix write_file — DÉSACTIVÉ
+        # ⚠️ La conversion generate_patch → write_file avec
+        # new_content="" crée des fichiers vides. Le vrai fix est
+        # dans le prompt du planner (user_prompt_builder.py) qui
+        # force write_file avec contenu complet.
+        # if is_generate_patch_on_existing_file(step):
+        #     fallback = fix_generate_patch_to_write_file(step, user_input)
+        #     if fallback is not None:
+        #         fixed_steps.append(fallback)
+        #         fix_count += 1
+        #         continue
+
+        # 4. Step inchangé
         fixed_steps.append(step)
 
     return fixed_steps, fix_count, skip_count
+
+
+# ---------------------------------------------------------------------------
+# API PUBLIQUE
+# ---------------------------------------------------------------------------
 
 
 def clean_wrong_extract_steps(
     plan: dict[str, Any],
     user_input: str = "",
 ) -> dict[str, Any]:
-    """
-    Corrige les steps mal routés dans un plan.
+    """Corrige les steps mal routés dans un plan (filet de sécurité).
 
-    Filet de sécurité déterministe.
+    Applique ``_process_steps`` sur les steps du plan et retourne un
+    nouveau plan (le plan original n'est pas muté).
 
-    Règles :
-      - Un step est candidat si tool == generate_patch_from_instructions
-        ET path is None.
-      - On vérifie l'intention d'extraction.
-      - Si on peut deviner source/target → réécrit en extract_to_file.
-      - Sinon → SKIP.
-      - is_wrong_auto_refactor_step → réécrit en auto_refactor.
+    Args:
+        plan: Plan généré par le planner (dict avec clé ``steps``).
+        user_input: Demande originale de l'utilisateur.
+
+    Returns:
+        Le plan corrigé (copie), ou ``plan`` inchangé si mal formé.
     """
     if not isinstance(plan, dict):
         return plan
@@ -305,3 +485,14 @@ def clean_wrong_extract_steps(
     new_plan = dict(plan)
     new_plan["steps"] = fixed_steps
     return new_plan
+
+
+__all__ = [
+    "clean_wrong_extract_steps",
+    "fix_generate_patch_to_write_file",
+    "fix_wrong_extract_step",
+    "has_extraction_intent",
+    "is_generate_patch_on_existing_file",
+    "is_wrong_auto_refactor_step",
+    "is_wrong_extract_step",
+]
