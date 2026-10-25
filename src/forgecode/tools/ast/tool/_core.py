@@ -197,11 +197,30 @@ class ASTEditTool:
         }
 
     async def _write_result(self, path: str, new_code: str) -> None:
-        """Écrit le nouveau contenu (via write_file tool ou fallback)."""
+        """Écrit le nouveau contenu (via ``write_file`` ou fallback).
+
+        ``ast_edit`` modifie **intentionnellement** un fichier existant
+        (opération AST vérifiée), donc on passe ``force_overwrite=True``
+        pour contourner le guard par défaut de ``write_file``.
+
+        Le ``ToolResult`` est vérifié : un refus du tool (guard, sandbox,
+        I/O) est propagé comme ``RuntimeError`` au lieu d'être ignoré
+        silencieusement. Le fallback ``open()`` ne s'exécute que si le
+        registre n'expose **pas** de ``write_file``.
+        """
         if self.context and hasattr(self.context, "registry"):
             write_tool = self.context.registry.get("write_file")
             if write_tool:
-                await write_tool.run(path=path, content=new_code)
+                result = await write_tool.run(
+                    path=path,
+                    content=new_code,
+                    force_overwrite=True,
+                )
+                if not result.success:
+                    raise RuntimeError(
+                        f"ast_edit: write_file failed for '{path}': "
+                        f"{result.error}"
+                    )
                 return
 
         with open(path, "w", encoding="utf-8") as f:

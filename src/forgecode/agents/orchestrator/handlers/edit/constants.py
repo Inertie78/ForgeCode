@@ -1,24 +1,22 @@
 # agents/orchestrator/handlers/edit/constants.py
 
-"""
-Constantes partagées pour le handler EDIT.
-"""
+"""Constantes partagées pour le handler EDIT."""
 
 from __future__ import annotations
 
+from forgecode.agents.orchestrator.meta_keys import META_TIMELINE
 
 # ---------------------------------------------------------------------------
 # META
 # ---------------------------------------------------------------------------
 
-META_TIMELINE_KEY: str = "timeline"
+META_TIMELINE_KEY: str = META_TIMELINE
 
 
 # ---------------------------------------------------------------------------
 # STEP KEYS
 # ---------------------------------------------------------------------------
 
-# STEP KEYS
 TOOL_KEY: str = "tool"
 PATH_KEY: str = "path"
 CONTENT_KEY: str = "content"
@@ -32,136 +30,76 @@ TARGET_KEY: str = "target"
 LANGUAGE_KEY: str = "language"
 MAX_RANK_KEY: str = "max_rank"
 NORMALIZE_KEY: str = "normalize"
+OLD_STRING_KEY: str = "old_string"
+NEW_STRING_KEY: str = "new_string"
+REPLACE_ALL_KEY: str = "replace_all"
+FORCE_OVERWRITE_KEY: str = "force_overwrite"
+
 
 # ---------------------------------------------------------------------------
 # ERROR MESSAGES
 # ---------------------------------------------------------------------------
 
 ERROR_NO_TOOL: str = "Missing 'tool' in step"
-
-ERROR_MISSING_PATH_TEMPLATE: str = (
-    "Missing 'path' for {tool_name}"
-)
-
-ERROR_MISSING_CONTENT_TEMPLATE: str = (
-    "Missing 'content' for {tool_name}"
-)
-
-ERROR_MISSING_NEW_CONTENT_TEMPLATE: str = (
-    "Missing 'new_content' for {tool_name}"
-)
-
+ERROR_MISSING_PATH_TEMPLATE: str = "Missing 'path' for {tool_name}"
+ERROR_MISSING_CONTENT_TEMPLATE: str = "Missing 'content' for {tool_name}"
+ERROR_MISSING_NEW_CONTENT_TEMPLATE: str = "Missing 'new_content' for {tool_name}"
 ERROR_MISSING_INSTRUCTIONS_TEMPLATE: str = (
     "Missing 'instructions' for {tool_name}"
 )
-
-ERROR_MISSING_SYMBOL_TEMPLATE: str = (
-    "Missing 'symbol' for {tool_name}"
-)
-
-ERROR_MISSING_QUERY_TEMPLATE: str = (
-    "Missing 'query' for {tool_name}"
-)
-
-ERROR_MISSING_URL_TEMPLATE: str = (
-    "Missing 'url' for {tool_name}"
-)
-
-ERROR_MISSING_SOURCE_TEMPLATE: str = (
-    "Missing 'source' for {tool_name}"
-)
-
-ERROR_MISSING_TARGET_TEMPLATE: str = (
-    "Missing 'target' for {tool_name}"
-)
-
-ERROR_TOOLS_UNAVAILABLE: str = (
-    "Orchestrator tools unavailable"
-)
-
-ERROR_TOOL_NOT_FOUND_TEMPLATE: str = (
-    "Tool '{tool_name}' not found"
-)
-
-ERROR_UNKNOWN_TOOL_TEMPLATE: str = (
-    "Unknown edit tool: {tool_name}"
-)
+ERROR_MISSING_SYMBOL_TEMPLATE: str = "Missing 'symbol' for {tool_name}"
+ERROR_MISSING_QUERY_TEMPLATE: str = "Missing 'query' for {tool_name}"
+ERROR_MISSING_URL_TEMPLATE: str = "Missing 'url' for {tool_name}"
+ERROR_MISSING_SOURCE_TEMPLATE: str = "Missing 'source' for {tool_name}"
+ERROR_MISSING_TARGET_TEMPLATE: str = "Missing 'target' for {tool_name}"
+ERROR_TOOLS_UNAVAILABLE: str = "Orchestrator tools unavailable"
+ERROR_TOOL_NOT_FOUND_TEMPLATE: str = "Tool '{tool_name}' not found"
+ERROR_UNKNOWN_TOOL_TEMPLATE: str = "Unknown edit tool: {tool_name}"
 
 
 # ---------------------------------------------------------------------------
 # TIMELINE MESSAGES
 # ---------------------------------------------------------------------------
 
-TIMELINE_DELETE_FILE_TEMPLATE: str = (
-    "[DeleteFile] Deleted file: {path}"
-)
-
+TIMELINE_DELETE_FILE_TEMPLATE: str = "[DeleteFile] Deleted file: {path}"
 TIMELINE_CREATE_DIR_TEMPLATE: str = (
     "[CreateDirectory] Created directory: {path}"
 )
-
-TIMELINE_WRITE_FILE_TEMPLATE: str = (
-    "[WriteFile] File written: {path}"
-)
-
+TIMELINE_WRITE_FILE_TEMPLATE: str = "[WriteFile] File written: {path}"
+TIMELINE_EDIT_FILE_TEMPLATE: str = "[EditFile] File edited: {path}"
 TIMELINE_PATCH_GEN_TEMPLATE: str = (
     "[PatchGenerate] Generated patch for: {path}"
 )
-
-TIMELINE_EDIT_FILE_TEMPLATE: str = (
-    "[EditFile] File edited: {path}"
-)
-
 TIMELINE_APPEND_FILE_TEMPLATE: str = (
     "[AppendFile] Content appended to: {path}"
 )
-
 TIMELINE_SUMMARIZE_TEMPLATE: str = (
     "[SummarizeProject] Project summarized: {path}"
 )
-
-TIMELINE_SEARCH_WEB_TEMPLATE: str = (
-    "[SearchWeb] Web search: {query}"
-)
-
-TIMELINE_SCRAPE_URL_TEMPLATE: str = (
-    "[ScrapeUrl] Scraped: {url}"
-)
-
+TIMELINE_SEARCH_WEB_TEMPLATE: str = "[SearchWeb] Web search: {query}"
+TIMELINE_SCRAPE_URL_TEMPLATE: str = "[ScrapeUrl] Scraped: {url}"
 TIMELINE_ANALYZE_DEPS_TEMPLATE: str = (
     "[AnalyzeDependencies] Dependencies analyzed: {path}"
 )
-
 TIMELINE_GEN_ARCH_TEMPLATE: str = (
     "[GenerateArchitecture] Architecture generated: {path}"
 )
-
 TIMELINE_FIND_SYMBOL_TEMPLATE: str = (
     "[FindSymbol] Symbol '{symbol}' found in: {path}"
 )
-
-TIMELINE_FILE_EXISTS_TEMPLATE: str = (
-    "[FileExists] Checked: {path}"
-)
-
-TIMELINE_GIT_STATUS_TEMPLATE: str = (
-    "[GitStatus] Status for: {path}"
-)
-
-TIMELINE_GIT_DIFF_TEMPLATE: str = (
-    "[GitDiff] Diff for: {path}"
-)
-
+TIMELINE_FILE_EXISTS_TEMPLATE: str = "[FileExists] Checked: {path}"
+TIMELINE_GIT_STATUS_TEMPLATE: str = "[GitStatus] Status for: {path}"
+TIMELINE_GIT_DIFF_TEMPLATE: str = "[GitDiff] Diff for: {path}"
 TIMELINE_EXTRACT_TO_FILE_TEMPLATE: str = (
     "[ExtractToFile] Extracted from {source} to {target}"
 )
-
 TIMELINE_AUTO_REFACTOR_TEMPLATE: str = (
     "[AutoRefactor] Refactored {path} (max_rank={max_rank})"
 )
 
+
 # ---------------------------------------------------------------------------
-# KNOWN TOOLS (pour le message d'erreur "unknown")
+# KNOWN TOOLS
 # ---------------------------------------------------------------------------
 
 KNOWN_EDIT_TOOLS: tuple[str, ...] = (

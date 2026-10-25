@@ -102,7 +102,11 @@ class TestValidation:
             orch=orch, step={"max_rank": "B"}, meta={},
         )
 
-        assert '"success": false' not in result.lower()
+        # Contrat corrigé : build_error inclut maintenant "success": false.
+        # Avant le fix, l'absence de "success" faisait que data.get("success")
+        # renvoyait None au lieu de False — bug silencieux pour les consommateurs.
+        assert '"success": false' in result.lower()
+        assert "missing 'path'" in result.lower()
         assert "missing" in result.lower()
 
 
