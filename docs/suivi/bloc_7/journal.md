@@ -16,7 +16,7 @@ et les blocages du bloc 7 (Memory long-terme).
 | 1 | Embedder local (`SentenceEmbedder`) | ✅ terminé | `feat(core): SentenceEmbedder (lazy, injectable factory)` |
 | — | GGUF configs + bench.mk | ✅ terminé | `chore(bench): add GGUF configs deepseek14b + llama31` |
 | 2 | Vector store (ChromaDB) | ✅ terminé | `feat(memory): VectorStore (ChromaDB, persistent, injectable client)` |
-| 3 | MemoryRetriever | à démarrer | — |
+| 3 | MemoryRetriever | ✅ terminé | `feat(memory): MemoryRetriever (top-k, strict, id generating)` |
 | 4 | Intégration MemoryManager + CLI | à démarrer | — |
 | 5 | Refactor SBERTRanker → SentenceEmbedder | à démarrer | — |
 
@@ -90,7 +90,21 @@ et les blocages du bloc 7 (Memory long-terme).
 
 ### Chantier 3 — MemoryRetriever
 
-(vide)
+- **D-RET-1** : `MemoryRetriever(embedder, store)` — injection stricte
+  des deux deps. Pas de construction interne.
+- **D-RET-2** : `remember(text, metadata) -> str` : l'id est généré
+  (`uuid4().hex`). L'appelant n'invente pas d'id.
+- **D-RET-3** : `remember_with_id(id, text, metadata)` pour les cas
+  où l'appelant a un id (import, migration).
+- **D-RET-4** : `is_available()` = `embedder.is_available() and
+  store.is_available()`. Pas de flag caché.
+- **D-RET-5** : **strict** (L4). `search()` lève `RuntimeError` si
+  indisponible. La résilience vit dans `MemoryManager` (chantier 4).
+- **D-RET-6** : `search()` sur corpus vide → `[]` (cas légitime, pas
+  d'erreur).
+- **D-RET-7** : le retriever ne gère pas la config : il reçoit
+  `top_k` par appel. `MemoryConfig.top_k` est le défaut côté
+  `MemoryManager`.
 
 ### Chantier 4 — Intégration MemoryManager + CLI
 
@@ -130,7 +144,7 @@ et les blocages du bloc 7 (Memory long-terme).
 | Tests ajoutés | 19 (chantier 0) + 19 (chantier 1) + 19 (chantier 2) = 57 |
 | LOC src ajoutées | ~250 (`config.py`) + ~250 (`embedding.py`) + ~380 (`vector_store.py`) = ~880 |
 | LOC tests ajoutées | ~250 (`test_config.py`) + ~230 (`test_embedding.py`) + ~330 (`test_vector_store.py`) = ~810 |
-| Suite complète | 2949 passed, 1 deselected (intégration) |
+- Chantier 3 : +~230 LOC src (`retrieval.py`), +~254 LOC tests (`test_retrieval.py`), 10 tests.
 
 ---
 
