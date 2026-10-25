@@ -16,6 +16,17 @@ Dependencies:
 - Requires `sentence-transformers`. If missing, `__init__` raises
   ImportError with a clear message (D-SBERT-2).
 - Model is loaded lazily at first `rank()` (D-SBERT-9).
+
+Bloc 7, chantier 5 (D-REF-1 à 5) :
+- Le chemin **par défaut** (pas de ``model_factory``, pas d'``embedder``
+  injecté) utilise ``SentenceEmbedder`` en interne : cache unifié,
+  validation de dimension (D-EMB-4/8), une seule source de vérité.
+- Le chemin **legacy** (``model_factory`` injecté) conserve le
+  comportement bloc 6 (appel direct au modèle, pas de validation de
+  dimension) pour ne pas casser les tests existants. Il sera supprimé
+  au bloc 8 quand les tests seront adaptés à ``SentenceEmbedder``.
+- Le chemin **injection directe** (``embedder=`` fourni) utilise
+  l'embedder tel quel.
 """
 
 from __future__ import annotations
@@ -28,6 +39,7 @@ import numpy as np
 
 from forgecode.core.logger import LoggerManager
 
+from ...embedding import SentenceEmbedder
 from ..summarizer import ContextSummarizer
 from .base import FileReader
 from .config import SBERTConfig
@@ -65,6 +77,7 @@ def _default_model_factory(
 
     return SentenceTransformer(model_name, **kwargs)
 
+
 @lru_cache(maxsize=4)
 def _cached_default_model_factory(
     model_name: str,
@@ -90,10 +103,18 @@ def _cached_default_model_factory(
     Note: `lru_cache` holds a strong reference to the returned model.
     The cache is cleared on process exit. To force-clear during tests:
     `_cached_default_model_factory.cache_clear()`.
+
+    **Déprécié (bloc 7, chantier 5)** : ``SentenceEmbedder`` gère
+    désormais son propre cache de modèles via son ``_ensure_model()``.
+    Cette façade est **conservée** jusqu'au bloc 8 pour ne pas casser
+    les tests existants
+    (``test_context_ranking_sbert.py::TestModelCaching``). Elle sera
+    supprimée au bloc 8, quand ces tests seront adaptés.
     """
     return _default_model_factory(
         model_name, cache_folder, local_files_only,
     )
+
 
 # ---------------------------------------------------------------------------
 # Ranker
@@ -112,6 +133,15 @@ class SBERTRanker:
     Files whose summary is empty or unreadable are skipped. The
     result honors the FileRanker contract: descending score, ties
     broken by ascending path, scores strictly > 0.
+
+    Trois chemins d'encodage (bloc 7, chantier 5) :
+
+    - **embedder injecté** : utilise l'embedder tel quel.
+    - **model_factory injecté** (legacy bloc 6) : appelle directement
+      le modèle, sans passer par ``SentenceEmbedder``. Comportement
+      identique au bloc 6.
+    - **défaut** : utilise ``SentenceEmbedder`` (cache unifié,
+      validation de dimension D-EMB-4/8).
     """
 
     def __init__(
@@ -120,6 +150,8 @@ class SBERTRanker:
         summarizer: ContextSummarizer,
         config: SBERTConfig | None = None,
         model_factory: Callable[[str, str | None, bool], Any] | None = None,
+        *,
+        embedder: SentenceEmbedder | None = None,
     ) -> None:
         """Initialize the ranker.
 
@@ -128,24 +160,55 @@ class SBERTRanker:
             summarizer: A ContextSummarizer used to condense files.
             config: SBERT config (model, cache folder, etc.). If
                 None, defaults from `SBERTConfig` are used.
-            model_factory: Override for testing. Called lazily with
-                (model_name, cache_folder, local_files_only) and must
-                return an object with an `encode(texts, ...)` method
-                returning a 2D numpy array (shape [n_texts, dim]).
-                If None (the default), a process-wide cache is used
-                (`_cached_default_model_factory`), so two rankers
-                with the same config share the same model instance.
+            model_factory: **Legacy** (bloc 6 API). Adapter appelé avec
+                (model_name, cache_folder, local_files_only). Conservé
+                pour compat ; sera supprimé au bloc 8. Mutuellement
+                exclusif avec ``embedder``.
+            embedder: ``SentenceEmbedder`` injecté (L1, nouveau). Si
+                fourni, ``model_factory`` est ignoré. Si ni l'un ni
+                l'autre ne sont fournis, un ``SentenceEmbedder`` est
+                construit avec la config et le cache de modèles.
+
+        Raises:
+            ValueError: si ``embedder`` et ``model_factory`` sont
+                fournis simultanément, ou si le modèle de la config
+                est inconnu (D-EMB-8).
         """
+        if embedder is not None and model_factory is not None:
+            raise ValueError(
+                "SBERTRanker: 'embedder' et 'model_factory' sont "
+                "mutuellement exclusifs."
+            )
+
         self._reader = reader
         self._summarizer = summarizer
         self._config = config or SBERTConfig()
-        self._model_factory = model_factory or _cached_default_model_factory
-        self._model: Any = None
         self._logger = LoggerManager.get_logger(__name__)
+
+        self._embedder: SentenceEmbedder | None
+        self._legacy_encoder: Callable[[list[str]], np.ndarray] | None
+
+        if embedder is not None:
+            # Chemin 1 : embedder injecté directement.
+            self._embedder = embedder
+            self._legacy_encoder = None
+        elif model_factory is not None:
+            # Chemin 2 : legacy bloc 6, appel direct au modèle.
+            self._embedder = None
+            self._legacy_encoder = self._build_legacy_encoder(model_factory)
+        else:
+            # Chemin 3 : SentenceEmbedder par défaut (cache unifié).
+            self._embedder = self._build_embedder()
+            self._legacy_encoder = None
 
     @property
     def config(self) -> SBERTConfig:
         return self._config
+
+    @property
+    def embedder(self) -> SentenceEmbedder | None:
+        """L'embedder interne si le chemin par défaut est utilisé."""
+        return self._embedder
 
     # ------------------------------------------------------------------
     # Public API
@@ -167,22 +230,9 @@ class SBERTRanker:
         if not summaries:
             return []
 
-        model = self._get_model()
-
         texts = [text for _, text in summaries]
         try:
-            file_embeddings = model.encode(
-                texts,
-                batch_size=32,
-                show_progress_bar=False,
-                convert_to_numpy=True,
-            )
-            query_embedding = model.encode(
-                [query],
-                batch_size=1,
-                show_progress_bar=False,
-                convert_to_numpy=True,
-            )[0]
+            file_embeddings, query_embedding = self._encode(texts, query)
         except Exception as exc:  # noqa: BLE001 — model is external
             self._logger.warning("SBERT encoding failed: %s", exc)
             return []
@@ -199,24 +249,85 @@ class SBERTRanker:
         return ranked
 
     # ------------------------------------------------------------------
-    # Internals
+    # Encodage (dispatch legacy / moderne)
     # ------------------------------------------------------------------
 
-    def _get_model(self) -> Any:
-        """Lazy-load the model on first use (D-SBERT-9)."""
-        if self._model is None:
-            self._logger.debug(
-                "Loading SBERT model %r (cache=%s, local_files_only=%s)",
-                self._config.model,
-                self._config.resolved_cache_folder,
-                self._config.local_files_only,
+    def _encode(
+        self,
+        texts: list[str],
+        query: str,
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """Encode les résumés et la requête, quel que soit le chemin."""
+        if self._legacy_encoder is not None:
+            return (
+                self._legacy_encoder(texts),
+                self._legacy_encoder([query])[0],
             )
-            self._model = self._model_factory(
-                self._config.model,
-                self._config.resolved_cache_folder,
-                self._config.local_files_only,
+        assert self._embedder is not None
+        return (
+            self._embedder.embed(texts),
+            self._embedder.embed([query])[0],
+        )
+
+    # ------------------------------------------------------------------
+    # Construction des encodeurs
+    # ------------------------------------------------------------------
+
+    def _build_embedder(self) -> SentenceEmbedder:
+        """Construit le ``SentenceEmbedder`` interne (chemin par défaut).
+
+        Délègue à ``_cached_default_model_factory`` pour préserver la
+        compat avec les tests existants
+        (``TestModelCaching`` patche ``_default_model_factory``).
+        """
+        cache = self._config.resolved_cache_folder
+        local = self._config.local_files_only
+
+        def _adapted_default(model_name: str) -> Any:
+            return _cached_default_model_factory(model_name, cache, local)
+
+        return SentenceEmbedder(
+            model_name=self._config.model,
+            cache_folder=cache,
+            local_files_only=local,
+            model_factory=_adapted_default,
+        )
+
+    def _build_legacy_encoder(
+        self,
+        model_factory: Callable[[str, str | None, bool], Any],
+    ) -> Callable[[list[str]], np.ndarray]:
+        """Construit un encodeur legacy (compat bloc 6).
+
+        Appelle la factory directement (pas de ``SentenceEmbedder``),
+        avec les mêmes kwargs que l'ancien ``SBERTRanker``. Lazy : la
+        factory n'est appelée qu'au premier ``encode``.
+        """
+        cache = self._config.resolved_cache_folder
+        local = self._config.local_files_only
+        model_holder: list[Any] = []
+
+        def _get_model() -> Any:
+            if not model_holder:
+                model_holder.append(
+                    model_factory(self._config.model, cache, local)
+                )
+            return model_holder[0]
+
+        def _encode(texts: list[str]) -> np.ndarray:
+            raw = _get_model().encode(
+                texts,
+                batch_size=32,
+                show_progress_bar=False,
+                convert_to_numpy=True,
             )
-        return self._model
+            return np.asarray(raw, dtype=np.float32)
+
+        return _encode
+
+    # ------------------------------------------------------------------
+    # Internals (inchangés)
+    # ------------------------------------------------------------------
 
     def _collect_summaries(
         self,
