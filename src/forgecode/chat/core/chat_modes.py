@@ -14,6 +14,10 @@ async def handle_auto_mode(user_input, renderer, ui_state, ctx, model_manager):
     orchestrator = getattr(ctx, "orchestrator", None)
     if orchestrator is None:
         model_name = model_manager.get_current()
+        if model_name is None:
+            raise RuntimeError(
+                "Aucun modèle courant configuré — vérifie config/models.json"
+            )
         model = model_manager.get(model_name)
 
         memory = getattr(ctx, "memory", None)
@@ -79,6 +83,10 @@ async def handle_normal_mode(
     stream_renderer = StreamRenderer(renderer)
 
     model_name = model_manager.get_current()
+    if model_name is None:
+        raise RuntimeError(
+            "Aucun modèle courant configuré — vérifie config/models.json"
+        )
     model = model_manager.get(model_name)
 
     req = model.build_request(

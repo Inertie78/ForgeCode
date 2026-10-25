@@ -26,7 +26,7 @@ class CLIContext:
     orchestrator: Any | None = None
 
     workspace_root: str = "workspace"
-    memory: Any | None = None   # ← AJOUTER
+    memory: Any | None = None
 
     @classmethod
     def create(

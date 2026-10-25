@@ -163,6 +163,10 @@ async def interactive_chat(auto: bool = False) -> None:
     memory = MemoryManager().get_memory()
 
     model_name = model_manager.get_current()
+    if model_name is None:
+        raise RuntimeError(
+            "Aucun modèle courant configuré — vérifie config/models.json"
+        )
     model = model_manager.get(model_name)
 
     orchestrator = AgentOrchestrator(
