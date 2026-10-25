@@ -411,9 +411,68 @@ async def test_write_file_refuses_existing_without_force(tmp_path):
     result = await tool.run(path="app.py", content="new")
 
     assert result.success is False
-    assert result.metadata["blocked"] == "overwrite_guard"
+    assert result.metadata["blocked"] == "destructive_overwrite"
     assert target.read_text(encoding="utf-8") == original
 
+@pytest.mark.asyncio
+async def test_write_file_accepts_safe_append(tmp_path):
+    """Append sûr (new_content commence par current) → accepté."""
+    target = tmp_path / "app.py"
+    original = "def foo():\n    return 1\n"
+    target.write_text(original, encoding="utf-8")
+
+    tool = _make_write_tool(tmp_path)
+    result = await tool.run(
+        path="app.py",
+        content=original + "\ndef bar():\n    return 2\n",
+    )
+
+    assert result.success is True
+    assert result.metadata["existed_before"] is True
+    assert "def foo()" in target.read_text(encoding="utf-8")
+    assert "def bar()" in target.read_text(encoding="utf-8")
+
+
+@pytest.mark.asyncio
+async def test_write_file_accepts_safe_insert(tmp_path):
+    """Insert sûr (current est un substring de new_content) → accepté."""
+    target = tmp_path / "app.py"
+    original = "def foo():\n    return 1\n"
+    target.write_text(original, encoding="utf-8")
+
+    tool = _make_write_tool(tmp_path)
+    # Insertion au début : current est un substring de content
+    result = await tool.run(
+        path="app.py",
+        content="# header\n" + original,
+    )
+
+    assert result.success is True
+    assert result.metadata["existed_before"] is True
+    final = target.read_text(encoding="utf-8")
+    assert "# header" in final
+    assert "def foo()" in final
+
+
+@pytest.mark.asyncio
+async def test_write_file_refuses_destructive_with_content_in_error(tmp_path):
+    """Écrasement destructif → refusé, contenu actuel dans l'erreur."""
+    target = tmp_path / "app.py"
+    original = "def foo():\n    return 1\n"
+    target.write_text(original, encoding="utf-8")
+
+    tool = _make_write_tool(tmp_path)
+    result = await tool.run(
+        path="app.py",
+        content="completely different content",
+    )
+
+    assert result.success is False
+    assert result.metadata["blocked"] == "destructive_overwrite"
+    # Le contenu actuel doit être inclus dans l'erreur (pour le retry)
+    assert result.error is not None
+    assert "def foo()" in result.error
+    assert "---BEGIN CURRENT app.py---" in result.error
 
 @pytest.mark.asyncio
 async def test_write_file_allows_with_force(tmp_path):
