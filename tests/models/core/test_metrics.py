@@ -314,21 +314,38 @@ def test_sampler_snapshot_to_dict():
     }
 
 
-def test_sampler_handles_missing_nvidia_smi():
-    """Sans nvidia-smi, la VRAM reste à 0, la RAM continue."""
-    with patch(
-        "forgecode.models.core.vram_sampler.shutil.which",
-        return_value=None,
-    ):
-        sampler = VramSampler(interval_s=0.05)
-        sampler.start()
-        time.sleep(0.1)
-        snap = sampler.stop()
+def test_sampler_handles_missing_nvml():
+    """Sans NVML (pynvml absent/échoué), la VRAM reste à 0, la RAM continue."""
+    from forgecode.models.core import vram_sampler as vs
 
-    assert snap.vram_baseline_mb == 0
-    assert snap.vram_peak_mb == 0
-    # RAM doit être mesurée (psutil dispo)
-    assert snap.ram_baseline_mb >= 0
+    with patch.object(vs, "_nvml_available", False), \
+         patch.object(vs, "_nvml_handle", None), \
+         patch.object(vs, "_pynvml", None):
+        sampler = vs.VramSampler(interval_s=0.05)
+        sampler.start()
+        try:
+            # Laisser au moins un tick
+            import time
+            time.sleep(0.1)
+        finally:
+            snapshot = sampler.stop()
+
+    assert snapshot.vram_peak_mb == 0
+    assert snapshot.vram_baseline_mb == 0
+    # La RAM doit continuer à être mesurée (psutil présent)
+    assert snapshot.ram_peak_mb >= 0
+
+
+def test_sampler_reads_vram_via_nvml_when_available():
+    """Quand NVML est dispo, _read_vram_used_mb renvoie une valeur >= 0."""
+    from forgecode.models.core import vram_sampler as vs
+
+    if not vs._nvml_available:
+        import pytest
+        pytest.skip("NVML non disponible sur cette machine")
+
+    val = vs._read_vram_used_mb()
+    assert val is None or val >= 0
 
 
 # ---------------------------------------------------------------------------

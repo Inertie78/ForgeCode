@@ -5,7 +5,7 @@
 
 Ce module fournit un VramSampler qui échantillonne en arrière-plan :
 
-    - la VRAM utilisée sur le GPU (via nvidia-smi)
+    - la VRAM utilisée sur le GPU (via pynvml / NVML)
     - la RAM du process courant (via psutil)
 
 Il retourne deux valeurs par ressource :
@@ -15,7 +15,7 @@ Il retourne deux valeurs par ressource :
 
 Design :
     - thread daemon, non-bloquant pour l'event loop ;
-    - nvidia-smi optionnel : si absent, VRAM reste à 0 ;
+    - pynvml optionnel : si absent, VRAM reste à 0 ;
     - psutil obligatoire : déjà dépendance de fait du projet
       (models/core/hardware.py, cli/commands/model_commands.py) ;
     - start()/stop() idempotents : safe à appeler plusieurs fois ;
@@ -24,6 +24,15 @@ Design :
     - aucune exception ne remonte : un sampler défaillant ne doit
       jamais faire échouer un appel LLM.
 
+NOTE IMPORTANTE (fix SIGSEGV) :
+    La lecture VRAM se fait via pynvml (NVML), PAS via
+    subprocess.check_output(["nvidia-smi", ...]).
+    L'utilisation de subprocess en parallèle des appels natifs
+    de llama_cpp provoquait un Segmentation fault (race condition
+    entre le thread sampler et les appels C++ de llama_cpp).
+    NVML est une API C thread-safe qui ne crée pas de processus
+    enfant et n'interfère pas avec llama_cpp.
+
 Usage typique :
 
     sampler = VramSampler(interval_s=0.2)
@@ -31,16 +40,6 @@ Usage typique :
     try:
         # ... appel LLM ...
         pass
-    finally:
-        vram_baseline, vram_peak = sampler.stop_vram()
-        ram_baseline, ram_peak = sampler.stop_ram()
-
-Ou plus simplement :
-
-    sampler = VramSampler()
-    sampler.start()
-    try:
-        ...
     finally:
         snapshot = sampler.stop()
         # snapshot = {
@@ -52,8 +51,6 @@ Ou plus simplement :
 from __future__ import annotations
 
 from forgecode.core.logger import LoggerManager
-import shutil
-import subprocess
 import threading
 from dataclasses import dataclass
 from typing import Optional
@@ -64,6 +61,29 @@ except ImportError:  # pragma: no cover
     psutil = None
 
 
+# ---------------------------------------------------------------------------
+# NVML (pynvml) — optionnel, remplace nvidia-smi
+# ---------------------------------------------------------------------------
+
+from typing import Any
+
+_pynvml: Any = None
+_nvml_available: bool = False
+_nvml_handle: Any = None
+
+try:
+    import pynvml as _pynvml_mod  # noqa: F401
+
+    _pynvml = _pynvml_mod
+    _pynvml.nvmlInit()
+    _nvml_handle = _pynvml.nvmlDeviceGetHandleByIndex(0)
+    _nvml_available = True
+except Exception:  # ImportError, NVMLError, etc.
+    _pynvml = None
+    _nvml_handle = None
+    _nvml_available = False
+
+
 logger = LoggerManager.get_logger(__name__)
 
 
@@ -72,14 +92,7 @@ logger = LoggerManager.get_logger(__name__)
 # ---------------------------------------------------------------------------
 
 DEFAULT_INTERVAL_S = 0.2
-NVIDIA_SMI_TIMEOUT_S = 1.0
 THREAD_JOIN_TIMEOUT_S = 1.0
-
-NVIDIA_SMI_QUERY = [
-    "nvidia-smi",
-    "--query-gpu=memory.used",
-    "--format=csv,noheader,nounits",
-]
 
 
 # ---------------------------------------------------------------------------
@@ -112,41 +125,25 @@ class SamplerSnapshot:
 
 def _read_vram_used_mb() -> Optional[int]:
     """
-    Lit la VRAM utilisée sur le GPU 0 via nvidia-smi.
+    Lit la VRAM utilisée sur le GPU 0 via NVML (pynvml).
 
     Retourne None si :
-        - nvidia-smi absent
-        - timeout
-        - sortie non parsable
+        - pynvml absent / NVML non initialisé
+        - erreur NVML
+        - valeur non parsable
 
     Ne lève jamais d'exception.
+
+    Ne crée AUCUN sous-processus : c'est le point clé du fix SIGSEGV.
     """
-    if shutil.which("nvidia-smi") is None:
+    if not _nvml_available or _nvml_handle is None or _pynvml is None:
         return None
 
     try:
-        out = subprocess.check_output(
-            NVIDIA_SMI_QUERY,
-            timeout=NVIDIA_SMI_TIMEOUT_S,
-            stderr=subprocess.DEVNULL,
-        )
-    except (subprocess.SubprocessError, OSError):
-        return None
-
-    try:
-        text = out.decode("utf-8", errors="ignore").strip()
+        meminfo = _pynvml.nvmlDeviceGetMemoryInfo(_nvml_handle)
+        used_bytes = int(meminfo.used)
+        return used_bytes // (1024 * 1024)
     except Exception:
-        return None
-
-    if not text:
-        return None
-
-    # nvidia-smi renvoie une ligne par GPU. On prend le GPU 0.
-    first_line = text.splitlines()[0].strip()
-
-    try:
-        return int(first_line)
-    except (TypeError, ValueError):
         return None
 
 
@@ -197,7 +194,7 @@ class VramSampler:
         self._ram_baseline_mb: int = 0
         self._ram_peak_mb: int = 0
 
-        # Pour éviter de spammer nvidia-smi si absent
+        # Pour éviter de spammer NVML si absent
         self._vram_supported: Optional[bool] = None
 
     # ---------------------------------------------------------------
@@ -300,6 +297,7 @@ class VramSampler:
         if ram is not None:
             with self._lock:
                 self._ram_peak_mb = max(self._ram_peak_mb, ram)
+
     # ---------------------------------------------------------------
     # CONTEXT MANAGER (confort)
     # ---------------------------------------------------------------

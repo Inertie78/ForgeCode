@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 
 from forgecode.core.logger import LoggerManager, UILogHandler
 from forgecode.models.core.bootstrap import load_models_from_config
@@ -10,6 +11,7 @@ from forgecode.chat.runtime.router import CommandRouter
 from forgecode.chat.ui.renderer import ChatRenderer
 from ..core.input_utils import smart_input
 from forgecode.agents.orchestrator.base import AgentOrchestrator
+from forgecode.agents.orchestrator.config import OrchestratorConfig
 from forgecode.memory.manager import MemoryManager
 from ..core.chat_modes import handle_auto_mode, handle_normal_mode
 from ..ui.state_factory import (
@@ -29,6 +31,77 @@ logger = LoggerManager.get_logger(__name__)
 # ---------------------------------------------------------------------------
 # HELPERS
 # ---------------------------------------------------------------------------
+
+
+def _resolve_models_config() -> Path:
+    """
+    Résout le chemin de config/models.json.
+
+    Ordre de priorité :
+        1. CWD (lancement depuis la racine ForgeCode)
+        2. À côté du package forgecode (install editable / wheel)
+
+    Raises:
+        FileNotFoundError : si aucun des deux n'existe.
+    """
+    cwd_cfg = Path("config/models.json")
+    if cwd_cfg.is_file():
+        return cwd_cfg
+
+    # Package root : .../forgecode/__init__.py → remonter d'un cran
+    try:
+        import forgecode
+        pkg_root = Path(forgecode.__file__).resolve().parent.parent
+        pkg_cfg = pkg_root / "config" / "models.json"
+        if pkg_cfg.is_file():
+            return pkg_cfg
+    except Exception:
+        pass
+
+    raise FileNotFoundError(
+        "config/models.json introuvable. Lance ForgeCode depuis la racine "
+        "du projet, ou définis FORGECODE_CONFIG pour un chemin absolu."
+    )
+
+
+def _build_orchestrator(
+    model_manager,
+    memory,
+    workspace_root: str,
+) -> AgentOrchestrator:
+    """
+    Construit un AgentOrchestrator via OrchestratorConfig.
+
+    IMPORTANT : `llm=None` volontairement, pour que l'orchestrateur
+    utilise des LazyLLM (chargement à la demande) et évite les
+    segfaults liés aux évictions mono-instance précoces.
+
+    Fallback : si l'API config-based n'existe pas (version ancienne
+    de l'orchestrateur), on retombe sur l'API legacy.
+    """
+    try:
+        config = OrchestratorConfig(
+            llm=None,
+            model_manager=model_manager,
+            workspace_root=workspace_root,
+            memory=memory,
+        )
+        return AgentOrchestrator(config=config)
+    except TypeError as exc:
+        current_name = model_manager.get_current()
+        if current_name is None:
+            raise RuntimeError(
+                "Aucun modèle courant configuré — vérifie config/models.json"
+            ) from exc
+
+        model = model_manager.get(current_name)
+        return AgentOrchestrator(
+            llm=model,
+            memory=memory,
+            workspace_root=workspace_root,
+            min_score=80,
+            model_manager=model_manager,
+        )
 
 
 async def _refresh_all(ui_state, ctx) -> None:
@@ -69,16 +142,8 @@ async def _process_command(
     """Traite une commande /..."""
     await router.handle(user_input)
 
-    _refresh_static(
-        ui_state,
-        ctx,
-        model_manager,
-    )
-
-    await _refresh_all(
-        ui_state,
-        ctx,
-    )
+    _refresh_static(ui_state, ctx, model_manager)
+    await _refresh_all(ui_state, ctx)
 
     renderer.render_layout(ui_state)
 
@@ -91,23 +156,10 @@ async def _process_auto(
     model_manager,
 ) -> None:
     """Traite un message en mode auto."""
-    await handle_auto_mode(
-        user_input,
-        renderer,
-        ui_state,
-        ctx,
-        model_manager,
-    )
+    await handle_auto_mode(user_input, renderer, ui_state, ctx, model_manager)
 
-    await _refresh_all(
-        ui_state,
-        ctx,
-    )
-
-    refresh_context_panel(
-        ui_state,
-        ctx,
-    )
+    await _refresh_all(ui_state, ctx)
+    refresh_context_panel(ui_state, ctx)
 
     renderer.render_layout(ui_state)
 
@@ -120,23 +172,10 @@ async def _process_normal(
     model_manager,
 ) -> None:
     """Traite un message en mode normal."""
-    await handle_normal_mode(
-        user_input,
-        renderer,
-        ui_state,
-        ctx,
-        model_manager,
-    )
+    await handle_normal_mode(user_input, renderer, ui_state, ctx, model_manager)
 
-    await _refresh_all(
-        ui_state,
-        ctx,
-    )
-
-    refresh_context_panel(
-        ui_state,
-        ctx,
-    )
+    await _refresh_all(ui_state, ctx)
+    refresh_context_panel(ui_state, ctx)
 
     renderer.render_layout(ui_state)
 
@@ -146,43 +185,44 @@ async def _process_normal(
 # ---------------------------------------------------------------------------
 
 
-async def interactive_chat(auto: bool = False) -> None:
+async def interactive_chat(
+    auto: bool = False,
+    workspace_root: str = "workspace",
+) -> None:
     """
     Boucle interactive principale de ForgeCode.
 
     EOFError est considéré comme une fermeture normale de stdin.
     Cela permet notamment de lancer la CLI avec un stdin fermé sans
     générer une erreur applicative.
+
+    Args:
+        auto            : démarre en mode auto (/auto) si True.
+        workspace_root  : racine du workspace de l'agent.
     """
 
     renderer = ChatRenderer(None)
 
-    model_manager = load_models_from_config("config/models.json")
+    # --- Résolution du chemin config ---
+    models_config_path = _resolve_models_config()
+    logger.info("🔍 Loading models from %s", models_config_path)
+    model_manager = load_models_from_config(str(models_config_path))
 
     # --- Mémoire + orchestrateur partagés (source de vérité unique) ---
     memory = MemoryManager().get_memory()
 
-    model_name = model_manager.get_current()
-    if model_name is None:
-        raise RuntimeError(
-            "Aucun modèle courant configuré — vérifie config/models.json"
-        )
-    model = model_manager.get(model_name)
-
-    orchestrator = AgentOrchestrator(
-        llm=model,
-        memory=memory,
-        workspace_root="workspace",
-        min_score=80,
+    orchestrator = _build_orchestrator(
         model_manager=model_manager,
+        memory=memory,
+        workspace_root=workspace_root,
     )
 
     ctx = CLIContext.create(
         renderer=renderer,
         model_manager=model_manager,
-        workspace_root="workspace",
+        workspace_root=workspace_root,
         orchestrator=orchestrator,
-        memory=memory,                # ← injecté
+        memory=memory,
     )
 
     if ctx.console is None:
@@ -222,9 +262,7 @@ async def interactive_chat(auto: bool = False) -> None:
                 )
                 continue
 
-            renderer.render_user_message(
-                user_input
-            )
+            renderer.render_user_message(user_input)
 
             if auto:
                 await _process_auto(
@@ -244,18 +282,11 @@ async def interactive_chat(auto: bool = False) -> None:
                 )
 
         except (KeyboardInterrupt, EOFError):
-            logger.info(
-                "🔍 Input stream closed; exiting chat loop."
-            )
+            logger.info("🔍 Input stream closed; exiting chat loop.")
             break
 
         except Exception as exc:
-            logger.exception(
-                "💥 Error in chat loop: %s",
-                exc,
-            )
+            logger.exception("💥 Error in chat loop: %s", exc)
 
             if ctx.console is not None:
-                ctx.console.error(
-                    f"Unexpected error: {exc}"
-                )
+                ctx.console.error(f"Unexpected error: {exc}")
