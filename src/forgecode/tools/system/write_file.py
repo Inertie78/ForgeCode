@@ -23,11 +23,14 @@ Smart fallback (defence-in-depth against LLM tool-choice errors):
     - **Safe insert** (the current content is a substring of
       ``new_content``): the LLM inserted content inside the existing
       body. Accept the write, log a warning. No data can be lost.
-    - **Destructive overwrite** (``new_content`` does not contain the
-      current content): the LLM dropped content. Refuse with a
-      directive error that embeds the current content. The retry loop
-      can feed this back to the planner, which has everything it needs
-      to emit a correct ``edit_file`` on the next attempt.
+    - **Safe local edit** (small diff, ≤ 30 lines changed AND
+      ≤ 50% of the old content): the LLM regenerated the file but
+      the actual change is local. Accept the write, log a warning.
+    - **Destructive overwrite** (large diff or high change ratio):
+      the LLM dropped content. Refuse with a directive error that
+      embeds the current content. The retry loop can feed this back
+      to the planner, which has everything it needs to emit a
+      correct ``edit_file`` on the next attempt.
 
     The guard is enforced **before** any destructive filesystem side
     effect (parent directory creation, write). A refused
@@ -36,6 +39,7 @@ Smart fallback (defence-in-depth against LLM tool-choice errors):
 
 from __future__ import annotations
 
+import difflib
 from pathlib import Path
 from typing import Any
 
@@ -47,6 +51,16 @@ from forgecode.tools.base_tool import Tool, ToolResult
 
 
 logger = LoggerManager.get_logger(__name__)
+
+
+# Absolute diff threshold (number of changed lines) above which a
+# write is considered destructive, regardless of the ratio.
+_MAX_DIFF_LINES: int = 30
+
+# Ratio threshold (diff_size / old_len) above which a write is
+# considered destructive, regardless of the absolute diff size.
+# A ratio of 0.5 means "more than half of the old content changed".
+_MAX_DIFF_RATIO: float = 0.5
 
 
 class WriteFileArgs(BaseModel):
@@ -70,8 +84,9 @@ class WriteFileTool(Tool):
     description = (
         "Écrit un nouveau fichier dans la sandbox. "
         "Refuse d'écraser un fichier existant sauf force_overwrite=True. "
-        "Accepte les appends/inserts sûrs (le contenu existant est "
-        "préservé). Pour modifier un fichier existant, utilisez edit_file."
+        "Accepte les appends/inserts sûrs et les modifications locales "
+        "(le contenu existant est préservé). Pour modifier un fichier "
+        "existant, utilisez edit_file."
     )
 
     async def run(self, **kwargs: Any) -> ToolResult:
@@ -156,16 +171,18 @@ class WriteFileTool(Tool):
     def _smart_overwrite_guard(
         self, target: Path, args: WriteFileArgs
     ) -> ToolResult | None:
-        """Classify the write and accept safe appends/inserts.
+        """Classify the write and accept safe appends/inserts/local edits.
 
-        Returns ``None`` if the write is safe (append or insert) and
-        the caller may proceed. Returns a failure ``ToolResult`` if
-        the write is destructive.
+        Returns ``None`` if the write is safe (append, insert, or small
+        local change) and the caller may proceed. Returns a failure
+        ``ToolResult`` if the write is destructive.
 
-        Classification:
-            - ``new_content`` startswith ``current`` → safe append.
-            - ``current`` in ``new_content``            → safe insert.
-            - otherwise                                  → destructive.
+        Classification (in order):
+            - ``new_content`` startswith ``current``  → safe append.
+            - ``current`` in ``new_content``          → safe insert.
+            - Small local diff (≤ 30 lines changed
+              AND ≤ 50% of old content)              → safe local edit.
+            - Otherwise                              → destructive.
         """
         try:
             current = target.read_text(encoding="utf-8")
@@ -175,7 +192,6 @@ class WriteFileTool(Tool):
                 path=args.path,
             )
 
-        # Trivial case: empty current file. Any write is safe.
         if not current:
             return None
 
@@ -198,16 +214,31 @@ class WriteFileTool(Tool):
             )
             return None
 
-        # Destructive: new_content does not contain the current content.
-        # Refuse with the current content embedded, so the retry loop can
-        # feed it back to the planner.
+        # Small local diff → accept as a local edit.
+        is_destructive, diff_size, old_len = self._is_destructive(
+            current, args.content
+        )
+        if not is_destructive:
+            logger.warning(
+                "🔍 [WRITE_FILE] Safe local edit on existing file: %s "
+                "(%d lines changed, %d old lines). The LLM should use "
+                "edit_file, but the diff is small, so the write is "
+                "accepted. Consider improving the prompt.",
+                args.path,
+                diff_size,
+                old_len,
+            )
+            return None
+
+        # Destructive: large diff or high change ratio.
         return ToolResult(
             success=False,
             output=None,
             error=(
                 f"Refusing to overwrite existing file: {args.path}. "
-                "The new_content does NOT contain the current content, "
-                "so writing it would LOSE data. "
+                f"The new_content differs from the current content "
+                f"in {diff_size} lines ({old_len} old lines), which "
+                "is too large to guarantee that no content is lost. "
                 "Use edit_file with old_string/new_string instead. "
                 f"Current content ({len(current)} chars):\n"
                 f"---BEGIN CURRENT {args.path}---\n"
@@ -219,8 +250,62 @@ class WriteFileTool(Tool):
                 "existed_before": True,
                 "blocked": "destructive_overwrite",
                 "current_length": len(current),
+                "diff_size": diff_size,
+                "old_lines": old_len,
             },
         )
+
+    @staticmethod
+    def _diff_size(old: str, new: str) -> int:
+        """Return the number of changed lines between ``old`` and ``new``.
+
+        Uses ``difflib.SequenceMatcher`` on the line lists. Returns the
+        total number of inserted + deleted lines (not the length of the
+        opcode tag).
+        """
+        old_lines = old.splitlines()
+        new_lines = new.splitlines()
+        matcher = difflib.SequenceMatcher(None, old_lines, new_lines)
+        return sum(
+            (i2 - i1) + (j2 - j1)
+            for tag, i1, i2, j1, j2 in matcher.get_opcodes()
+            if tag != "equal"
+        )
+
+    @staticmethod
+    def _is_destructive(old: str, new: str) -> tuple[bool, int, int]:
+        """Return ``(is_destructive, diff_size, old_len)``.
+
+        ``is_destructive`` is True if the diff is large in absolute
+        terms (> ``_MAX_DIFF_LINES``) OR if the change ratio is high
+        (> ``_MAX_DIFF_RATIO`` of the old content).
+
+        Both criteria matter:
+            - A small file fully rewritten has a small diff but a
+              ratio of 1.0 → destructive.
+            - A large file with a 20-line change has a ratio of
+              < 0.5 but the diff is meaningful → non-destructive.
+        """
+        old_lines = old.splitlines()
+        new_lines = new.splitlines()
+        matcher = difflib.SequenceMatcher(None, old_lines, new_lines)
+
+        diff_size = 0
+        for tag, i1, i2, j1, j2 in matcher.get_opcodes():
+            if tag != "equal":
+                diff_size += (i2 - i1) + (j2 - j1)
+
+        old_len = len(old_lines)
+        if old_len == 0:
+            return (False, diff_size, old_len)
+
+        ratio = diff_size / old_len
+        is_destructive = (
+            diff_size > _MAX_DIFF_LINES
+            or ratio > _MAX_DIFF_RATIO
+        )
+
+        return (is_destructive, diff_size, old_len)
 
     def _ensure_parent(self, target: Path, path: str) -> ToolResult | None:
         """Create the parent directory if needed.
