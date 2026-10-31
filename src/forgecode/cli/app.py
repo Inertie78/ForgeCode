@@ -24,6 +24,7 @@ from forgecode.cli.commands import context_rank as cmd_context_rank
 from forgecode.cli.commands import memory as cmd_memory
 from forgecode.cli.commands import rank as cmd_rank
 from forgecode.cli.commands import version as cmd_version
+from forgecode.cli.commands import summary as cmd_summary
 
 app = typer.Typer(
     name="forge",
@@ -71,6 +72,8 @@ app.command(name="config", help="Affiche la configuration active.")(cmd_config.c
 app.command(name="version", help="Affiche la version de ForgeCode.")(cmd_version.version)
 
 app.add_typer(cmd_memory.memory_app, name="memory")
+
+app.command(name="summary")(cmd_summary.summary)
 
 def main() -> int:
     """Point d'entrée console (utilisé par ``[project.scripts]``)."""

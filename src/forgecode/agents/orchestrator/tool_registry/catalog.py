@@ -68,6 +68,7 @@ from forgecode.tools.project.summarize_project import SummarizeProjectTool
 from forgecode.tools.project.analyze_dependencies import AnalyzeDependenciesTool
 from forgecode.tools.project.generate_architecture import GenerateArchitectureTool
 from forgecode.tools.project.find_symbol import FindSymbolTool
+from forgecode.tools.project.project_summary import ProjectSummaryTool
 
 # ============================================================================
 # SHELL
@@ -138,6 +139,7 @@ CATALOG: dict[str, tuple[ToolFactory, ...]] = {
         _no_llm(AnalyzeDependenciesTool),
         _no_llm(GenerateArchitectureTool),
         _no_llm(FindSymbolTool),
+        _no_llm(ProjectSummaryTool),
     ),
     "shell": (
         _no_llm(ProcessManagerTool),

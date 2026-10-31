@@ -1,6 +1,6 @@
 # Bloc 8 — Indexer
 
-**Statut** : à démarrer
+**Statut** : ✅ terminé
 **Objectif** : compréhension automatique d'un projet Python
 **Durée estimée** : 5h (4 chantiers)
 **Dépendances** : blocs 1–7
@@ -68,6 +68,24 @@ Ordre validé : 1 → 2 → 3 → 4.
 - Fichier > 500 LOC interdit
 - Xenon : 0 bloc C
 - Un chantier = un commit atomique
+
+---
+
+## Livrables
+
+- `core/indexer/` : scanner, analyzer, dependency_mapper, project_summary
+- `tools/project/project_summary/` : tool agent
+- `cli/commands/summary.py` : commande `forge summary`
+- `docs/INDEXER.md` : documentation complète
+- 61 tests (45 lib + 9 tool + 5 CLI + 2 intégration)
+
+## Capacités ajoutées
+
+- `forge summary .` → résumé markdown d'un projet
+- `forge summary . --format json` → idem, machine-readable
+- Tool `project_summary` utilisable par l'agent (orchestrator)
+- Détection automatique : entry points, cycles, deps internes/externes, top symbols
+- 0 cycle fantôme sur ForgeCode (après 3 fix de robustesse par dogfooding)
 
 ---
 
