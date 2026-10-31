@@ -460,7 +460,8 @@ class TestResolveTestDirectory:
         assert result.error is not None
         assert "not found" in result.error
 
-    def test_path_not_dir(self, tmp_path):
+    def test_path_is_file(self, tmp_path):
+        """Un fichier est accepté (nouveau contrat : fichiers OU répertoires)."""
         f = tmp_path / "file.py"
         f.write_text("x")
         tool = MagicMock()
@@ -469,6 +470,6 @@ class TestResolveTestDirectory:
         tool.get_sandbox.return_value = sandbox
 
         result = resolve_test_directory(tool, "file.py")
-        assert isinstance(result, ToolResult)
-        assert result.error is not None
-        assert "not a directory" in result.error
+        assert isinstance(result, Path)
+        assert result.name == "file.py"
+        assert result.is_file()

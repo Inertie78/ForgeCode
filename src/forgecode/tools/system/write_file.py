@@ -276,15 +276,18 @@ class WriteFileTool(Tool):
     def _is_destructive(old: str, new: str) -> tuple[bool, int, int]:
         """Return ``(is_destructive, diff_size, old_len)``.
 
-        ``is_destructive`` is True if the diff is large in absolute
-        terms (> ``_MAX_DIFF_LINES``) OR if the change ratio is high
-        (> ``_MAX_DIFF_RATIO`` of the old content).
+        Heuristic tuned for real LLM behaviour:
+            - Small files (< 20 lines) are always safe: a local change
+              on a tiny file can't drop content the LLM forgot (there's
+              nothing to forget).
+            - Medium files (20-100 lines) are safe if the diff is
+              ≤ 30 lines (a local edit).
+            - Large files (> 100 lines) are safe if the diff is
+              ≤ 30 lines AND the ratio is ≤ 30% (a local edit that
+              doesn't touch most of the file).
 
-        Both criteria matter:
-            - A small file fully rewritten has a small diff but a
-              ratio of 1.0 → destructive.
-            - A large file with a 20-line change has a ratio of
-              < 0.5 but the diff is meaningful → non-destructive.
+        Above these thresholds, the write is considered destructive
+        and is refused with the current content embedded in the error.
         """
         old_lines = old.splitlines()
         new_lines = new.splitlines()
@@ -296,15 +299,20 @@ class WriteFileTool(Tool):
                 diff_size += (i2 - i1) + (j2 - j1)
 
         old_len = len(old_lines)
-        if old_len == 0:
+
+        # Small file: always safe (nothing significant to lose).
+        if old_len < 20:
             return (False, diff_size, old_len)
 
-        ratio = diff_size / old_len
-        is_destructive = (
-            diff_size > _MAX_DIFF_LINES
-            or ratio > _MAX_DIFF_RATIO
-        )
+        # Medium file: safe if the diff is local (≤ 30 lines).
+        if old_len <= 100:
+            is_destructive = diff_size > 30
+            return (is_destructive, diff_size, old_len)
 
+        # Large file: safe if the diff is local AND doesn't touch
+        # most of the file.
+        ratio = diff_size / old_len
+        is_destructive = diff_size > 30 or ratio > 0.3
         return (is_destructive, diff_size, old_len)
 
     def _ensure_parent(self, target: Path, path: str) -> ToolResult | None:

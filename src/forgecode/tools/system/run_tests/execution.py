@@ -12,13 +12,27 @@ from forgecode.tools.base_tool import ToolResult
 from .result import error_result
 
 
-def build_command(report_path: Path) -> list[str]:
-    """Construit la commande pytest."""
-    return [
+def build_command(
+    report_path: Path,
+    target: Path | None = None,
+) -> list[str]:
+    """Construit la commande pytest.
+
+    Args:
+        report_path: Chemin du rapport JUnit XML.
+        target: Fichier ou répertoire à tester. ``None`` = tout le cwd.
+
+    Returns:
+        La liste d'arguments pour ``pytest``.
+    """
+    command = [
         "pytest",
         "-q",
         f"--junitxml={report_path}",
     ]
+    if target is not None:
+        command.append(str(target))
+    return command
 
 
 async def execute_tests(

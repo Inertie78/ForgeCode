@@ -404,7 +404,8 @@ async def test_base_edit_tool_failed_edit_does_not_purge():
 async def test_write_file_refuses_existing_without_force(tmp_path):
     """Écrasement sans force_overwrite → refusé, fichier inchangé."""
     target = tmp_path / "app.py"
-    original = "original"
+    # Fichier moyen (50 lignes) pour tester le chemin destructif
+    original = "\n".join(f"line_{i}" for i in range(50))
     target.write_text(original, encoding="utf-8")
 
     tool = _make_write_tool(tmp_path)
@@ -453,25 +454,28 @@ async def test_write_file_accepts_safe_insert(tmp_path):
     assert "# header" in final
     assert "def foo()" in final
 
-
 @pytest.mark.asyncio
 async def test_write_file_refuses_destructive_with_content_in_error(tmp_path):
     """Écrasement destructif → refusé, contenu actuel dans l'erreur."""
     target = tmp_path / "app.py"
-    original = "def foo():\n    return 1\n"
+    # Contenu actuel : 200 lignes
+    original = "\n".join(
+        f"def func_{i}():\n    return {i}\n" for i in range(100)
+    )
     target.write_text(original, encoding="utf-8")
 
     tool = _make_write_tool(tmp_path)
-    result = await tool.run(
-        path="app.py",
-        content="completely different content",
+    # Contenu nouveau : 200 lignes complètement différentes
+    new_content = "\n".join(
+        f"class Class_{i}:\n    pass\n" for i in range(100)
     )
+    result = await tool.run(path="app.py", content=new_content)
 
     assert result.success is False
     assert result.metadata["blocked"] == "destructive_overwrite"
-    # Le contenu actuel doit être inclus dans l'erreur (pour le retry)
+    assert result.metadata["diff_size"] > 30
     assert result.error is not None
-    assert "def foo()" in result.error
+    assert "func_0" in result.error
     assert "---BEGIN CURRENT app.py---" in result.error
 
 @pytest.mark.asyncio

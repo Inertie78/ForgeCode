@@ -1,6 +1,6 @@
 # tools/system/run_tests/sandbox.py
 
-"""Résolution et validation du dossier de tests dans la sandbox."""
+"""Résolution et validation du chemin de tests dans la sandbox."""
 
 from __future__ import annotations
 
@@ -12,12 +12,15 @@ from forgecode.tools.base_tool import Tool, ToolResult
 from .result import error_result
 
 
-def resolve_test_directory(
+def resolve_test_path(
     tool: Tool,
     path: str,
 ) -> Path | ToolResult:
     """
-    Résout et valide le dossier dans la sandbox.
+    Résout et valide le chemin dans la sandbox.
+
+    Le chemin peut être un **fichier** ou un **répertoire** :
+    pytest accepte les deux (``pytest test_foo.py`` ou ``pytest tests/``).
 
     Retourne un Path si valide, un ToolResult d'erreur sinon.
     """
@@ -51,13 +54,18 @@ def resolve_test_directory(
             metadata={"path": path},
         )
 
-    if not base.is_dir():
+    # Accept both files and directories — pytest handles both.
+    if not (base.is_file() or base.is_dir()):
         return error_result(
-            f"Test path is not a directory: {path}",
+            f"Test path is neither a file nor a directory: {path}",
             metadata={"path": path},
         )
 
     return base
 
 
-__all__ = ["resolve_test_directory"]
+# Backwards-compat alias (deprecated, use resolve_test_path).
+resolve_test_directory = resolve_test_path
+
+
+__all__ = ["resolve_test_path", "resolve_test_directory"]
