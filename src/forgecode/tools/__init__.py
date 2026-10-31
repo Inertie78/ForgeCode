@@ -24,6 +24,7 @@ from .project import (
     AnalyzeDependenciesTool,
     GenerateArchitectureTool,
     FindSymbolTool,
+    ProjectSummaryTool,
 )
 
 # Shell tools
@@ -103,4 +104,5 @@ __all__ = [
     "RunXenonTool",
     "ExtractToFileTool",
     "AutoRefactorTool",
+    "ProjectSummaryTool",
 ]
