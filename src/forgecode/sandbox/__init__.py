@@ -18,13 +18,30 @@ from forgecode.sandbox.security_logs import (
     hash_path,
 )
 
+from forgecode.sandbox.confirmations import (
+    AutoConfirm,
+    CallbackConfirm,
+    ConfirmationManager,
+    ConfirmationProvider,
+    ConfirmationRequest,
+    DenyAllConfirm,
+    Severity,
+)
+
 __all__ = [
+    "AutoConfirm",
+    "CallbackConfirm",
+    "ConfirmationManager",
+    "ConfirmationProvider",
+    "ConfirmationRequest",
+    "DenyAllConfirm",
     "Permission",
     "PermissionCheck",
     "PermissionManager",
     "PermissionPolicy",
     "ReasonCode",
+    "Severity",
     "SecurityEvent",
     "SecurityLogger",
     "hash_path",
- ]
+]

@@ -40,7 +40,9 @@ class SecurityEvent(Enum):
     PERMISSION_CHECK = "permission_check"
     COMMAND_BLOCKED = "command_blocked"
     PATH_REJECTED = "path_rejected"
-
+    CONFIRMATION_REQUESTED = "confirmation_requested"
+    CONFIRMATION_GRANTED = "confirmation_granted"
+    CONFIRMATION_DENIED = "confirmation_denied"
 
 # ---------------------------------------------------------------------------
 # Reason codes — normalized, never free-form
