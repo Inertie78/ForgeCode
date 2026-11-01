@@ -28,6 +28,14 @@ from forgecode.sandbox.confirmations import (
     Severity,
 )
 
+from forgecode.sandbox.process_limits import (
+    ProcessLimits,
+    apply_limits,
+    make_preexec,
+)
+
+from forgecode.sandbox.gateway import SandboxGateway
+
 __all__ = [
     "AutoConfirm",
     "CallbackConfirm",
@@ -39,9 +47,13 @@ __all__ = [
     "PermissionCheck",
     "PermissionManager",
     "PermissionPolicy",
+    "ProcessLimits",
     "ReasonCode",
+    "SandboxGateway",
     "Severity",
     "SecurityEvent",
     "SecurityLogger",
+    "apply_limits",
     "hash_path",
+    "make_preexec",
 ]

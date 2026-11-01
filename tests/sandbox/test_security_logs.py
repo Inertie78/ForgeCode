@@ -11,7 +11,6 @@ import pytest
 
 from forgecode.sandbox.permissions import (
     Permission,
-    PermissionCheck,
     PermissionManager,
     PermissionPolicy,
 )

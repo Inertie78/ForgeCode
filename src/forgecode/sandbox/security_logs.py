@@ -43,6 +43,8 @@ class SecurityEvent(Enum):
     CONFIRMATION_REQUESTED = "confirmation_requested"
     CONFIRMATION_GRANTED = "confirmation_granted"
     CONFIRMATION_DENIED = "confirmation_denied"
+    SANDBOX_GATEWAY_ALLOWED = "sandbox_gateway_allowed"
+    SANDBOX_GATEWAY_DENIED = "sandbox_gateway_denied"
 
 # ---------------------------------------------------------------------------
 # Reason codes — normalized, never free-form
