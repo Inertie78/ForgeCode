@@ -12,12 +12,16 @@ it delegates to them.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
+from forgecode.core.logger import LoggerManager
 from forgecode.core.prompt_validator import PromptValidator
 from forgecode.prompts import get_prompt_path
 from forgecode.utils.prompts.loader import PromptLoader
 from forgecode.utils.templates.engine import TemplateEngine
+
+if TYPE_CHECKING:
+    from forgecode.agents.core.base_agent import AgentContext
 
 
 _SUBDIRS = frozenset({"autonomous", "global", "react", "agents"})
@@ -75,6 +79,9 @@ class PromptManager:
             validator: Optional pre-built :class:`PromptValidator`.
                 When omitted, its root is derived from ``base_path``.
         """
+
+        self._logger = LoggerManager.get_logger(self.__class__.__name__)
+
         if base_path is None:
             base_path = str(get_prompt_path("autonomous"))
         self.base_path = base_path
@@ -141,6 +148,64 @@ class PromptManager:
         return self._engine.agent(agent_name, key, **variables)
 
     # ------------------------------------------------------------------
+    # Runtime composition
+    # ------------------------------------------------------------------
+
+    def compose(
+        self,
+        name: str,
+        ctx: AgentContext,
+        *,
+        tools: list[str] | None = None,
+        memory: str | None = None,
+    ) -> str:
+        """Render ``name`` with runtime variables extracted from ``ctx``.
+
+        Injects four standard variables:
+
+        * ``{{goal}}``: ``ctx.user_input``.
+        * ``{{context}}``: ``ctx.metadata["files"]`` (joined by newlines)
+          when present, falling back to ``ctx.workspace_root``.
+        * ``{{tools}}``: the ``tools`` argument joined by newlines.
+        * ``{{memory}}``: the ``memory`` argument, or ``""``.
+
+        All variables are strings, never ``None``: a ``None`` in a prompt
+        is a classic silent bug. The method is purely functional — same
+        arguments, same output — so it stays deterministic and testable.
+
+        Args:
+            name: Template name to render.
+            ctx: Agent context providing ``user_input``, ``metadata``
+                and ``workspace_root``.
+            tools: Optional list of tool names available to the agent.
+            memory: Optional memory summary to inject.
+
+        Returns:
+            The rendered template.
+        """
+        goal = self._extract_goal(ctx)
+        context = self._extract_context(ctx)
+        tools_text = self._extract_tools(tools)
+        memory_text = self._extract_memory(memory)
+
+        self._logger.debug(
+            "compose: name=%s goal_len=%d context_len=%d tools_count=%d memory_len=%d",
+            name,
+            len(goal),
+            len(context),
+            len(tools) if tools else 0,
+            len(memory_text),
+        )
+
+        return self.render(
+            name,
+            goal=goal,
+            context=context,
+            tools=tools_text,
+            memory=memory_text,
+        )
+
+    # ------------------------------------------------------------------
     # Validation
     # ------------------------------------------------------------------
 
@@ -160,3 +225,32 @@ class PromptManager:
     def clear_cache(self) -> None:
         """Clear the loader cache so prompts are re-read on next load."""
         self._loader.clear_cache()
+
+    # ------------------------------------------------------------------
+    # Extraction helpers (private)
+    # ------------------------------------------------------------------
+
+    @staticmethod
+    def _extract_goal(ctx: AgentContext) -> str:
+        """Return ``ctx.user_input`` as the ``{{goal}}`` variable."""
+        return ctx.user_input or ""
+
+    @staticmethod
+    def _extract_context(ctx: AgentContext) -> str:
+        """Build ``{{context}}`` from ``metadata["files"]`` or ``workspace_root``."""
+        files = (ctx.metadata or {}).get("files")
+        if files:
+            return "\n".join(str(f) for f in files)
+        return ctx.workspace_root or ""
+
+    @staticmethod
+    def _extract_tools(tools: list[str] | None) -> str:
+        """Join ``tools`` into a newline-separated string."""
+        if not tools:
+            return ""
+        return "\n".join(str(t) for t in tools)
+
+    @staticmethod
+    def _extract_memory(memory: str | None) -> str:
+        """Return ``memory`` verbatim, or ``""``."""
+        return memory or ""
