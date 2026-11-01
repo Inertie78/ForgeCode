@@ -89,7 +89,7 @@ def stats() -> None:
     """Affiche les compteurs de la mémoire long-terme."""
     retriever = _build_retriever_or_die()
     count = retriever.count()
-    typer.echo(f"Long-term memory available: yes")
+    typer.echo("Long-term memory available: yes")
     typer.echo(f"Documents stored         : {count}")
 
 
