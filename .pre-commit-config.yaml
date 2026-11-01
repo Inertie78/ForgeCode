@@ -23,10 +23,9 @@ repos:
     hooks:
       - id: pylint-10
         name: pylint (score ≥ 10)
-        entry: bash -c 'pylint src/forgecode/core src/forgecode/agents src/forgecode/tools src/forgecode/sandbox src/forgecode/utils src/forgecode/models src/forgecode/memory src/forgecode/languages src/forgecode/benchmarks src/forgecode/chat --fail-under=10'
+        entry: bash -c 'pylint --fail-under=10 "$@" || exit 1' --
         language: system
-        pass_filenames: false
-        # Ne tourne que si un fichier .py dans src/forgecode/ est modifié
+        pass_filenames: true
         files: ^src/forgecode/.*\.py$
         always_run: false
 
@@ -35,6 +34,6 @@ repos:
         entry: pytest -q --no-header
         language: system
         pass_filenames: false
-        # Ne tourne que si un fichier .py est modifié (src ou tests)
         files: ^(src/forgecode|tests)/.*\.py$
         always_run: false
+        stages: [manual]

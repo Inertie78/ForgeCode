@@ -11,9 +11,20 @@ from forgecode.sandbox.permissions import (
     PermissionPolicy,
 )
 
+from forgecode.sandbox.security_logs import (
+    ReasonCode,
+    SecurityEvent,
+    SecurityLogger,
+    hash_path,
+)
+
 __all__ = [
     "Permission",
     "PermissionCheck",
     "PermissionManager",
     "PermissionPolicy",
-]
+    "ReasonCode",
+    "SecurityEvent",
+    "SecurityLogger",
+    "hash_path",
+ ]

@@ -107,6 +107,7 @@ DEFAULT_ENV_FILE: Final[Path | None] = _resolve_env_file()
 
 LOGS_DIR: Final[Path] = PROJECT_ROOT / "logs"
 WORKSPACE_DIR: Final[Path] = PROJECT_ROOT / "workspace"
+SECURITY_LOGS_DIR: Final[Path] = LOGS_DIR / "security"
 
 # ----------------------------------------------------------------------
 # SUPPORTED EXTENSIONS
