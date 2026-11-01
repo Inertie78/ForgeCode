@@ -56,7 +56,7 @@ class TemplateEngine:
     # ---------------------------------------------------------
     # Rendu d’un template (bloc ou fichier)
     # ---------------------------------------------------------
-    def render(self, name, **vars):
+    def render(self, name, **template_vars):
         # 1) Essayer un fichier direct
         content = self._load_file(f"{name}.md") or self._load_file(f"{name}.txt")
 
@@ -72,7 +72,7 @@ class TemplateEngine:
             return f"[TEMPLATE NOT FOUND: {name}]"
 
         # Remplacement des variables
-        for k, v in vars.items():
+        for k, v in template_vars.items():
             content = content.replace(f"{{{{{k}}}}}", str(v))
 
         return content
@@ -80,13 +80,13 @@ class TemplateEngine:
     # ---------------------------------------------------------
     # Templates agents
     # ---------------------------------------------------------
-    def agent(self, agent_name, name, **vars):
+    def agent(self, agent_name, name, **template_vars):
         # 1) Template agent
         content = self._load_file(f"agents/{agent_name}/{name}.md")
         if content:
-            for k, v in vars.items():
+            for k, v in template_vars.items():
                 content = content.replace(f"{{{{{k}}}}}", str(v))
             return content
 
         # 2) Fallback global
-        return self.render(name, **vars)
+        return self.render(name, **template_vars)
