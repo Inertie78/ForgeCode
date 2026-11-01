@@ -32,7 +32,12 @@ pour un usage quotidien sur des projets Python réels.
 
 ---
 
-## Les 3 vagues
+## Les 4 vagues
+
+> **Note** : la Vague D (autonomie de haut niveau) est la **finalité
+> du projet**. Elle vient après la Vague B (consolidation produit)
+> car elle a besoin d'une base stable pour être testée de façon fiable.
+> Ordre d'exécution : **A → B → D → C**.
 
 ### 🟢 Vague A — Finalisation du cœur (~40h)
 
@@ -41,8 +46,8 @@ Objectif : terminer ce qui est commencé ou partiellement présent.
 | Bloc | Titre | Durée | Priorité | Statut |
 |------|-------|-------|----------|--------|
 | 6 | Context Engine | 20h | 🔴 haute | ✅ terminé |
-| 7 | Memory long-terme (RAG simplifié) | 10h | 🟠 moyenne | ⏳ prochain |
-| 8 | Indexer (compréhension projet) | 5h | 🟠 moyenne | ⏳ |
+| 7 | Memory long-terme (RAG simplifié) | 10h | 🟠 moyenne | ✅ terminé |
+| 8 | Indexer (compréhension projet) | 5h | 🟠 moyenne | ✅ terminé |
 | 9 | Prompt System (unification) | 5h | 🔴 haute | ⏳ |
 
 ### 🟡 Vague B — Consolidation produit (~40h)
@@ -72,7 +77,7 @@ Objectif : piocher selon les besoins réels. Ordre = ratio valeur/effort.
 | 25 | Config avancée | 15h | ⭐⭐ plus tard |
 | 26 | Workflows DSL | 25h | ⭐⭐ YAGNI |
 | 12 | Telemetry | 15h | ⭐⭐ logs suffisent |
-| 13 | Autonomous Runtime | 30h | ⭐⭐ orchestrateur fait déjà |
+| 13 | Autonomous Runtime | 30h | ⭐⭐ **absorbé par Vague D** — ne pas planifier séparément |
 | 16 | Plugin avancé | 30h | ⭐⭐ après 11 |
 | 22 | RAG avancé | 25h | ⭐⭐ bloc 7 suffit |
 | 23 | Tool Intelligence | 30h | ⭐ skip |
@@ -80,18 +85,113 @@ Objectif : piocher selon les besoins réels. Ordre = ratio valeur/effort.
 | 28 | Collaboration | 40h | ⭐ skip |
 | 29 | Analytics | 20h | ⭐ skip |
 
+### 🟣 Vague D — Autonomie de haut niveau (~80h)
+
+Objectif : passer d'un agent « qui exécute un plan fourni » à un agent
+« qui décide, évalue et itère ». **Prérequis** : vague A terminée,
+orchestrateur actuel stable. Cette vague **absorbe** le bloc 13
+(Autonomous Runtime) et **conditionne** le bloc 28 (Self-Improve).
+
+| Bloc | Titre | Durée | Priorité | Dépend de |
+|------|-------|-------|----------|-----------|
+| 31 | Planificateur autonome | 20h | 🔴 haute | bloc 9 (Prompt System) |
+| 32 | Évaluateur sémantique | 20h | 🔴 haute | bloc 31 |
+| 33 | Mémoire procédurale | 15h | 🟠 moyenne | bloc 7 (RAG factuel) + 31 |
+| 34 | Boucle agent complète | 25h | 🔴 haute | blocs 31, 32, 33 |
+
+### Détail Vague D
+
+#### Bloc 31 — Planificateur autonome
+
+**Objectif** : décomposer un objectif de haut niveau (« ajoute une
+commande `forge export` ») en tâches atomiques exécutables par
+l'orchestrateur actuel.
+
+**Existant réutilisé** :
+- `agents/orchestrator/` : boucle plan → execute → verify
+- `agents/planner/` (bloc 4) : génération de plans à partir de specs
+- `core/indexer/` (bloc 8) : compréhension structurelle pour cibler les fichiers
+
+**Nouveau** :
+- Décomposition **itérative** : le plan initial est révisé après chaque échec
+- **Ciblage** par l'indexer : le plan indique des fichiers/symboles précis
+- **Arrêt explicite** : le planificateur doit savoir dire « je ne sais pas »
+  (et demander de l'aide humaine plutôt qu'inventer)
+
+**Livrable** : `core/planning/autonomous_planner.py` + tests.
+
+#### Bloc 32 — Évaluateur sémantique
+
+**Objectif** : au-delà des tests unitaires (« ça compile et passe »),
+vérifier que le code fait **ce qui était demandé**.
+
+**Existant réutilisé** :
+- `agents/reviewer/` (bloc 4) : revue de code LLM
+- `agents/debugger/` (bloc 4) : diagnostic d'erreurs
+
+**Nouveau** :
+- **Second LLM critique** : un prompt différent (adversarial) évalue
+  le diff par rapport à la demande initiale
+- **Exécution d'exemples** : si la demande contient des cas concrets
+  (« `forge export --format html` doit produire X »), les exécuter
+- **Rapport structuré** : `{satisfied: bool, reasons: [...], tests_run: [...]}`
+  pour que le planificateur puisse itérer
+
+**Livrable** : `core/planning/semantic_evaluator.py` + prompt dédié + tests.
+
+#### Bloc 33 — Mémoire procédurale
+
+**Objectif** : mémoriser les **plans** qui ont réussi (pas les faits —
+ça c'est le bloc 7). Réutiliser un plan pour une tâche similaire.
+
+**Existant réutilisé** :
+- Bloc 7 (ChromaDB) : stockage vectoriel
+- Bloc 8 (indexer) : description structurelle du projet au moment du plan
+
+**Nouveau** :
+- **Schéma** : `PlanRecord {objective, plan, files_touched, outcome, project_fingerprint}`
+- **Recherche par similarité** : avant de planifier, chercher un plan
+  analogue réussi → proposer comme point de départ
+- **Feedback loop** : les échecs sont aussi mémorisés (anti-patterns)
+
+**Livrable** : `core/memory/procedural.py` + tests.
+
+**Différence avec bloc 7** : bloc 7 stocke des **faits** (docs, code lu),
+bloc 33 stocke des **procédures** (comment faire X). Vocabulaires distincts.
+
+#### Bloc 34 — Boucle agent complète
+
+**Objectif** : `while not satisfied: plan → act → evaluate`.
+
+**Existant réutilisé** :
+- Orchestrateur actuel (plan fourni → exécution)
+- Bloc 31 (planificateur), 32 (évaluateur), 33 (mémoire)
+
+**Nouveau** :
+- **Boucle de haut niveau** : `objective → [plan → execute → evaluate] × N`
+- **Budget** : limite de temps / tokens / itérations (sinon boucle infinie)
+- **Escalade** : après K échecs, redemander à l'humain (point de contrôle)
+- **Trace** : chaque itération produit un log structuré pour audit
+
+**Livrable** : `core/agent/autonomous_loop.py` + tests E2E.
+
+**Blocage volontaire** : **pas de self-modification** (le code de ForgeCode
+lui-même n'est pas modifié) tant que le bloc 28 n'est pas activé explicitement.
+
 ---
 
 ## Blocs hors vague (activation conditionnelle)
 
 | Bloc | Titre | Durée | Condition d'activation |
 |------|-------|-------|----------------------|
-| 28 | Self-Improve Workflow | 20h | Après vague B, décision explicite |
+| 28 | Self-Improve Workflow | 20h | Après **vague D** complète, décision explicite |
 
 **Bloc 28 — Self-Improve Workflow** :
 Permet à ForgeCode de s'améliorer lui-même sur des tâches spécifiées,
 avec review humaine obligatoire. Documenté dans `docs/suivi/bloc_28/`.
-**Non activé** tant que la vague B n'est pas terminée.
+**Non activé** tant que la vague D (autonomie) n'est pas terminée —
+le workflow d'auto-amélioration suppose que l'évaluateur sémantique
+(bloc 32) existe et fonctionne.
 
 ---
 
@@ -104,6 +204,11 @@ avec review humaine obligatoire. Documenté dans `docs/suivi/bloc_28/`.
 - **Méthode** : copier-coller ciblé tant que le volume reste raisonnable
 - **Documentation** : un `docs/suivi/bloc_X/` par bloc, un `chantier_Y.md` par chantier
 - **Langue doc** : documentation utilisateur en français ; docstrings Python en anglais (D-DOC-LANG)
+- **Ordre des vagues** : A → B → D → C. La Vague D (autonomie) vient
+  **après** la consolidation produit (B), car elle dépend d'une base
+  stable pour être testée de façon fiable.
+- **Finalité du projet** : la Vague D (blocs 31-34) est l'objectif final.
+  Les vagues A, B, C sont des étapes vers elle. Bloc 13 absorbé.
 
 ---
 
@@ -119,12 +224,20 @@ avec review humaine obligatoire. Documenté dans `docs/suivi/bloc_28/`.
 | 2026-10-15 | Hook `check-path-header` ajouté au pre-commit | Convention projet rendue automatique |
 | 2026-10-16 | `tree-sitter` pinné `<0.22` (fix compatibilité) | `tree-sitter-languages` archivé depuis 2022 |
 | 2026-10-17 | Bloc 6 terminé (8 chantiers) | Context Engine complet |
+| 2026-11-01 | Vague D ajoutée (blocs 31-34) | L'autonomie de haut niveau est la finalité. Chemin explicite : planificateur → évaluateur → mémoire procédurale → boucle |
+| 2026-11-01 | Bloc 13 (Autonomous Runtime) marqué absorbé | Ne pas dupliquer planificateur/évaluateur/boucle |
+| 2026-11-01 | Bloc 28 conditionné à la Vague D | L'auto-amélioration suppose l'évaluateur sémantique (bloc 32) |
 
 ---
 
 ## Prochaine étape
 
-**Bloc 7 — Memory long-terme (RAG simplifié)**.
-Voir `docs/suivi/bloc_7/README.md` (à créer).
+**Bloc 9 — Prompt System (unification)** (Vague A, 🔴 haute).
 
-**Ou** : consolidation du bloc 6 avec tag `v0.8.7-stable` et publication sur PyPI (bloc 24, à évaluer).
+Voir `docs/suivi/bloc_9/README.md` (à créer).
+
+**Après** : Vague B (consolidation produit), puis **Vague D (autonomie)**,
+puis Vague C (extensions optionnelles).
+
+La Vague D est la finalité : elle transforme ForgeCode d'un « agent qui
+exécute un plan fourni » en un « agent qui décide, évalue et itère ».
