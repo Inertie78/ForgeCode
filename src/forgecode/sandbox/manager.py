@@ -89,12 +89,12 @@ class SandboxManager:
                 f"Path escapes sandbox: {relative_path}"
             )
 
-        # 6. Protected directories
-        for protected in self.PROTECTED_DIRS:
-            if relative_path.strip("/").startswith(protected):
-                raise SandboxError(
-                    f"Access forbidden: {relative_path} is protected."
-                )
+        # 6. Protected directories (matched by top-level segment,
+        #    so that 'configuration/' does not match 'config')
+        if parts and parts[0] in self.PROTECTED_DIRS:
+            raise SandboxError(
+                f"Access forbidden: {relative_path} is protected."
+            )
 
         return target
 
