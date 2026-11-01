@@ -1,6 +1,6 @@
 # Bloc 9 — Prompt System
 
-**Statut** : à démarrer
+**Statut** : ✅ terminé (2026-11-01)
 **Objectif** : unifier le système de prompts et templates
 **Durée estimée** : 5h (3 chantiers)
 **Dépendances** : blocs 1–8
@@ -79,4 +79,9 @@ Ordre validé : 1 → 2 → 3.
 
 ## Journal
 
-Voir `journal.md`.
+Voir `journal.md` — bloc terminé le 2026-11-01.
+
+**Commits** :
+- `f779f5c` — feat(prompts): add unified PromptManager
+- `b3a6dc7` — feat(prompts): add runtime variable injection and composition
+- `e41088c` — docs(prompts): add PROMPTS.md, close bloc 9

@@ -1,8 +1,8 @@
 # ForgeCode — Roadmap
 
-**Version** : 1.1
-**Date** : 2026-10-17
-**HEAD** : `8d5dce4` (à définir après le commit doc final)
+**Version** : 1.2
+**Date** : 2026-11-01
+**HEAD** : `e41088c`
 
 ---
 
@@ -26,9 +26,10 @@ pour un usage quotidien sur des projets Python réels.
 | 4. Agent Engine | ✅ | ReAct, Planner, Coding, Reviewer, Debugger, Architect, Orchestrator |
 | 5. Tool System | ✅ | filesystem, shell, git, AST, project, web, patch, quality gate |
 | 6. Context Engine | ✅ | ranking multi-stratégies + summarizer hybride |
-| 7–15 | ⏳ à faire | voir vagues ci-dessous |
+| 7–9 | ✅ | voir vagues ci-dessous (Vague A terminée) |
+| 10–34 | ⏳ à faire | voir vagues ci-dessous |
 
-**Qualité** : Pylint 10/10, Pyright 0, Xenon 0 bloc C, 2838 tests verts.
+**Qualité** : Pylint 10/10, Pyright 0, Xenon 0 bloc C, 3135 tests verts.
 
 ---
 
@@ -48,7 +49,7 @@ Objectif : terminer ce qui est commencé ou partiellement présent.
 | 6 | Context Engine | 20h | 🔴 haute | ✅ terminé |
 | 7 | Memory long-terme (RAG simplifié) | 10h | 🟠 moyenne | ✅ terminé |
 | 8 | Indexer (compréhension projet) | 5h | 🟠 moyenne | ✅ terminé |
-| 9 | Prompt System (unification) | 5h | 🔴 haute | ⏳ |
+| 9 | Prompt System (unification) | 5h | 🔴 haute | ✅ terminé  |
 
 ### 🟡 Vague B — Consolidation produit (~40h)
 
@@ -227,17 +228,17 @@ le workflow d'auto-amélioration suppose que l'évaluateur sémantique
 | 2026-11-01 | Vague D ajoutée (blocs 31-34) | L'autonomie de haut niveau est la finalité. Chemin explicite : planificateur → évaluateur → mémoire procédurale → boucle |
 | 2026-11-01 | Bloc 13 (Autonomous Runtime) marqué absorbé | Ne pas dupliquer planificateur/évaluateur/boucle |
 | 2026-11-01 | Bloc 28 conditionné à la Vague D | L'auto-amélioration suppose l'évaluateur sémantique (bloc 32) |
+| 2026-11-01 | Bloc 9 terminé (3 chantiers) | Prompt System unifié : `PromptManager` + injection runtime + doc `docs/PROMPTS.md` |
 
 ---
 
 ## Prochaine étape
 
-**Bloc 9 — Prompt System (unification)** (Vague A, 🔴 haute).
+**Vague B — Consolidation produit** (blocs 10, 15, 24, 30).
 
-Voir `docs/suivi/bloc_9/README.md` (à créer).
+La Vague A est terminée (blocs 6, 7, 8, 9 ✅).
 
-**Après** : Vague B (consolidation produit), puis **Vague D (autonomie)**,
-puis Vague C (extensions optionnelles).
+**Après** : Vague D (autonomie) puis Vague C (extensions optionnelles).
 
 La Vague D est la finalité : elle transforme ForgeCode d'un « agent qui
 exécute un plan fourni » en un « agent qui décide, évalue et itère ».

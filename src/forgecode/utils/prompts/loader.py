@@ -14,6 +14,13 @@ class PromptLoader:
     Centralise le chargement des prompts pour éviter la duplication
     et faciliter la maintenance.
 
+    .. deprecated::
+        Use :class:`forgecode.utils.prompts.PromptManager` instead.
+        ``PromptLoader`` remains fully functional and is kept for
+        backward compatibility; new code should target
+        ``PromptManager``, which composes this loader with
+        :class:`TemplateEngine` and :class:`PromptValidator`.
+
     Usage:
         loader = PromptLoader()
         prompt = loader.load("planner_agent.md")
