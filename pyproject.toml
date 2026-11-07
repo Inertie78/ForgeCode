@@ -59,10 +59,11 @@ gpu = [
 # Ranking sémantique (Bloc 6, chantier 5)
 semantic = ["sentence-transformers>=2.0"]
 
-# Développement (tests, lint, type-check, build)
+# Développement (tests, lint, type-check, build, coverage)
 dev = [
     "pytest>=8",
     "pytest-asyncio",
+    "pytest-cov>=5",
     "pylint>=3",
     "radon>=6",
     "xenon>=0.9",
@@ -101,6 +102,34 @@ markers = [
 #
 # WARNING: remove this flag once the root cause is identified and fixed.
 addopts = "-m 'not integration' --forked"
+
+# ------------------------------------------------------------
+# Coverage (Bloc 15, chantier 2)
+# ------------------------------------------------------------
+# NOTE: coverage is currently measured at ~25% because pytest runs with
+# --forked (see addopts above). Lines executed in forked child processes
+# are not counted by pytest-cov. The figure is NOT representative of the
+# real coverage; it will jump back to ~60-70% once --forked is removed
+# (technical debt tracked in journal.md, bloc 15). fail_under stays at 0
+# until then.
+[tool.coverage.run]
+source = ["src/forgecode"]
+branch = true
+omit = [
+    "*/tests/*",
+    "*/__main__.py",
+]
+
+[tool.coverage.report]
+fail_under = 0
+show_missing = true
+exclude_lines = [
+    "pragma: no cover",
+    "raise NotImplementedError",
+    "if TYPE_CHECKING:",
+    "if __name__ == .__main__.:",
+    "@abstractmethod",
+]
 
 # ------------------------------------------------------------
 # Pylint (config existante préservée)
