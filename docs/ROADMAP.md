@@ -27,7 +27,7 @@ pour un usage quotidien sur des projets Python réels.
 | 5. Tool System | ✅ | filesystem, shell, git, AST, project, web, patch, quality gate |
 | 6. Context Engine | ✅ | ranking multi-stratégies + summarizer hybride |
 | 7–9 | ✅ | voir vagues ci-dessous (Vague A terminée) |
-| 10–34 | ⏳ à faire | voir vagues ci-dessous |
+| 10–34 | ⏳ à faire | voir vagues ci-dessous (bloc 10 ✅) |
 
 **Qualité** : Pylint 10/10, Pyright 0, Xenon 0 bloc C, 3135 tests verts.
 
@@ -57,7 +57,7 @@ Objectif : transformer le prototype en produit installable.
 
 | Bloc | Titre | Durée | Priorité |
 |------|-------|-------|----------|
-| 10 | Sandbox avancée | 10h | 🟠 moyenne |
+| 10 | Sandbox avancée | 10h | 🟠 moyenne ✅ terminé |
 | 15 | Tests & Quality (E2E + CI) | 15h | 🔴 haute |
 | 24 | Packaging & Distribution | 8h | 🔴 haute |
 | 30 | Polish / Productization | 15h | 🟠 moyenne |

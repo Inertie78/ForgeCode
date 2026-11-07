@@ -1,6 +1,6 @@
 # Bloc 10 — Sandbox avancée
 
-**Statut** : démarrer
+**Statut** : ✅ terminé
 **Objectif** : durcir la sécurité des actions autonomes
 **Durée estimée** : 10h (4 chantiers)
 **Dépendances** : blocs 1–9
