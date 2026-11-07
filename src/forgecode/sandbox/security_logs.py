@@ -20,6 +20,7 @@ to keep the security trail isolated from application logs.
 from __future__ import annotations
 
 import hashlib
+import itertools
 import json
 import logging
 from datetime import datetime, timezone
@@ -29,6 +30,14 @@ from pathlib import Path
 from typing import Any
 
 from forgecode.core.constants import SECURITY_LOGS_DIR
+
+
+__all__ = [
+    "ReasonCode",
+    "SecurityEvent",
+    "SecurityLogger",
+    "hash_path",
+]
 
 
 # ---------------------------------------------------------------------------
@@ -45,6 +54,7 @@ class SecurityEvent(Enum):
     CONFIRMATION_DENIED = "confirmation_denied"
     SANDBOX_GATEWAY_ALLOWED = "sandbox_gateway_allowed"
     SANDBOX_GATEWAY_DENIED = "sandbox_gateway_denied"
+
 
 # ---------------------------------------------------------------------------
 # Reason codes — normalized, never free-form
@@ -84,6 +94,13 @@ def hash_path(path: str) -> str:
     return digest[:16]
 
 
+# Monotonic counter for logger names — never reused, unlike id(self).
+# This guarantees that two SecurityLogger instances always map to two
+# distinct logging.Logger objects, even if Python reuses an object's
+# memory address after garbage collection.
+_logger_counter = itertools.count()
+
+
 # ---------------------------------------------------------------------------
 # SecurityLogger
 # ---------------------------------------------------------------------------
@@ -102,6 +119,7 @@ class SecurityLogger:
 
     def __init__(self, log_dir: str | Path | None = None) -> None:
         self._log_dir = Path(log_dir) if log_dir else self.DEFAULT_LOG_DIR
+        self._logger_name = f"forgecode.security.{next(_logger_counter)}"
         self._logger = self._build_logger()
 
     # ------------------------------------------------------------------
@@ -198,12 +216,17 @@ class SecurityLogger:
     # Internal
     # ------------------------------------------------------------------
     def _build_logger(self) -> logging.Logger:
-        """Build a dedicated logger with rotation and ``delay=True``."""
-        logger = logging.getLogger(f"forgecode.security.{id(self)}")
+        """Build a dedicated logger with rotation and ``delay=True``.
+
+        If the log directory cannot be created or the handler cannot
+        be attached, a ``NullHandler`` is added so that ``logger.info``
+        calls never raise ``No handlers could be found``. The logger
+        then silently discards events (best-effort, no crash).
+        """
+        logger = logging.getLogger(self._logger_name)
         logger.setLevel(logging.INFO)
         logger.propagate = False
 
-        # Avoid double handlers if instantiated twice in the same process.
         if logger.handlers:
             return logger
 
@@ -214,12 +237,13 @@ class SecurityLogger:
                 maxBytes=self.MAX_BYTES,
                 backupCount=self.BACKUP_COUNT,
                 encoding="utf-8",
-                delay=True,  # no file until first emit
+                delay=True,
             )
             handler.setFormatter(logging.Formatter("%(message)s"))
             logger.addHandler(handler)
-        except Exception:  # noqa: BLE001 - logger without handler is a no-op
-            pass
+        except Exception:  # noqa: BLE001
+            # Fallback: NullHandler so logger.info() never raises.
+            logger.addHandler(logging.NullHandler())
 
         return logger
 

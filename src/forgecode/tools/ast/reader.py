@@ -2,12 +2,28 @@
 
 from __future__ import annotations
 
+import asyncio
 import os
-
-import aiofiles
+from concurrent.futures import ThreadPoolExecutor
 
 from forgecode.core.exceptions import SandboxError
 from forgecode.core.logger import LoggerManager
+
+
+# Dedicated thread pool for AST file reads.
+#
+# Why not aiofiles? aiofiles uses asyncio's *global* default
+# ThreadPoolExecutor. If any other test (or library) leaves a
+# worker blocked, every subsequent aiofiles.read() hangs forever.
+# A dedicated pool isolates the AST reader from that global state.
+_AST_IO_POOL = ThreadPoolExecutor(
+    max_workers=4,
+    thread_name_prefix="ast_io",
+)
+
+# Hard timeout for a single read. Prevents infinite hangs if the
+# underlying filesystem is unresponsive (network mount, FUSE, ...).
+_DEFAULT_READ_TIMEOUT_S = 10.0
 
 
 class AstFileReader:
@@ -20,6 +36,10 @@ class AstFileReader:
         3. Avec workspace_root seul  → résolution manuelle + lecture
 
     La résolution est centralisée dans `_resolve_path()`.
+
+    Toutes les lectures passent par un pool dédié (`_AST_IO_POOL`)
+    avec un timeout dur (`_DEFAULT_READ_TIMEOUT_S`). Un fichier
+    bloqué ne peut donc jamais faire hang l'appelant indéfiniment.
     """
 
     def __init__(self, context=None):
@@ -30,12 +50,23 @@ class AstFileReader:
     # LECTURE BAS NIVEAU
     # ------------------------------------------------------------------
 
+    @staticmethod
+    def _read_file_sync(path: str) -> str:
+        """Lit un fichier en UTF-8 (synchrone, exécuté dans le pool)."""
+        with open(path, "r", encoding="utf-8") as f:
+            return f.read()
+
     async def _read_file(self, path: str) -> str:
-        """Lit un fichier en UTF-8 (bas niveau)."""
-        async with aiofiles.open(
-            path, "r", encoding="utf-8"
-        ) as f:
-            return await f.read()
+        """Lit un fichier via le pool dédié, avec timeout dur."""
+        loop = asyncio.get_running_loop()
+        return await asyncio.wait_for(
+            loop.run_in_executor(
+                _AST_IO_POOL,
+                self._read_file_sync,
+                path,
+            ),
+            timeout=_DEFAULT_READ_TIMEOUT_S,
+        )
 
     # ------------------------------------------------------------------
     # RÉSOLUTION — SANDBOX
@@ -104,7 +135,14 @@ class AstFileReader:
                 os.path.join(workspace_real, path)
             )
 
-        if not target_real.startswith(workspace_real):
+        # Check robuste : is_relative_to() évite les faux positifs
+        # de startswith() ("/foo" vs "/foobar").
+        try:
+            rel = os.path.relpath(target_real, workspace_real)
+        except ValueError:
+            rel = ".."
+
+        if rel == ".." or rel.startswith(".." + os.sep):
             self.logger.warning(
                 "⚠️ [FileReader] Path %s escapes workspace, "
                 "but reading anyway",
@@ -150,7 +188,7 @@ class AstFileReader:
 
     async def read(self, path: str) -> str:
         """
-        Lit un fichier.
+        Lit un fichier avec timeout dur.
 
         - Sans contexte : lecture directe du chemin fourni.
         - Avec sandbox : résolution sécurisée puis lecture.
@@ -158,6 +196,7 @@ class AstFileReader:
 
         Raises:
             RuntimeError : si la sandbox rejette le chemin.
+            TimeoutError : si la lecture dépasse `_DEFAULT_READ_TIMEOUT_S`.
             FileNotFoundError : si le fichier n'existe pas.
         """
         # Mode test : pas de contexte → lecture directe

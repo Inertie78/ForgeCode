@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import os
+
 from pathlib import Path
 from typing import Any
 
 from .file_mapper import map_single_file
 
+_MAX_DEPTH = 20  # éviter les récursions profondes / symlinks
 
 # Extensions à analyser
 _ANALYZED_EXTENSIONS = frozenset({
@@ -66,12 +69,43 @@ def _collect_structures(
     path: Path,
     logger,
 ) -> list[dict[str, Any]]:
-    """Parcourt récursivement le dossier et collecte les structures."""
+    """Parcourt récursivement le dossier et collecte les structures.
+
+    Garde-fous :
+        - Profondeur limitée (_MAX_DEPTH)
+        - Ignore les fichiers non-réguliers (fifo, socket, device)
+        - Ignore les symlinks (pas suivis)
+        - Ignore les fichiers trop gros (> 1 Mo)
+    """
     structures: list[dict[str, Any]] = []
+    base_depth = len(path.parts)
 
     for file_path in path.rglob("*"):
-        if not file_path.is_file():
+        # 1. Garde-fou profondeur
+        if len(file_path.parts) - base_depth > _MAX_DEPTH:
+            logger.debug(
+                "🔧 [ASTEditTool] Skipping deep path: %s",
+                file_path,
+            )
             continue
+
+        # 2. Skip non-regular files (fifo, socket, device, symlink)
+        try:
+            st = file_path.lstat()
+        except OSError:
+            continue
+        if not os.path.isfile(file_path) or file_path.is_symlink():
+            continue
+
+        # 3. Skip files too large (> 1 MiB)
+        if st.st_size > 1_048_576:
+            logger.debug(
+                "🔧 [ASTEditTool] Skipping large file: %s (%d bytes)",
+                file_path,
+                st.st_size,
+            )
+            continue
+
         if _should_skip_file(file_path):
             continue
 
