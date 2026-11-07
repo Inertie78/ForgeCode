@@ -63,6 +63,7 @@ semantic = ["sentence-transformers>=2.0"]
 dev = [
     "pytest>=8",
     "pytest-asyncio",
+    "pytest-forked",
     "pytest-cov>=5",
     "pylint>=3",
     "radon>=6",
