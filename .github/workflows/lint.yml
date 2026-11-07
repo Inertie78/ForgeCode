@@ -1,0 +1,52 @@
+# .github/workflows/lint.yml
+#
+# Static checks: pylint (score ≥ 10), pyright (0 errors),
+# xenon (0 bloc C). fail-fast=true: the first failing check
+# cancels the remaining ones to save CI minutes.
+
+name: lint
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+    branches: [master]
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: lint (Python 3.12)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: true
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: Install package + dev deps
+        run: pip install -e ".[dev]"
+
+      - name: Pylint (score ≥ 10)
+        run: pylint --fail-under=10 src/forgecode
+
+      - name: Pyright (0 errors)
+        run: pyright
+
+      - name: Xenon (0 bloc C)
+        run: >
+          xenon
+          --max-absolute B
+          --max-modules B
+          --max-average A
+          src/forgecode

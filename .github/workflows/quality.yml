@@ -1,0 +1,71 @@
+# .github/workflows/quality.yml
+#
+# Runs only on push to master (coverage + bench are slow ~3min).
+# Coverage: fail_under=0 (non-blocking; see pyproject.toml note
+# about --forked). HTML report uploaded as artifact.
+# Bench: continue-on-error=true — regressions are visible in
+# the log but do not block master (runner variability).
+
+name: quality
+
+on:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+jobs:
+  coverage:
+    name: coverage (Python 3.12)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: Install package + dev deps
+        run: pip install -e ".[dev]"
+
+      - name: Run pytest with coverage
+        run: bash scripts/coverage.sh
+
+      - name: Upload coverage HTML
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-html
+          path: htmlcov/
+          retention-days: 14
+          if-no-files-found: warn
+
+  bench:
+    name: bench regression (Python 3.12)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    continue-on-error: true
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: Install package + dev deps
+        run: pip install -e ".[dev]"
+
+      - name: Run bench_tests.py
+        run: python scripts/bench_tests.py
