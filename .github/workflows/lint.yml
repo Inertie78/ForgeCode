@@ -18,7 +18,7 @@ permissions:
 jobs:
   lint:
     name: lint (Python 3.12)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     strategy:
       fail-fast: true

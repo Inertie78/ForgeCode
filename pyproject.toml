@@ -137,6 +137,7 @@ exclude_lines = [
 # ------------------------------------------------------------
 [tool.pylint.main]
 ignore = ["solution.py"]
+py-version = "3.11"
 
 [tool.pylint.design]
 max-args = 12
