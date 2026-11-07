@@ -94,7 +94,13 @@ asyncio_mode = "auto"
 markers = [
     "integration: tests d'integration reels (Chroma, modele SBERT) — exclus par defaut",
 ]
-addopts = "-m 'not integration'"
+
+# --forked on Linux/Mac: each test runs in a forked process, preventing
+# cumulative hangs caused by shared asyncio state (see journal.md,
+# bloc 15 - Tests & Quality, for the root-cause investigation).
+#
+# WARNING: remove this flag once the root cause is identified and fixed.
+addopts = "-m 'not integration' --forked"
 
 # ------------------------------------------------------------
 # Pylint (config existante préservée)
