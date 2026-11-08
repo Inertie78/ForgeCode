@@ -11,7 +11,6 @@ from forgecode.models.core.vram_sampler import VramSampler
 
 import asyncio
 import httpx
-import ollama
 
 from forgecode.core.config import RUNTIME_SETTINGS
 from forgecode.core.logger import LoggerManager
@@ -33,10 +32,6 @@ from .call_adapter import OllamaCallAdapter, _extract_tokens
 # ---------------------------------------------------------------------------
 # FALLBACKS
 # ---------------------------------------------------------------------------
-# Ces valeurs ne sont utilisées QUE si config/settings.json
-# ne contient pas la section ollama.timeouts.*.
-# La source de vérité reste settings.json.
-# ---------------------------------------------------------------------------
 
 FALLBACK_CONNECT_S = 5.0
 FALLBACK_READ_S = 300.0
@@ -46,12 +41,7 @@ FALLBACK_ADAPTER_MARGIN_S = 30.0
 
 
 def _load_ollama_timeouts() -> dict[str, float]:
-    """
-    Lit les timeouts Ollama depuis RUNTIME_SETTINGS.
-
-    Retourne un dict avec les clés :
-        connect_s, read_s, write_s, pool_s, adapter_margin_s
-    """
+    """Lit les timeouts Ollama depuis RUNTIME_SETTINGS."""
     ollama_cfg = RUNTIME_SETTINGS.get("ollama", {})
     if not isinstance(ollama_cfg, dict):
         ollama_cfg = {}
@@ -71,6 +61,24 @@ def _load_ollama_timeouts() -> dict[str, float]:
     }
 
 
+def _import_ollama() -> Any:
+    """Lazy import of the ollama SDK.
+
+    Raises:
+        ImportError: if the ``ollama`` package is not installed.
+            Message actionnable (pip install).
+    """
+    try:
+        import ollama  # noqa: PLC0415
+    except ImportError as exc:
+        raise ImportError(
+            "ollama is not installed. "
+            "Install with: pip install -e '.[ollama]' "
+            "or: pip install ollama>=0.3"
+        ) from exc
+    return ollama
+
+
 class OllamaLLM(BaseLLM):
     """
     Wrapper Ollama.
@@ -79,8 +87,10 @@ class OllamaLLM(BaseLLM):
     explicites pour éviter tout blocage infini si Ollama ne répond pas
     (OOM, deadlock GPU, plusieurs modèles chargés en concurrence).
 
-    Les timeouts sont lus depuis config/settings.json
-    (section ollama.timeouts), avec des fallbacks sûrs dans le code.
+    L'import du SDK ``ollama`` est **lazy** : il n'a lieu qu'à la
+    construction d'``OllamaLLM``, pas au chargement du module. Cela
+    permet d'importer ``forgecode.models.backends.ollama.ollama_model``
+    sans avoir ``ollama`` installé (utile pour les tests et la CI).
     """
 
     def __init__(self, config: Any) -> None:
@@ -88,9 +98,6 @@ class OllamaLLM(BaseLLM):
 
         api_url = getattr(config, "api_url", None)
 
-        # ------------------------------------------------------------------
-        # Timeouts : settings.json → fallback code
-        # ------------------------------------------------------------------
         t = _load_ollama_timeouts()
 
         http_timeout = httpx.Timeout(
@@ -100,13 +107,9 @@ class OllamaLLM(BaseLLM):
             pool=t["pool_s"],
         )
 
-        # ------------------------------------------------------------------
-        # Client Ollama avec timeout explicite
-        # ------------------------------------------------------------------
-        # Note : ollama-python accepte un httpx.Timeout.
-        # C'est ce timeout qui LIBÈRE réellement le thread bloqué
-        # dans httpx.read().
-        # ------------------------------------------------------------------
+        # Lazy import : n'échoue que si on instancie OllamaLLM.
+        ollama = _import_ollama()
+
         if api_url:
             self.client = ollama.Client(
                 host=api_url,
@@ -115,9 +118,6 @@ class OllamaLLM(BaseLLM):
         else:
             self.client = ollama.Client(timeout=http_timeout)
 
-        # ------------------------------------------------------------------
-        # Adapter asyncio (ceinture de sécurité côté event loop)
-        # ------------------------------------------------------------------
         adapter_timeout = t["read_s"] + t["adapter_margin_s"]
 
         self.payloads = OllamaPayloadBuilder()
@@ -141,13 +141,6 @@ class OllamaLLM(BaseLLM):
     # ---------------------------------------------------------
 
     def _record_metrics_from_calls(self) -> None:
-        """
-        Récupère les métriques du dernier appel Ollama
-        (stockées dans self.calls.last_metrics) et les publie
-        dans self._metrics via BaseLLM.set_metrics().
-
-        No-op si last_metrics est None (embeddings, erreur, etc.).
-        """
         metrics: Optional[CallMetrics] = getattr(
             self.calls, "last_metrics", None
         )
@@ -162,7 +155,6 @@ class OllamaLLM(BaseLLM):
         self,
         request: CompletionRequest,
     ) -> CompletionResponse:
-
         payload = self.payloads.build_chat_payload(request, stream=False)
 
         try:
@@ -186,9 +178,6 @@ class OllamaLLM(BaseLLM):
                 getattr(request.config, "context_length", 0),
             )
 
-            # -----------------------------
-            # Métriques (latence, tokens, VRAM, RAM)
-            # -----------------------------
             self._record_metrics_from_calls()
 
             return CompletionResponse(
@@ -213,19 +202,6 @@ class OllamaLLM(BaseLLM):
         self,
         request: CompletionRequest,
     ) -> AsyncIterator[str]:
-        """
-        Stream la réponse Ollama token par token.
-
-        Retourne directement un ``AsyncIterator[str]`` (contrat
-        ``BaseLLM``) tout en conservant le pont
-        thread → asyncio via une queue interne.
-
-        Un ``async def _impl()`` interne porte la logique
-        asynchrone (générateur), et la méthode publique reste
-        synchrone pour satisfaire le contrat de ``BaseLLM``
-        (pyright + pylint).
-        """
-
         async def _impl() -> AsyncIterator[str]:
             payload = self.payloads.build_chat_payload(
                 request, stream=True
@@ -266,9 +242,6 @@ class OllamaLLM(BaseLLM):
                         queue.put_nowait, ("done", last_chunk)
                     )
 
-            # ---------------------------------------------------------
-            # MÉTRIQUES : démarrage du collector + sampler
-            # ---------------------------------------------------------
             collector = MetricsCollector()
             sampler = VramSampler()
             collector.start()
@@ -296,9 +269,6 @@ class OllamaLLM(BaseLLM):
             finally:
                 await producer_task
 
-                # ---------------------------------------------------------
-                # MÉTRIQUES : arrêt sampler + injection dans le collector
-                # ---------------------------------------------------------
                 snapshot = sampler.stop()
                 collector.set_vram(
                     snapshot.vram_baseline_mb,
@@ -309,7 +279,6 @@ class OllamaLLM(BaseLLM):
                     snapshot.ram_peak_mb,
                 )
 
-            # Stats tokens (mise à jour du _stats comme avant)
             if final_chunk is not None:
                 self.parser.update_stats(
                     self._stats,
@@ -317,16 +286,12 @@ class OllamaLLM(BaseLLM):
                     getattr(request.config, "context_length", 0),
                 )
 
-                # Tokens : ChatResponse → attributs, dict → clés
                 prompt_tokens, completion_tokens = _extract_tokens(
                     final_chunk
                 )
                 collector.record_prompt_tokens(prompt_tokens)
                 collector.record_completion_tokens(completion_tokens)
 
-            # ---------------------------------------------------------
-            # MÉTRIQUES : publication
-            # ---------------------------------------------------------
             self.set_metrics(collector.finish())
 
         return _impl()
@@ -339,7 +304,6 @@ class OllamaLLM(BaseLLM):
         self,
         request: EmbeddingsRequest,
     ) -> EmbeddingsResponse:
-
         vectors = []
 
         for text in request.texts:

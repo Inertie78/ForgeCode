@@ -5,14 +5,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from typing import Any, AsyncIterator, Optional, cast
-
-from llama_cpp import Llama
-from llama_cpp.llama_types import (
-    ChatCompletionRequestMessage,
-    CreateChatCompletionResponse,
-    CreateChatCompletionStreamResponse,
-)
+from typing import Any, AsyncIterator, Optional
 
 from forgecode.models.core.base import (
     BaseLLM,
@@ -29,14 +22,37 @@ from .response_parser import LlamaCppParser
 from forgecode.core.logger import LoggerManager
 
 
+def _import_llama_cpp() -> tuple[Any, Any]:
+    """Lazy import of the llama_cpp SDK.
+
+    Returns:
+        (Llama, llama_types): the Llama class and its types module.
+
+    Raises:
+        ImportError: if the ``llama-cpp-python`` package is not
+            installed. Message actionnable (pip install).
+    """
+    try:
+        from llama_cpp import Llama  # noqa: PLC0415
+        from llama_cpp import llama_types  # noqa: PLC0415
+    except ImportError as exc:
+        raise ImportError(
+            "llama-cpp-python is not installed. "
+            "Install with: pip install -e '.[llama-cpp]' "
+            "or: pip install llama-cpp-python>=0.2"
+        ) from exc
+    return Llama, llama_types
+
+
 class LlamaCppLLM(BaseLLM):
     """
-    Wrapper llama.cpp refactorisé :
-    - call_adapter : exécution dans un thread + métriques
-    - response_parser : extraction du texte et des stats
+    Wrapper llama.cpp refactorisé.
 
-    Le prompt est construit par `create_chat_completion()` qui
-    applique automatiquement le chat template du GGUF.
+    L'import de ``llama_cpp`` est **lazy** : il n'a lieu qu'à la
+    construction d'``LlamaCppLLM``, pas au chargement du module.
+    Cela permet d'importer
+    ``forgecode.models.backends.llama_cpp.llama_cpp_model`` sans avoir
+    ``llama-cpp-python`` installé.
     """
 
     def __init__(self, config):
@@ -63,12 +79,15 @@ class LlamaCppLLM(BaseLLM):
             else -1
         )
 
-        # Contexte configurable par modèle
         n_ctx = int(config.extra.get("n_ctx", 32768))
-
         n_ctx = max(n_ctx, 4096)
 
-        self._llm: Llama = Llama(
+        # ``Llama`` est une classe (PascalCase), pas une variable.
+        # pylint: disable=invalid-name
+        Llama, _ = _import_llama_cpp()
+        # pylint: enable=invalid-name
+
+        self._llm = Llama(
             model_path=model_path,
             n_ctx=n_ctx,
             n_threads=n_threads,
@@ -91,23 +110,15 @@ class LlamaCppLLM(BaseLLM):
     # ---------------------------------------------------------
 
     def close(self) -> None:
-        """
-        Libère explicitement la VRAM (llama_free côté C).
-
-        llama-cpp-python n'appelle pas llama_free() de manière
-        déterministe via __del__/gc.collect(). Sans close() explicite,
-        la VRAM reste allouée côté C et le chargement suivant échoue
-        (OOM).
-
-        Idempotent : peut être appelé plusieurs fois sans erreur.
-        """
         if self._closed:
             return
         self._closed = True
         try:
             self._llm.close()
         except Exception as exc:  # noqa: BLE001
-            self.logger.warning(f"⚠️ [LlamaCppLLM] close() failed: {exc}")
+            self.logger.warning(
+                f"⚠️ [LlamaCppLLM] close() failed: {exc}"
+            )
 
     # ---------------------------------------------------------
     # HELPERS
@@ -116,32 +127,23 @@ class LlamaCppLLM(BaseLLM):
     @staticmethod
     def _build_messages(
         request: CompletionRequest,
-    ) -> list[ChatCompletionRequestMessage]:
-        """
-        Construit la liste des messages au format attendu par
-        `create_chat_completion()`.
+    ) -> list[dict[str, Any]]:
+        """Construit la liste des messages au format attendu.
 
-        Le system prompt est ajouté en premier si présent.
-        Les rôles invalides sont normalisés en "user".
-
-        Note : on construit des dicts Python et on les `cast` en
-        `ChatCompletionRequestMessage` car le type llama-cpp-python
-        est une union de TypedDicts à `role` littéral, incompatible
-        avec `dict[str, str]` générique.
+        On retourne ``list[dict[str, Any]]`` (pas le TypedDict
+        llama-cpp) car on n'a pas importé llama_types ici. Le cast
+        se fait au point d'appel si nécessaire.
         """
         valid_roles = {"system", "user", "assistant"}
 
-        messages: list[ChatCompletionRequestMessage] = []
+        messages: list[dict[str, Any]] = []
 
         if request.system_prompt:
             messages.append(
-                cast(
-                    ChatCompletionRequestMessage,
-                    {
-                        "role": "system",
-                        "content": request.system_prompt,
-                    },
-                )
+                {
+                    "role": "system",
+                    "content": request.system_prompt,
+                }
             )
 
         for msg in request.messages:
@@ -149,13 +151,10 @@ class LlamaCppLLM(BaseLLM):
             if role not in valid_roles:
                 role = "user"
             messages.append(
-                cast(
-                    ChatCompletionRequestMessage,
-                    {
-                        "role": role,
-                        "content": msg.get("content", ""),
-                    },
-                )
+                {
+                    "role": role,
+                    "content": msg.get("content", ""),
+                }
             )
 
         return messages
@@ -165,14 +164,6 @@ class LlamaCppLLM(BaseLLM):
     # ---------------------------------------------------------
 
     def _record_metrics_from_calls(self) -> None:
-        """
-        Récupère les métriques du dernier appel llama.cpp
-        (latence + VRAM + RAM, dans self.calls.last_metrics),
-        les enrichit avec les tokens issus de self._stats,
-        puis publie le résultat via BaseLLM.set_metrics().
-
-        No-op si last_metrics est None.
-        """
         base: Optional[CallMetrics] = getattr(
             self.calls, "last_metrics", None
         )
@@ -210,25 +201,18 @@ class LlamaCppLLM(BaseLLM):
         cfg = request.config
         messages = self._build_messages(request)
 
-        def _call() -> CreateChatCompletionResponse:
-            return cast(
-                CreateChatCompletionResponse,
-                self._llm.create_chat_completion(
-                    messages=messages,
-                    max_tokens=cfg.max_tokens,
-                    temperature=cfg.temperature,
-                    top_p=cfg.top_p,
-                ),
+        def _call() -> dict[str, Any]:
+            return self._llm.create_chat_completion(
+                messages=messages,
+                max_tokens=cfg.max_tokens,
+                temperature=cfg.temperature,
+                top_p=cfg.top_p,
             )
 
         res = await self.calls.run(_call)
         text = self.parser.parse_text(res)
 
         self.parser.update_stats(self._stats, res, cfg.max_tokens)
-
-        # -----------------------------
-        # Métriques (latence, tokens, VRAM, RAM)
-        # -----------------------------
         self._record_metrics_from_calls()
 
         return CompletionResponse(text=text, tool_calls=[], raw=res)
@@ -240,43 +224,23 @@ class LlamaCppLLM(BaseLLM):
     def stream_completion(
         self, request: CompletionRequest
     ) -> AsyncIterator[str]:
-        """
-        Stream la réponse llama.cpp token par token.
-
-        Retourne directement un ``AsyncIterator[str]`` (contrat
-        ``BaseLLM``) tout en déléguant l'exécution bloquante à
-        ``self.calls.run_stream``.
-
-        Un ``async def _impl()`` interne porte la logique
-        asynchrone (générateur), et la méthode publique reste
-        synchrone pour satisfaire le contrat de ``BaseLLM``
-        (pyright + pylint).
-        """
-
         async def _impl() -> AsyncIterator[str]:
             cfg = request.config
             messages = self._build_messages(request)
 
-            final_chunk: Optional[
-                CreateChatCompletionStreamResponse
-            ] = None
+            final_chunk: Optional[dict[str, Any]] = None
 
             def _iter() -> Any:
                 nonlocal final_chunk
-                stream = cast(
-                    Any,
-                    self._llm.create_chat_completion(
-                        messages=messages,
-                        max_tokens=cfg.max_tokens,
-                        temperature=cfg.temperature,
-                        top_p=cfg.top_p,
-                        stream=True,
-                    ),
+                stream = self._llm.create_chat_completion(
+                    messages=messages,
+                    max_tokens=cfg.max_tokens,
+                    temperature=cfg.temperature,
+                    top_p=cfg.top_p,
+                    stream=True,
                 )
                 for chunk in stream:
-                    final_chunk = cast(
-                        CreateChatCompletionStreamResponse, chunk
-                    )
+                    final_chunk = chunk
                     token = self.parser.parse_stream_token(chunk)
                     if token:
                         yield token
@@ -296,9 +260,6 @@ class LlamaCppLLM(BaseLLM):
                     self._stats, {}, cfg.max_tokens
                 )
 
-            # -----------------------------
-            # Métriques (latence, TTFT, tokens, VRAM, RAM)
-            # -----------------------------
             self._record_metrics_from_calls()
 
         return _impl()

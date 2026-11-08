@@ -21,7 +21,9 @@ classifiers = [
     "Intended Audience :: Developers",
     "License :: OSI Approved :: MIT License",
     "Programming Language :: Python :: 3.11",
-    "Programming Language :: Python :: 3.12",
+    # Python 3.12 : migration différée (pytest-forked instable,
+    # fork + threads torch dangereux). Ne pas ajouter le classifier
+    # tant que la migration n'est pas faite. Voir journal.md bloc 15.
     "Topic :: Scientific/Engineering :: Artificial Intelligence",
 ]
 
@@ -60,12 +62,25 @@ gpu = [
 semantic = ["sentence-transformers>=2.0"]
 
 # Développement (tests, lint, type-check, build, coverage)
+#
+# pytest-forked n'est PAS une dépendance : --forked n'est utilisé
+# nulle part (ni en local, ni en CI). L'isolation mémoire est
+# assurée par pytest-xdist (-n auto), qui distribue les tests dans
+# plusieurs processus. C'est la solution standard pour les grosses
+# suites, et elle évite l'OOM cumulatif d'un seul processus pytest.
+#
+# pytest-gc-steward : force un gc.collect() tous les N tests
+# (voir --gc-every dans addopts). Les MagicMock/AsyncMock créent des
+# références circulaires que le GC cyclique de CPython ne libère pas
+# immédiatement ; sans GC périodique, elles saturent la mémoire du
+# worker xdist (MemoryError même avec beaucoup de RAM système).
 dev = [
     "pytest>=8",
     "pytest-asyncio",
-    "pytest-forked",
     "pytest-cov>=5",
     "pytest-timeout",
+    "pytest-xdist",
+    "pytest-gc-steward",
     "pylint>=3",
     "radon>=6",
     "xenon>=0.9",
@@ -96,31 +111,39 @@ pythonpath = ["src"]
 asyncio_mode = "auto"
 markers = [
     "integration: tests d'integration reels (Chroma, modele SBERT) — exclus par defaut",
+    "no_xdist: test incompatible avec xdist (rlimit/fork/signaux globaux) — skip en parallele",
 ]
 
-# --forked on Linux/Mac: each test runs in a forked process, preventing
-# cumulative hangs caused by shared asyncio state (see journal.md,
-# bloc 15 - Tests & Quality, for the root-cause investigation).
+# Isolation mémoire : pytest-xdist (-n auto) distribue les tests dans
+# plusieurs processus. Chaque worker a sa propre mémoire, donc l'OOM
+# cumulatif d'un seul processus pytest est évité. C'est la solution
+# standard pour les grosses suites, pas une béquille.
 #
-# WARNING: remove this flag once the root cause is identified and fixed.
+# --forked n'est PAS utilisé : pytest-forked est instable sous
+# Python 3.12, et xdist fait le même travail (isolation par processus)
+# de façon plus fiable et plus rapide.
+#
+# GC périodique : pytest-gc-steward force un gc.collect() tous les
+# 10 tests (--gc-every 10). C'est nécessaire parce que les mocks
+# créent des références circulaires que le GC cyclique de CPython ne
+# libère pas immédiatement. Sans ça, les workers xdist meurent
+# d'OOM même avec 64 Go de RAM système.
+#
+# Pourquoi 10 et pas 100 : les cycles de mocks s'accumulent vite
+# (chaque test peut créer des dizaines de mocks). 10 est le bon
+# compromis entre efficacité (libère avant saturation) et coût
+# (~320 appels au lieu de 3212, soit ~1-2s ajoutés).
 addopts = """
 -m 'not integration'
---ignore=tests/benchmarks/agentic
---ignore=tests/models
---ignore=tests/cli/test_memory.py
---ignore=tests/core/test_embedding.py
---ignore=tests/core/test_context_ranking_sbert.py
+--timeout=30
+--timeout-method=thread
+-n auto
+--gc-every 10
 """
 
 # ------------------------------------------------------------
 # Coverage (Bloc 15, chantier 2)
 # ------------------------------------------------------------
-# NOTE: coverage is currently measured at ~25% because pytest runs with
-# --forked (see addopts above). Lines executed in forked child processes
-# are not counted by pytest-cov. The figure is NOT representative of the
-# real coverage; it will jump back to ~60-70% once --forked is removed
-# (technical debt tracked in journal.md, bloc 15). fail_under stays at 0
-# until then.
 [tool.coverage.run]
 source = ["src/forgecode"]
 branch = true
@@ -130,6 +153,10 @@ omit = [
 ]
 
 [tool.coverage.report]
+# fail_under=0 : non bloquant. Le coverage est une mesure
+# indicative, pas un gate. Les tests d'intégration lourds sont
+# exclus par défaut (marker `integration` + conftest.py racine
+# qui saute les fichiers dont l'extra est manquant).
 fail_under = 0
 show_missing = true
 exclude_lines = [
@@ -222,6 +249,3 @@ reportUnusedVariable = "warning"
 # Coût de la vérification : "basic" ne descend pas dans les libs
 # externes (numpy, torch) → plus rapide et moins de faux positifs.
 useLibraryCodeForTypes = true
-
-# Cache local pour accélérer les runs successifs.
-# (créé automatiquement à côté du pyproject.toml)

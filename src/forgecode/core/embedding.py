@@ -245,7 +245,19 @@ class SentenceEmbedder:
         return self._model
 
     def _default_factory(self, model_name: str) -> Any:
-        """Factory par défaut : instancie ``SentenceTransformer``."""
+        """Factory par défaut : instancie ``SentenceTransformer``.
+
+        Raises:
+            RuntimeError: si ``sentence-transformers`` n'est pas
+                installé. Message actionnable.
+        """
+        if not is_sentence_transformers_installed():
+            raise RuntimeError(
+                "sentence-transformers is not installed. "
+                "Install with: pip install -e '.[semantic]' "
+                "or: pip install sentence-transformers>=2.0"
+            )
+
         # Import local : n'échoue que si on charge vraiment.
         from sentence_transformers import (
             SentenceTransformer,

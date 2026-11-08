@@ -1,6 +1,10 @@
 # tests/models/test_ollama_model.py
 
 import pytest
+
+
+# Empêche ce fichier de tourner en parallèle avec test_llama_cpp_model.py.
+pytestmark = pytest.mark.xdist_group("ollama_serial")
 from forgecode.models.backends.ollama.ollama_model import OllamaLLM
 from forgecode.models.core.base import LLMConfig, CompletionRequest
 

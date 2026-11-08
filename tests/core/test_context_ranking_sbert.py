@@ -17,6 +17,7 @@ from forgecode.core.context.summarizer import (
     SummarizerConfig,
 )
 
+
 class _ModelProtocol(Protocol):
     """Structural type for the SBERT test models.
 
@@ -477,25 +478,12 @@ class TestDependencyCheck:
     def test_missing_sentence_transformers_raises_import_error(self, monkeypatch):
         """If sentence-transformers is not importable, the default
         factory must raise ImportError with a clear message."""
-        import builtins
-
-        # Force the default factory to try importing sentence_transformers
-        # and simulate its absence.
-        real_import = builtins.__import__
-
-        def fake_import(name, *args, **kwargs):
-            if name == "sentence_transformers":
-                raise ImportError("simulated")
-            return real_import(name, *args, **kwargs)
-
-        monkeypatch.setattr(builtins, "__import__", fake_import)
-
-        # Also ensure the module is not cached in sys.modules from a
-        # previous test run.
+        # `None` dans sys.modules force `import sentence_transformers`
+        # à lever ImportError (comportement standard Python).
+        # Plus simple et plus fiable que de patcher builtins.__import__,
+        # et torch n'est jamais chargé.
         import sys
-        monkeypatch.setattr(sys, "modules", {
-            k: v for k, v in sys.modules.items() if k != "sentence_transformers"
-        })
+        monkeypatch.setitem(sys.modules, "sentence_transformers", None)
 
         from forgecode.core.context.ranking.sbert import (
             _default_model_factory,

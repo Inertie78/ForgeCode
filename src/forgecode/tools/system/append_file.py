@@ -5,9 +5,13 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-import aiofiles
 from pydantic import BaseModel, Field
 
+from forgecode.core.async_io import (
+    async_append_text,
+    async_read_text,
+    async_write_text,
+)
 from forgecode.core.exceptions import SandboxError
 from forgecode.core.logger import LoggerManager
 from forgecode.tools.base_tool import Tool, ToolContextProtocol, ToolResult
@@ -107,8 +111,7 @@ def _ensure_parent_dir(target: Path) -> None:
 
 async def _write_new_file(target: Path, content: str) -> None:
     """Écrit le contenu dans un nouveau fichier."""
-    async with aiofiles.open(target, "w", encoding="utf-8") as file:
-        await file.write(content)
+    await async_write_text(target, content)
 
 
 async def _create_file(
@@ -183,8 +186,7 @@ def _validate_existing_file(
 async def _read_current_content(target: Path) -> str:
     """Lit le contenu actuel du fichier, ou '' en cas d'erreur."""
     try:
-        async with aiofiles.open(target, "r", encoding="utf-8") as file:
-            return await file.read()
+        return await async_read_text(target)
     except Exception:
         return ""
 
@@ -201,8 +203,7 @@ def _prepare_append_content(current: str, new: str) -> str:
 
 async def _write_append(target: Path, content: str) -> None:
     """Ajoute `content` à la fin du fichier."""
-    async with aiofiles.open(target, "a", encoding="utf-8") as file:
-        await file.write(content)
+    await async_append_text(target, content)
 
 
 async def _append_to_file(

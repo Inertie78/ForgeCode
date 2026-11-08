@@ -29,7 +29,15 @@ class TestProcessLimits:
 
 
 class TestApplyLimits:
+    @pytest.mark.no_xdist
     def test_does_not_raise(self) -> None:
+        """apply_limits() applique des rlimit au processus courant.
+
+        Ce test modifie RLIMIT_CPU / RLIMIT_AS / RLIMIT_FSIZE du
+        processus pytest. Dans un worker xdist, ces limites persistent
+        après le test et peuvent tuer le worker (node down). Il est
+        donc marqué no_xdist : il ne tourne qu'en série (pytest -n 0).
+        """
         apply_limits(ProcessLimits())
 
 
@@ -38,6 +46,7 @@ class TestMakePreexec:
         preexec = make_preexec(ProcessLimits())
         assert callable(preexec)
 
+    @pytest.mark.no_xdist
     def test_preexec_is_inert_when_called_directly(self) -> None:
         """Calling preexec() directly must not affect the current
         process in a way that breaks the test runner.
@@ -47,6 +56,9 @@ class TestMakePreexec:
         process. To verify the preexec is safe to call without
         affecting pytest, we use a very permissive set of limits
         (no-op) — the real limits are tested via subprocess.
+
+        Marqué no_xdist : preexec() applique des rlimit au processus
+        courant, ce qui peut tuer un worker xdist.
         """
         # Use extremely permissive limits so this test never
         # affects the pytest process.

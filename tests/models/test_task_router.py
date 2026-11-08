@@ -1,5 +1,7 @@
 # tests/models/test_task_router.py
 
+from __future__ import annotations
+
 from forgecode.models.selection.task_router import TaskRouter
 from forgecode.models.selection.task_detector import TaskDetector
 from forgecode.models.selection.scoring.selector import ModelSelector

@@ -1,5 +1,7 @@
 # tests/models/test_selector.py
 
+from __future__ import annotations
+
 from forgecode.models.selection.scoring.selector import ModelSelector
 
 

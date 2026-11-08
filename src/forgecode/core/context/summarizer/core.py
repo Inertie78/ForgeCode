@@ -39,7 +39,7 @@ def _get_executor() -> ThreadPoolExecutor:
     global _EXECUTOR  # pylint: disable=global-statement
     if _EXECUTOR is None:
         _EXECUTOR = ThreadPoolExecutor(
-            max_workers=2,
+            max_workers=8,
             thread_name_prefix="summarizer",
         )
     return _EXECUTOR

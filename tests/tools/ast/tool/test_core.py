@@ -15,6 +15,12 @@ from .conftest import (
 )
 
 
+# Isole ce fichier dans son propre worker xdist. Sans ça,
+# test_find_existing_symbol peut échouer quand il partage un
+# worker avec d'autres tests AST (contamination _AST_IO_POOL).
+pytestmark = pytest.mark.xdist_group("core_ast_isolated")
+
+
 class TestPackageExport:
     def test_ast_edit_tool_importable(self):
         assert ASTEditTool is CoreASTEditTool

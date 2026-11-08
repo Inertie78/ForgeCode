@@ -4,15 +4,18 @@ import time
 from forgecode.core.logger import LoggerManager
 from forgecode.core.config import RUNTIME_SETTINGS
 
-from ..backends.ollama.ollama_model import OllamaLLM
-from ..backends.llama_cpp.llama_cpp_model import LlamaCppLLM
-
 logger = LoggerManager.get_logger(__name__)
 
-BACKENDS = {
-    "ollama": OllamaLLM,
-    "llama_cpp": LlamaCppLLM,
-}
+
+def _get_backend_class(backend: str):
+    """Lazy import : évite de charger tous les backends au démarrage."""
+    if backend == "ollama":
+        from ..backends.ollama.ollama_model import OllamaLLM
+        return OllamaLLM
+    if backend == "llama_cpp":
+        from ..backends.llama_cpp.llama_cpp_model import LlamaCppLLM
+        return LlamaCppLLM
+    raise ValueError(f"Unknown backend: {backend!r}")
 
 
 class ModelLoader:
@@ -56,7 +59,7 @@ class ModelLoader:
             self._apply_ollama_overrides(config)
 
     def _instantiate(self, backend: str, config):
-        cls = BACKENDS[backend]
+        cls = _get_backend_class(backend)
         return cls(config)
 
     def _force_ollama_unload(self, config) -> None:

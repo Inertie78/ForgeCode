@@ -6,9 +6,9 @@ import re
 from pathlib import Path
 from typing import Any
 
-import aiofiles
 from pydantic import BaseModel, Field
 
+from forgecode.core.async_io import async_read_lines
 from forgecode.core.exceptions import SandboxError
 from forgecode.tools.base_tool import Tool, ToolResult
 
@@ -225,13 +225,7 @@ class SearchInFilesTool(Tool):
     @staticmethod
     async def _read_lines(file: Path) -> list[str]:
         """Lit toutes les lignes d'un fichier en UTF-8."""
-        async with aiofiles.open(
-            file,
-            "r",
-            encoding="utf-8",
-            errors="ignore",
-        ) as handle:
-            return await handle.readlines()
+        return await async_read_lines(file)
 
     # ------------------------------------------------------------------
     # MATCHING

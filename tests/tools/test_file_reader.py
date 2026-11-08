@@ -1,14 +1,23 @@
 # tests/tools/test_file_reader.py
 
+"""FileReader helper for tests.
+
+Uses ``forgecode.core.async_io.async_read_text`` (dedicated pool +
+hard timeout) instead of aiofiles, so a stuck test cannot hang the
+entire pytest process via aiofiles' shared default pool.
+"""
+
 from __future__ import annotations
-import aiofiles
+
+from forgecode.core.async_io import async_read_text
 from forgecode.core.exceptions import SandboxError
 
 
 class FileReader:
-    """
-    Lecture asynchrone de fichiers dans la sandbox.
-    Si aucun context n'est fourni, lit directement (pour compatibilité tests).
+    """Asynchronous file reader for tests (sandbox-aware).
+
+    Sans contexte : lit directement (mode tests).
+    Avec contexte + sandbox : résout dans la sandbox puis lit.
     """
 
     def __init__(self, context=None):
@@ -27,7 +36,6 @@ class FileReader:
             real_path = path
 
         try:
-            async with aiofiles.open(real_path, "r", encoding="utf-8") as f:
-                return await f.read()
+            return await async_read_text(real_path)
         except Exception as e:
             raise RuntimeError(f"Failed to read file {path}: {e}")

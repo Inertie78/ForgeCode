@@ -10,20 +10,28 @@ from forgecode.core.exceptions import SandboxError
 from forgecode.core.logger import LoggerManager
 
 
-# Dedicated thread pool for AST file reads.
-#
-# Why not aiofiles? aiofiles uses asyncio's *global* default
-# ThreadPoolExecutor. If any other test (or library) leaves a
-# worker blocked, every subsequent aiofiles.read() hangs forever.
-# A dedicated pool isolates the AST reader from that global state.
+# Hard timeout for a single read. Prevents infinite hangs if the
+# underlying filesystem is unresponsive (network mount, FUSE, ...).
+_DEFAULT_READ_TIMEOUT_S = 10.0
+
+
+# Module-level pool, reset between tests by ``_reset_pool()``.
+# This is safer than per-instance pools: ``__del__`` is not
+# deterministic in CPython, so per-instance pools can leak threads.
 _AST_IO_POOL = ThreadPoolExecutor(
     max_workers=4,
     thread_name_prefix="ast_io",
 )
 
-# Hard timeout for a single read. Prevents infinite hangs if the
-# underlying filesystem is unresponsive (network mount, FUSE, ...).
-_DEFAULT_READ_TIMEOUT_S = 10.0
+
+def _reset_pool() -> None:
+    """Reset the module-level pool (for tests)."""
+    global _AST_IO_POOL  # noqa: PLW0603  # pylint: disable=global-statement
+    _AST_IO_POOL.shutdown(wait=False, cancel_futures=True)
+    _AST_IO_POOL = ThreadPoolExecutor(
+        max_workers=4,
+        thread_name_prefix="ast_io",
+    )
 
 
 class AstFileReader:

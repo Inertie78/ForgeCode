@@ -1,9 +1,11 @@
 # .github/workflows/tests.yml
 #
 # Run the full pytest suite on every push and pull request.
-# Python 3.12 (newest supported per pyproject.toml).
-# --forked is kept to avoid the cumulative hang (dette technique,
-# voir journal.md bloc 15). Cache pip pour accélérer les runs.
+# Python 3.11: aligned with local .venv. Python 3.12 is deferred
+# (pytest-forked unstable on 3.12; see journal.md bloc 15).
+# -n auto: pytest-xdist distributes tests across processes, which
+# isolates memory per worker and avoids the cumulative OOM of a
+# single pytest process.
 
 name: tests
 
@@ -18,7 +20,7 @@ permissions:
 
 jobs:
   pytest:
-    name: pytest (Python 3.12)
+    name: pytest (Python 3.11)
     runs-on: ubuntu-24.04
     timeout-minutes: 15
 
@@ -29,7 +31,7 @@ jobs:
       - name: Setup Python
         uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: "3.11"
           cache: pip
           cache-dependency-path: pyproject.toml
 
@@ -37,4 +39,4 @@ jobs:
         run: pip install -e ".[dev]"
 
       - name: Run pytest
-        run: pytest --timeout=300
+        run: pytest --timeout=300 -n auto

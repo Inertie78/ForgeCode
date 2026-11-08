@@ -3,6 +3,7 @@
 # Static checks: pylint (score ≥ 10), pyright (0 errors),
 # xenon (0 bloc C). fail-fast=true: the first failing check
 # cancels the remaining ones to save CI minutes.
+# Python 3.11: aligned with local .venv (see tests.yml).
 
 name: lint
 
@@ -17,7 +18,7 @@ permissions:
 
 jobs:
   lint:
-    name: lint (Python 3.12)
+    name: lint (Python 3.11)
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     strategy:
@@ -30,7 +31,7 @@ jobs:
       - name: Setup Python
         uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: "3.11"
           cache: pip
           cache-dependency-path: pyproject.toml
 

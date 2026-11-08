@@ -10,11 +10,11 @@ Responsibilities:
 
 from __future__ import annotations
 
+import asyncio
 from pathlib import Path
 from typing import Any
 
-import aiofiles
-
+from forgecode.core.async_io import async_read_text
 from forgecode.tools.base_tool import ToolResult
 
 from ..errors import error_result
@@ -92,6 +92,9 @@ async def read_file(
 ) -> str | ToolResult:
     """Read ``target_path`` as UTF-8 text.
 
+    Uses a dedicated thread pool + hard timeout (see
+    :mod:`forgecode.core.async_io`). Never hangs on a stuck filesystem.
+
     Args:
         target_path: Absolute path to read.
         path: Original relative path (for error messages).
@@ -114,9 +117,13 @@ async def read_file(
                 metadata={"path": path},
             )
 
-        async with aiofiles.open(target, "r", encoding="utf-8") as file:
-            return await file.read()
+        return await async_read_text(target)
 
+    except asyncio.TimeoutError:
+        return error_result(
+            f"Read timed out: {path}",
+            metadata={"path": path},
+        )
     except UnicodeDecodeError as exc:
         return error_result(
             f"File is not valid UTF-8: {exc}",

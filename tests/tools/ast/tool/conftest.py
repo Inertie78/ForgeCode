@@ -14,16 +14,21 @@ import pytest
 # ---------------------------------------------------------
 
 class FakeSandbox:
-    """Sandbox simple : résout les chemins sous `root`."""
+    """Sandbox simple : résout les chemins sous `root`.
+
+    Utilise ``os.path.normpath`` au lieu de ``Path.resolve()`` pour
+    être indépendant du CWD (requis par pytest-xdist, qui peut changer
+    de CWD entre workers).
+    """
 
     def __init__(self, root: str):
         self.root = root
 
     def resolve(self, path: str) -> str:
-        p = Path(path)
-        if p.is_absolute():
-            return str(p.resolve())
-        return str((Path(self.root) / p).resolve())
+        import os
+        if os.path.isabs(path):
+            return os.path.normpath(path)
+        return os.path.normpath(os.path.join(self.root, path))
 
 
 class FakeRegistry:

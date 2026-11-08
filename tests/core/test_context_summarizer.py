@@ -4,7 +4,7 @@
 
 from __future__ import annotations
 
-import time
+import threading
 
 import pytest
 
@@ -61,8 +61,16 @@ def _fail_hook(path: str, content: str) -> str:  # noqa: ARG001
     raise RuntimeError("boom")
 
 
+# Event utilisé par _slow_hook pour être interruptible.
+# Sans ça, un thread bloqué dans time.sleep() reste en vie même
+# après shutdown() du pool, et finit par saturer les tests suivants.
+_slow_hook_event = threading.Event()
+
+
 def _slow_hook(path: str, content: str) -> str:  # noqa: ARG001
-    time.sleep(2.0)
+    # Attend jusqu'à 0.5s, mais peut être libéré immédiatement si
+    # le test fait _slow_hook_event.set(). Évite un thread bloqué.
+    _slow_hook_event.wait(timeout=0.5)
     return "too late"
 
 
@@ -324,13 +332,19 @@ class TestLLMHook:
         assert len(summary.classes) == 1
 
     def test_llm_timeout_falls_back_to_ast(self):
-        summarizer = ContextSummarizer(
-            config=SummarizerConfig(use_llm=True, timeout_s=0.1),
-            summarizer_fn=_slow_hook,
-        )
-        summary = summarizer.summarize("a.py", SAMPLE_MODULE)
-        assert summary.is_llm_generated is False
-        assert len(summary.classes) == 1
+        _slow_hook_event.clear()
+        try:
+            summarizer = ContextSummarizer(
+                config=SummarizerConfig(use_llm=True, timeout_s=0.1),
+                summarizer_fn=_slow_hook,
+            )
+            summary = summarizer.summarize("a.py", SAMPLE_MODULE)
+            assert summary.is_llm_generated is False
+            assert len(summary.classes) == 1
+        finally:
+            # Libère le thread du pool immédiatement (pas d'attente
+            # résiduelle de 0.5s qui saturerait le pool suivant).
+            _slow_hook_event.set()
 
     def test_llm_empty_output_falls_back(self):
         summarizer = ContextSummarizer(
