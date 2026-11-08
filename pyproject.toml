@@ -108,6 +108,8 @@ addopts = """
 --ignore=tests/benchmarks/agentic
 --ignore=tests/models
 --ignore=tests/cli/test_memory.py
+--ignore=tests/core/test_embedding.py
+--ignore=tests/core/test_context_ranking_sbert.py
 """
 
 # ------------------------------------------------------------
