@@ -167,3 +167,81 @@ def orch(tool_registry, ctx, tmp_path, monkeypatch):
             return await orchestrator.handle_with_meta(context)
 
     return OrchestratorWrapper()
+
+
+# ============================================================================
+# OPTIONAL EXTRAS — skip tests that need modules not installed
+# ============================================================================
+#
+# Some tests (models backends, benchmarks) require optional extras
+# ([ollama], [llama-cpp], [gpu], [semantic]). CI installs only [dev],
+# so those modules are missing and pytest fails at collection time.
+#
+# This hook skips the affected test modules *dynamically* by checking
+# which optional modules are actually importable. It does NOT modify
+# the tests themselves, and it does NOT trigger on local dev machines
+# where all extras are installed.
+#
+# Opt-in: set FORGECODE_REQUIRE_ALL_EXTRAS=1 to force full collection
+# (e.g. to verify that all extras are installed).
+
+import importlib.util
+import os
+from pathlib import Path
+
+
+_OPTIONAL_EXTRAS: tuple[str, ...] = (
+    "ollama",
+    "llama_cpp",
+    "torch",
+    "sentence_transformers",
+    "pynvml",
+    "chromadb",
+)
+
+_REQUIRE_ALL = os.environ.get(
+    "FORGECODE_REQUIRE_ALL_EXTRAS", "0"
+) == "1"
+
+
+def _missing_extras() -> set[str]:
+    """Return the set of optional modules that are NOT importable."""
+    if _REQUIRE_ALL:
+        return set()
+    return {
+        name
+        for name in _OPTIONAL_EXTRAS
+        if importlib.util.find_spec(name) is None
+    }
+
+
+def _module_imports_missing(source: Path, missing: set[str]) -> bool:
+    """Return True if ``source`` imports any of the missing modules."""
+    try:
+        head = source.read_text(encoding="utf-8", errors="ignore")
+    except OSError:
+        return False
+    for mod in missing:
+        # Match ``import mod``, ``from mod import``, ``from mod.x import``
+        if (
+            f"import {mod}" in head
+            or f"from {mod} " in head
+            or f"from {mod}." in head
+        ):
+            return True
+    return False
+
+
+def pytest_collection_modifyitems(config, items):
+    """Skip tests that import optional modules not installed."""
+    missing = _missing_extras()
+    if not missing:
+        return
+
+    reason = f"optional extras not installed: {sorted(missing)}"
+    skip_marker = pytest.mark.skip(reason=reason)
+
+    for item in items:
+        source = Path(str(item.fspath))
+        if source.is_file() and _module_imports_missing(source, missing):
+            item.add_marker(skip_marker)
