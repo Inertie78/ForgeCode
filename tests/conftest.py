@@ -1,6 +1,19 @@
 # tests/conftest.py
 
+"""Global pytest configuration for ForgeCode's test suite.
+
+Provides:
+    - DummyLLM: minimal LLM used by AST tests
+    - ctx, tool_registry, orch: shared fixtures for orchestrator tests
+    - pytest_ignore_collect: skip test modules that import optional
+      extras (ollama, llama_cpp, torch, ...) when not installed
+"""
+
 from __future__ import annotations
+
+import importlib.util
+import os
+from pathlib import Path
 
 import pytest
 
@@ -57,10 +70,6 @@ class DummyLLM(BaseLLM):
             if isinstance(message, dict)
         )
 
-        # --------------------------------------------------------------
-        # DEBUGGER
-        # --------------------------------------------------------------
-
         if "Last execution result:" in prompt:
             return CompletionResponse(
                 text="""
@@ -71,10 +80,6 @@ class DummyLLM(BaseLLM):
                 }
                 """
             )
-
-        # --------------------------------------------------------------
-        # PLANNER
-        # --------------------------------------------------------------
 
         text = f"""
         {{
@@ -152,7 +157,6 @@ def orch(tool_registry, ctx, tmp_path, monkeypatch):
         workspace_root=ctx.workspace_root,
     )
 
-    # 🎯 NOUVEAU : mocker le reviewer pour éviter l'appel Ollama
     async def fake_review_step(*args, **kwargs):
         """Faux reviewer : approuve toujours."""
         return None
@@ -175,20 +179,15 @@ def orch(tool_registry, ctx, tmp_path, monkeypatch):
 #
 # Some tests (models backends, benchmarks) require optional extras
 # ([ollama], [llama-cpp], [gpu], [semantic]). CI installs only [dev],
-# so those modules are missing and pytest fails at collection time.
+# so those modules are missing and pytest fails at *collection* time
+# (during import of the test module — before pytest_collection_modifyitems
+# can run).
 #
-# This hook skips the affected test modules *dynamically* by checking
-# which optional modules are actually importable. It does NOT modify
-# the tests themselves, and it does NOT trigger on local dev machines
-# where all extras are installed.
+# pytest_ignore_collect runs *before* import, so it is the only hook
+# that can skip these modules without triggering the import error.
 #
 # Opt-in: set FORGECODE_REQUIRE_ALL_EXTRAS=1 to force full collection
-# (e.g. to verify that all extras are installed).
-
-import importlib.util
-import os
-from pathlib import Path
-
+# (e.g. to verify that all extras are installed on a dev machine).
 
 _OPTIONAL_EXTRAS: tuple[str, ...] = (
     "ollama",
@@ -197,6 +196,14 @@ _OPTIONAL_EXTRAS: tuple[str, ...] = (
     "sentence_transformers",
     "pynvml",
     "chromadb",
+)
+
+# Files that transitively depend on an optional extra WITHOUT importing
+# it directly. Example: tests/cli/test_memory.py imports
+# forgecode.cli.app → ... → forgecode.models.backends.ollama → import ollama.
+# Keep this list minimal and document each entry.
+_TRANSITIVE_EXTRA_DEPENDENTS: tuple[str, ...] = (
+    "tests/cli/test_memory.py",
 )
 
 _REQUIRE_ALL = os.environ.get(
@@ -218,30 +225,49 @@ def _missing_extras() -> set[str]:
 def _module_imports_missing(source: Path, missing: set[str]) -> bool:
     """Return True if ``source`` imports any of the missing modules."""
     try:
-        head = source.read_text(encoding="utf-8", errors="ignore")
+        text = source.read_text(encoding="utf-8", errors="ignore")
     except OSError:
         return False
     for mod in missing:
-        # Match ``import mod``, ``from mod import``, ``from mod.x import``
         if (
-            f"import {mod}" in head
-            or f"from {mod} " in head
-            or f"from {mod}." in head
+            f"import {mod}" in text
+            or f"from {mod} " in text
+            or f"from {mod}." in text
         ):
             return True
     return False
 
 
-def pytest_collection_modifyitems(config, items):
-    """Skip tests that import optional modules not installed."""
+def _is_transitive_extra_dependent(source: Path) -> bool:
+    """Return True if ``source`` is on the explicit transitive list."""
+    try:
+        rel = source.resolve().relative_to(
+            Path(__file__).resolve().parent.parent
+        )
+    except ValueError:
+        return False
+    return str(rel).replace(os.sep, "/") in _TRANSITIVE_EXTRA_DEPENDENTS
+
+
+def pytest_ignore_collect(collection_path, config):  # noqa: ARG001
+    """Ignore test modules that need optional extras not installed.
+
+    Runs before pytest imports the module, so it prevents the
+    ``ModuleNotFoundError`` that occurs during test collection.
+
+    Returns:
+        True to skip the file, None to collect normally.
+    """
     missing = _missing_extras()
     if not missing:
-        return
+        return None
 
-    reason = f"optional extras not installed: {sorted(missing)}"
-    skip_marker = pytest.mark.skip(reason=reason)
+    source = Path(str(collection_path))
+    if not source.is_file() or not source.suffix == ".py":
+        return None
 
-    for item in items:
-        source = Path(str(item.fspath))
-        if source.is_file() and _module_imports_missing(source, missing):
-            item.add_marker(skip_marker)
+    if _module_imports_missing(source, missing):
+        return True
+    if _is_transitive_extra_dependent(source):
+        return True
+    return None
