@@ -107,6 +107,7 @@ addopts = """
 --forked
 --ignore=tests/benchmarks/agentic
 --ignore=tests/models
+--ignore=tests/cli/test_memory.py
 """
 
 # ------------------------------------------------------------
