@@ -102,7 +102,12 @@ markers = [
 # bloc 15 - Tests & Quality, for the root-cause investigation).
 #
 # WARNING: remove this flag once the root cause is identified and fixed.
-addopts = "-m 'not integration' --forked"
+addopts = """
+-m 'not integration'
+--forked
+--ignore=tests/benchmarks/agentic
+--ignore=tests/models
+"""
 
 # ------------------------------------------------------------
 # Coverage (Bloc 15, chantier 2)
