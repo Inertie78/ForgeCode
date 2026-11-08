@@ -153,6 +153,7 @@ max-parents = 7
 
 [tool.pylint.messages_control]
 disable = [
+    "import-error",          # optional extras (gpu, semantic, ollama) — pyright covers real typos
     "duplicate-code",
     "missing-module-docstring",
     "missing-class-docstring",
