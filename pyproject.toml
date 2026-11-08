@@ -65,6 +65,7 @@ dev = [
     "pytest-asyncio",
     "pytest-forked",
     "pytest-cov>=5",
+    "pytest-timeout",
     "pylint>=3",
     "radon>=6",
     "xenon>=0.9",
