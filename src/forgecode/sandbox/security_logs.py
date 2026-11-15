@@ -125,6 +125,7 @@ class SecurityLogger:
     # ------------------------------------------------------------------
     # Public API
     # ------------------------------------------------------------------
+
     def log(
         self,
         event: SecurityEvent,
@@ -149,33 +150,13 @@ class SecurityLogger:
             **extra: Additional structured fields (must be JSON-serializable).
         """
         try:
-            record: dict[str, Any] = {
-                "ts": datetime.now(timezone.utc).isoformat(),
-                "event": event.value,
-                "allowed": bool(allowed),
-                "reason": str(reason),
-            }
-            if path:
-                record["path_hash"] = hash_path(path)
-            if permission:
-                record["permission"] = permission
-            if reason_detail:
-                record["reason_detail"] = str(reason_detail)
-            for key, value in extra.items():
-                record[key] = value
-
+            record = self._build_record(
+                event, path, permission, allowed,
+                reason, reason_detail, extra,
+            )
             self._logger.info(json.dumps(record, ensure_ascii=False))
         except Exception:  # noqa: BLE001 - never break the caller
-            # Best-effort fallback: emit a plain warning via stdlib logging.
-            # No path, no reason_detail — nothing sensitive.
-            try:
-                logging.getLogger(__name__).warning(
-                    "SecurityLogger failed to write event=%s allowed=%s",
-                    getattr(event, "value", "?"),
-                    allowed,
-                )
-            except Exception:  # noqa: BLE001
-                pass
+            self._log_fallback(event, allowed)
 
     def log_permission_check(
         self,
@@ -184,7 +165,10 @@ class SecurityLogger:
         permission: Any,  # Permission enum (duck-typed)
     ) -> None:
         """Log a ``PermissionManager.check()`` result."""
-        reason = ReasonCode.ALLOWED if check.allowed else _infer_reason(check.reason)
+        reason = (
+            ReasonCode.ALLOWED if check.allowed
+            else _infer_reason(check.reason)
+        )
         self.log(
             SecurityEvent.PERMISSION_CHECK,
             path=path,
@@ -213,8 +197,55 @@ class SecurityLogger:
         )
 
     # ------------------------------------------------------------------
-    # Internal
+    # Internal — record building
     # ------------------------------------------------------------------
+
+    @staticmethod
+    def _build_record(
+        event: SecurityEvent,
+        path: str,
+        permission: str,
+        allowed: bool,
+        reason: str,
+        reason_detail: str,
+        extra: dict[str, Any],
+    ) -> dict[str, Any]:
+        """Build the JSON-serializable record for one event."""
+        record: dict[str, Any] = {
+            "ts": datetime.now(timezone.utc).isoformat(),
+            "event": event.value,
+            "allowed": bool(allowed),
+            "reason": str(reason),
+        }
+        if path:
+            record["path_hash"] = hash_path(path)
+        if permission:
+            record["permission"] = permission
+        if reason_detail:
+            record["reason_detail"] = str(reason_detail)
+        for key, value in extra.items():
+            record[key] = value
+        return record
+
+    @staticmethod
+    def _log_fallback(event: SecurityEvent, allowed: bool) -> None:
+        """Best-effort fallback: plain warning via stdlib logging.
+
+        No path, no reason_detail — nothing sensitive.
+        """
+        try:
+            logging.getLogger(__name__).warning(
+                "SecurityLogger failed to write event=%s allowed=%s",
+                getattr(event, "value", "?"),
+                allowed,
+            )
+        except Exception:  # noqa: BLE001
+            pass
+
+    # ------------------------------------------------------------------
+    # Internal — logger construction
+    # ------------------------------------------------------------------
+
     def _build_logger(self) -> logging.Logger:
         """Build a dedicated logger with rotation and ``delay=True``.
 
@@ -251,27 +282,34 @@ class SecurityLogger:
 # ---------------------------------------------------------------------------
 # Reason inference (best-effort from PermissionManager free-form reason)
 # ---------------------------------------------------------------------------
+
+# Ordered list of (substring, reason_code) pairs. The first match wins.
+# Keeping the table declarative makes _infer_reason trivially simple
+# (one loop, no branching) and easy to extend.
+_REASON_TABLE: tuple[tuple[str, str], ...] = (
+    ("denied_paths", ReasonCode.DENIED_PATH),
+    ("not in allowed_paths", ReasonCode.NOT_IN_ALLOWED_PATHS),
+    ("allow_execute=false", ReasonCode.EXECUTE_DISABLED),
+    ("allow_delete=false", ReasonCode.DELETE_DISABLED),
+    ("empty path", ReasonCode.EMPTY_PATH),
+    ("absolute", ReasonCode.ABSOLUTE_PATH),
+    ("traversal", ReasonCode.PATH_TRAVERSAL),
+    ("protected", ReasonCode.PROTECTED_DIR),
+    ("double-prefix", ReasonCode.DOUBLE_PREFIX),
+    ("starts with", ReasonCode.DOUBLE_PREFIX),
+    ("outside sandbox", ReasonCode.OUTSIDE_SANDBOX),
+    ("escapes", ReasonCode.OUTSIDE_SANDBOX),
+)
+
+
 def _infer_reason(free_form: str) -> str:
-    """Best-effort mapping from a free-form reason to a normalized code."""
+    """Best-effort mapping from a free-form reason to a normalized code.
+
+    Uses a declarative table (``_REASON_TABLE``) so the function has
+    complexity 2 (one loop + one return) instead of 10+ branches.
+    """
     lowered = free_form.lower()
-    if "denied_paths" in lowered:
-        return ReasonCode.DENIED_PATH
-    if "not in allowed_paths" in lowered:
-        return ReasonCode.NOT_IN_ALLOWED_PATHS
-    if "allow_execute=false" in lowered:
-        return ReasonCode.EXECUTE_DISABLED
-    if "allow_delete=false" in lowered:
-        return ReasonCode.DELETE_DISABLED
-    if "empty path" in lowered:
-        return ReasonCode.EMPTY_PATH
-    if "absolute" in lowered:
-        return ReasonCode.ABSOLUTE_PATH
-    if "traversal" in lowered:
-        return ReasonCode.PATH_TRAVERSAL
-    if "protected" in lowered:
-        return ReasonCode.PROTECTED_DIR
-    if "double-prefix" in lowered or "starts with" in lowered:
-        return ReasonCode.DOUBLE_PREFIX
-    if "outside sandbox" in lowered or "escapes" in lowered:
-        return ReasonCode.OUTSIDE_SANDBOX
+    for needle, code in _REASON_TABLE:
+        if needle in lowered:
+            return code
     return ReasonCode.OTHER

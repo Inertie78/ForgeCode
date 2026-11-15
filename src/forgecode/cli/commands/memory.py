@@ -19,9 +19,9 @@ Décisions structurantes (voir ``docs/suivi/bloc_7/chantier_4.md``) :
 
 from __future__ import annotations
 
-from typing import Any
 import os
 from datetime import datetime, timedelta, timezone
+from typing import Any
 
 import typer
 
@@ -80,6 +80,81 @@ def _format_hit(hit, rank: int) -> str:
 
 
 # ----------------------------------------------------------------------
+# PRUNE — helpers (découpés pour xenon ≤ B)
+# ----------------------------------------------------------------------
+
+
+def _validate_prune_args(
+    keep_last: int | None,
+    older_than_days: int | None,
+) -> None:
+    """Exactement une des deux options doit être fournie."""
+    if (keep_last is None) == (older_than_days is None):
+        typer.echo(
+            "Error: exactly one of --keep-last or --older-than is required.",
+            err=True,
+        )
+        raise typer.Exit(code=2)
+
+
+def _sort_key(pair: tuple[str, dict[str, Any]]) -> str:
+    """Clé de tri : created_at si présent, sinon l'id (fallback)."""
+    meta = pair[1]
+    created = meta.get("created_at")
+    return str(created) if created is not None else pair[0]
+
+
+def _prune_by_keep_last(
+    pairs: list[tuple[str, dict[str, Any]]],
+    keep_last: int,
+) -> list[str]:
+    """Retourne les ids à supprimer en gardant les N plus récents."""
+    ordered = sorted(pairs, key=_sort_key, reverse=True)
+    return [item_id for item_id, _ in ordered[keep_last:]]
+
+
+def _parse_created_at(meta: dict[str, Any]) -> datetime | None:
+    """Parse metadata['created_at'] en datetime UTC, ou None."""
+    created = meta.get("created_at")
+    if created is None:
+        return None
+    try:
+        ts = datetime.fromisoformat(str(created))
+    except ValueError:
+        return None
+    if ts.tzinfo is None:
+        ts = ts.replace(tzinfo=timezone.utc)
+    return ts
+
+
+def _prune_by_older_than(
+    pairs: list[tuple[str, dict[str, Any]]],
+    older_than_days: int,
+) -> list[str]:
+    """Retourne les ids dont created_at est plus vieux que N jours."""
+    cutoff = datetime.now(timezone.utc) - timedelta(days=older_than_days)
+    to_delete: list[str] = []
+    for item_id, meta in pairs:
+        ts = _parse_created_at(meta)
+        if ts is not None and ts < cutoff:
+            to_delete.append(item_id)
+    return to_delete
+
+
+def _collect_prune_ids(
+    retriever: MemoryRetriever,
+    keep_last: int | None,
+    older_than_days: int | None,
+) -> list[str]:
+    """Collecte les ids à supprimer selon l'option fournie."""
+    pairs = retriever._store.list_ids()  # pylint: disable=protected-access
+    if keep_last is not None:
+        return _prune_by_keep_last(pairs, keep_last)
+    assert older_than_days is not None
+    return _prune_by_older_than(pairs, older_than_days)
+
+
+# ----------------------------------------------------------------------
 # SOUS-COMMANDES
 # ----------------------------------------------------------------------
 
@@ -126,43 +201,9 @@ def prune(
 
     Exactement une des deux options est requise.
     """
-    if (keep_last is None) == (older_than_days is None):
-        typer.echo(
-            "Error: exactly one of --keep-last or --older-than is required.",
-            err=True,
-        )
-        raise typer.Exit(code=2)
-
+    _validate_prune_args(keep_last, older_than_days)
     retriever = _build_retriever_or_die()
-    pairs = retriever._store.list_ids()  # pylint: disable=protected-access
-
-    to_delete: list[str] = []
-    if keep_last is not None:
-        # Tri par created_at si présent, sinon fallback sur l'id.
-        # (uuid4 n'est pas chronologique, donc le fallback id est
-        # arbitraire ; --older-than et --keep-last sont plus fiables
-        # si metadata['created_at'] est renseigné à l'écriture.)
-        def _sort_key(pair: tuple[str, dict[str, Any]]) -> str:
-            meta = pair[1]
-            created = meta.get("created_at")
-            return str(created) if created is not None else pair[0]
-        ordered = sorted(pairs, key=_sort_key, reverse=True)
-        to_delete = [item_id for item_id, _ in ordered[keep_last:]]
-    else:
-        assert older_than_days is not None
-        cutoff = datetime.now(timezone.utc) - timedelta(days=older_than_days)
-        for item_id, meta in pairs:
-            created = meta.get("created_at")
-            if created is None:
-                continue
-            try:
-                ts = datetime.fromisoformat(str(created))
-                if ts.tzinfo is None:
-                    ts = ts.replace(tzinfo=timezone.utc)
-            except ValueError:
-                continue
-            if ts < cutoff:
-                to_delete.append(item_id)
+    to_delete = _collect_prune_ids(retriever, keep_last, older_than_days)
 
     if not to_delete:
         typer.echo("Nothing to prune.")

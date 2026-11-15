@@ -33,6 +33,7 @@ logger = LoggerManager.get_logger(__name__)
 # logging.py.
 _STDLIB_MODULES: Final[frozenset[str]] = frozenset(sys.stdlib_module_names)
 
+
 # ─────────────────────────────────────────────────────────────────────
 # Data model
 # ─────────────────────────────────────────────────────────────────────
@@ -84,6 +85,7 @@ def _module_keys(path: str) -> tuple[str, ...]:
     for i in range(len(parts) - 1):
         keys.append(".".join(parts[i:]))
     return tuple(dict.fromkeys(keys))
+
 
 def _normalize_cycle(cycle: tuple[str, ...]) -> tuple[str, ...]:
     """Rotate ``cycle`` so it starts at its lexicographically smallest element."""
@@ -138,39 +140,63 @@ class DependencyMapper:
         if not analyses:
             return DependencyGraph(nodes=(), edges=(), cycles=())
 
-        # 1. Module → path index (first writer wins on collisions).
-        #    Stdlib names are excluded so that `import logging` never
-        #    resolves to a project file named logging.py.
-        index: dict[str, str] = {}
-        for analysis in analyses:
-            for key in _module_keys(analysis.path):
-                if key in _STDLIB_MODULES:
-                    continue
-                index.setdefault(key, analysis.path)
-
-        nodes: set[str] = {a.path for a in analyses}
-        edges: set[tuple[str, str]] = set()
-
-        for analysis in analyses:
-            source = analysis.path
-            for imp in analysis.imports:
-                targets = self._resolve(imp.module, imp.names, imp.level, index)
-                for target in targets:
-                    if target != source:
-                        edges.add((source, target))
-
-        # 2. Build adjacency for cycle detection.
-        adjacency: dict[str, list[str]] = {node: [] for node in nodes}
-        for src, dst in edges:
-            adjacency[src].append(dst)
-
-        cycles = _detect_cycles(adjacency)
+        index = self._build_index(analyses)
+        nodes, edges = self._collect_edges(analyses, index)
+        cycles = self._detect_cycles_from_edges(nodes, edges)
 
         return DependencyGraph(
             nodes=tuple(sorted(nodes)),
             edges=tuple(sorted(edges)),
             cycles=cycles,
         )
+
+    # ------------------------------------------------------------------
+    # Internal steps
+    # ------------------------------------------------------------------
+
+    @staticmethod
+    def _build_index(analyses: list[FileAnalysis]) -> dict[str, str]:
+        """Module → path index (first writer wins, stdlib excluded)."""
+        index: dict[str, str] = {}
+        for analysis in analyses:
+            for key in _module_keys(analysis.path):
+                if key in _STDLIB_MODULES:
+                    continue
+                index.setdefault(key, analysis.path)
+        return index
+
+    @classmethod
+    def _collect_edges(
+        cls,
+        analyses: list[FileAnalysis],
+        index: dict[str, str],
+    ) -> tuple[set[str], set[tuple[str, str]]]:
+        """Build the node set and the edge set."""
+        nodes: set[str] = {a.path for a in analyses}
+        edges: set[tuple[str, str]] = set()
+
+        for analysis in analyses:
+            source = analysis.path
+            for imp in analysis.imports:
+                targets = cls._resolve(
+                    imp.module, imp.names, imp.level, index,
+                )
+                for target in targets:
+                    if target != source:
+                        edges.add((source, target))
+
+        return nodes, edges
+
+    @staticmethod
+    def _detect_cycles_from_edges(
+        nodes: set[str],
+        edges: set[tuple[str, str]],
+    ) -> tuple[tuple[str, ...], ...]:
+        """Build adjacency from edges and detect cycles."""
+        adjacency: dict[str, list[str]] = {node: [] for node in nodes}
+        for src, dst in edges:
+            adjacency[src].append(dst)
+        return _detect_cycles(adjacency)
 
     @staticmethod
     def _resolve(
@@ -215,5 +241,6 @@ class DependencyMapper:
                 seen.add(p)
                 unique.append(p)
         return unique
+
 
 __all__ = ["DependencyMapper", "DependencyGraph"]

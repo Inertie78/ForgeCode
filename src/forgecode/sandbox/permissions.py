@@ -80,6 +80,7 @@ class PermissionManager:
     # ------------------------------------------------------------------
     # Public API
     # ------------------------------------------------------------------
+
     def check(self, path: str, permission: Permission) -> PermissionCheck:
         """Check ``path`` against the policy for ``permission``.
 
@@ -93,12 +94,42 @@ class PermissionManager:
         6. ``DELETE`` with ``allow_delete=False`` -> denied.
         7. Otherwise -> allowed.
         """
+        pre = self._check_preconditions(path)
+        if pre is not None:
+            return pre
+
+        segment = self._check_path_segment(path)
+        if segment is not None:
+            return segment
+
+        flag = self._check_operation_flag(permission)
+        if flag is not None:
+            return flag
+
+        return PermissionCheck(
+            True,
+            f"{permission.value.upper()} allowed on '{path}'",
+        )
+
+    def is_allowed(self, path: str, permission: Permission) -> bool:
+        """Convenience shortcut around :meth:`check`."""
+        return self.check(path, permission).allowed
+
+    # ------------------------------------------------------------------
+    # Internal steps
+    # ------------------------------------------------------------------
+
+    @staticmethod
+    def _check_preconditions(path: str) -> PermissionCheck | None:
+        """Reject empty or absolute paths. Return None if OK."""
         if not path:
             return PermissionCheck(False, "Empty path")
 
         raw = path.lstrip("/\\")
         if not raw:
-            return PermissionCheck(False, "Empty path after stripping separators")
+            return PermissionCheck(
+                False, "Empty path after stripping separators",
+            )
 
         # Reject absolute paths (POSIX or Windows style).
         if Path(path).is_absolute() or (
@@ -109,20 +140,25 @@ class PermissionManager:
                 f"Absolute path not allowed in declarative policy: {path!r}",
             )
 
+        return None
+
+    def _check_path_segment(self, path: str) -> PermissionCheck | None:
+        """Check the first path segment against denied/allowed lists."""
+        raw = path.lstrip("/\\")
         parts = Path(raw).parts
         if not parts:
             return PermissionCheck(False, f"Invalid path: {path!r}")
 
         first = parts[0]
 
-        # 1. Denied paths take precedence.
+        # Denied paths take precedence.
         if first in self._policy.denied_paths:
             return PermissionCheck(
                 False,
                 f"Path '{first}' is in denied_paths",
             )
 
-        # 2. Whitelist.
+        # Whitelist.
         if first not in self._policy.allowed_paths:
             return PermissionCheck(
                 False,
@@ -130,7 +166,13 @@ class PermissionManager:
                 f"({self._policy.allowed_paths})",
             )
 
-        # 3. Operation-specific flags.
+        return None
+
+    def _check_operation_flag(
+        self,
+        permission: Permission,
+    ) -> PermissionCheck | None:
+        """Check operation-specific policy flags."""
         if permission is Permission.EXECUTE and not self._policy.allow_execute:
             return PermissionCheck(
                 False,
@@ -141,12 +183,4 @@ class PermissionManager:
                 False,
                 "DELETE denied by policy (allow_delete=False)",
             )
-
-        return PermissionCheck(
-            True,
-            f"{permission.value.upper()} allowed on '{path}'",
-        )
-
-    def is_allowed(self, path: str, permission: Permission) -> bool:
-        """Convenience shortcut around :meth:`check`."""
-        return self.check(path, permission).allowed
+        return None
