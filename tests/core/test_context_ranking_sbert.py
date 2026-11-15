@@ -9,6 +9,8 @@ from typing import Protocol
 import numpy as np
 import pytest
 
+pytest.importorskip("sentence_transformers")
+
 from forgecode.core.context.ranking import SBERTRanker
 from forgecode.core.context.ranking.base import FileRanker
 from forgecode.core.context.ranking.config import SBERTConfig

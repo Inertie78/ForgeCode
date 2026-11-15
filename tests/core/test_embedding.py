@@ -14,6 +14,8 @@ from unittest.mock import patch
 import numpy as np
 import pytest
 
+pytest.importorskip("sentence_transformers")
+
 from forgecode.core.embedding import (
     DEFAULT_EMBEDDING_MODEL,
     SentenceEmbedder,

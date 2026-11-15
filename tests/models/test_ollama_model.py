@@ -2,6 +2,8 @@
 
 import pytest
 
+pytest.importorskip("ollama")
+
 
 # Empêche ce fichier de tourner en parallèle avec test_llama_cpp_model.py.
 pytestmark = pytest.mark.xdist_group("ollama_serial")

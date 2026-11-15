@@ -14,6 +14,8 @@ from forgecode.sandbox.process_limits import (
     make_preexec,
 )
 
+# Tous les tests de ce fichier sont incompatibles avec xdist
+pytestmark = pytest.mark.no_xdist
 
 class TestProcessLimits:
     def test_defaults(self) -> None:
@@ -42,7 +44,15 @@ class TestApplyLimits:
 
 
 class TestMakePreexec:
+    @pytest.mark.no_xdist
     def test_returns_callable(self) -> None:
+        """make_preexec() retourne une fonction callable.
+
+        Marqué no_xdist par précaution : même si la fonction n'est
+        pas appelée, make_preexec() peut capturer des références au
+        processus courant. Et le test suivant (test_preexec_is_inert)
+        appelle preexec(), ce qui applique des rlimit au worker.
+        """
         preexec = make_preexec(ProcessLimits())
         assert callable(preexec)
 

@@ -19,32 +19,6 @@ from forgecode.models.core.base import (
 
 
 # ============================================================================
-# SKIP DES TESTS no_xdist QUAND xdist EST ACTIF
-# ============================================================================
-#
-# Certains tests manipulent des ressources globales au processus
-# (rlimit, fork, signaux) qui persistent après le test et peuvent
-# tuer un worker xdist. Ces tests sont marqués `no_xdist` et ne
-# tournent qu'en série (pytest sans -n, ou -n 0).
-#
-# En CI, -n auto est utilisé → ces tests sont skippés.
-# En local, pytest -n 0 (ou pytest sans -n) les exécute.
-
-
-def pytest_collection_modifyitems(config, items):
-    """Skip les tests `no_xdist` quand xdist est actif."""
-    numprocesses = config.getoption("numprocesses", default=None)
-    if not numprocesses:
-        return  # pas de xdist, on exécute tout
-
-    skip_no_xdist = pytest.mark.skip(
-        reason="test no_xdist : incompatible avec xdist (rlimit/fork/signaux)"
-    )
-    for item in items:
-        if "no_xdist" in item.keywords:
-            item.add_marker(skip_no_xdist)
-
-# ============================================================================
 # NOTE — torch / sentence_transformers
 # ============================================================================
 #
@@ -59,13 +33,16 @@ def pytest_collection_modifyitems(config, items):
 #      de façon paresseuse (dans les fonctions qui les utilisent, pas au
 #      niveau module). Voir forgecode/models/core/hardware.py et
 #      forgecode/core/context/ranking/sbert.py.
-#
-# Conséquence : `pytest -q` local (avec extras installés) ne charge plus
-# torch à la collecte, donc plus d'OOM cumulatif, sans --forked.
+#   3. Les fichiers de test eux-mêmes, via pytest.importorskip() au
+#      niveau module (test_embedding.py, test_context_ranking_sbert.py,
+#      test_ollama_model.py, test_selector.py). C'est la solution la
+#      plus fiable : le fichier entier est sauté si l'extra manque.
 #
 # Le GC périodique (anti-accumulation de mocks) est géré par
-# pytest-gc-steward (--gc-every 10 dans addopts), pas par une fixture
-# dans ce fichier.
+# pytest-gc-steward (--gc-every 10 dans addopts).
+#
+# Le skip des tests no_xdist (rlimit, fork, signaux) est géré par
+# tests/sandbox/conftest.py, qui s'exécute dans chaque worker xdist.
 
 
 # ============================================================================
