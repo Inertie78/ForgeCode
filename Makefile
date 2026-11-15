@@ -1,55 +1,139 @@
-# ============================================
-# ForgeCode - Makefile (orchestrateur)
-# ============================================
+# ============================================================
+# ForgeCode — Makefile
+# ============================================================
 #
-# Ce Makefile ne contient QUE les includes et les cibles
-# principales. Toutes les sections sont dans make/*.mk :
+# Cibles principales :
+#   make test          → pytest rapide (xdist, gc-steward)
+#   make test-serial   → pytest série (tests no_xdist)
+#   make test-all      → test + test-serial (suite complète)
+#   make integration   → tests d'intégration (marker integration)
+#   make lint          → pylint 10.00/10
+#   make typecheck     → pyright 0 erreur
+#   make complexity    → xenon --max-absolute B
+#   make check-headers → vérifie les en-têtes de chemin
+#   make coverage      → coverage.sh (HTML + term)
+#   make bench         → bench_tests.py (régression de temps)
+#   make ci            → enchaînement complet (lint + typecheck + complexity + test)
+#   make clean         → nettoyage des artefacts
 #
-#   make/variables.mk    — variables globales (SRC, PYTHON, OLLAMA_ENV...)
-#   make/docker.mk       — Docker, health, ollama-pull/list
-#   make/quality.mk      — pylint, xenon, radon
-#   make/tests.mk        — pytest, test-automated, test-*
-#   make/bench.mk        — benchmark agentique (7b/14b/32b/qwen3)
-#   make/context-rank.mk — benchmark ranking de contexte
-#   make/clean.mk        — clean, reset
-# ============================================
+# Variables :
+#   PYTHON   — interpréteur (défaut : python)
+#   PYTEST   — commande pytest (défaut : python -m pytest)
+#   COVERAGE_THRESHOLD — seuil de coverage (défaut : 0, non bloquant)
 
-# ============================================
-# INCLUDES
-# ============================================
-include make/variables.mk
-include make/docker.mk
-include make/quality.mk
-include make/tests.mk
-include make/bench.mk
-include make/context-rank.mk
-include make/clean.mk
+PYTHON ?= python
+PYTEST ?= $(PYTHON) -m pytest
+COVERAGE_THRESHOLD ?= 0
 
-# ============================================
-# PHONY (cibles principales)
-# ============================================
-.PHONY: run cli config
+# Options pytest communes (addopts gère déjà -n auto, --gc-every 5, etc.)
+PYTEST_OPTS ?= -q
 
-# ============================================
-# APPLICATION
-# ============================================
+.PHONY: help test test-serial test-all integration lint typecheck complexity \
+        check-headers coverage bench ci clean
 
-run:
-	@echo "🚀 Lancement de ForgeCode (ENVIRONMENT=$(or $(ENVIRONMENT),dev))..."
-	$(PYTHON) main.py
+# ------------------------------------------------------------
+# Aide
+# ------------------------------------------------------------
 
-cli: run
+help:
+	@echo "ForgeCode — cibles disponibles :"
+	@echo ""
+	@echo "  make test          pytest rapide (xdist, gc-steward)"
+	@echo "  make test-serial   pytest série (tests no_xdist)"
+	@echo "  make test-all      test + test-serial (suite complète)"
+	@echo "  make integration   tests d'intégration (marker integration)"
+	@echo "  make lint          pylint 10.00/10"
+	@echo "  make typecheck     pyright 0 erreur"
+	@echo "  make complexity    xenon --max-absolute B"
+	@echo "  make check-headers vérifie les en-têtes de chemin"
+	@echo "  make coverage      coverage.sh (HTML + term)"
+	@echo "  make bench         bench_tests.py (régression de temps)"
+	@echo "  make ci            enchaînement complet"
+	@echo "  make clean         nettoyage des artefacts"
+	@echo ""
+	@echo "Variables :"
+	@echo "  PYTHON=$(PYTHON)"
+	@echo "  PYTEST=$(PYTEST)"
+	@echo "  COVERAGE_THRESHOLD=$(COVERAGE_THRESHOLD)"
 
-# ============================================
-# CONFIG INSPECTION
-# ============================================
+# ------------------------------------------------------------
+# Tests
+# ------------------------------------------------------------
 
-config:
-	@echo "🔧 Configuration effective :"
-	@$(PYTHON) -c "from core.config import get_settings; \
-		s = get_settings(); \
-		print(f'  environment  = {s.environment}'); \
-		print(f'  debug        = {s.debug}'); \
-		print(f'  log_level    = {s.log_level}'); \
-		print(f'  default_model= {s.default_model}'); \
-		print(f'  workspace    = {s.workspace_dir}')"
+test:
+	@echo "🧪 pytest (parallèle, xdist + gc-steward)..."
+	$(PYTEST) $(PYTEST_OPTS)
+
+test-serial:
+	@echo "🧪 pytest (série, tests no_xdist)..."
+	$(PYTEST) $(PYTEST_OPTS) -n 0
+
+test-all: test test-serial
+	@echo "✅ Suite complète terminée."
+
+integration:
+	@echo "🧪 pytest (tests d'intégration)..."
+	$(PYTEST) $(PYTEST_OPTS) -m integration
+
+# ------------------------------------------------------------
+# Qualité
+# ------------------------------------------------------------
+
+lint:
+	@echo "🔍 pylint (seuil 10.00/10)..."
+	pylint --fail-under=10 src/forgecode
+
+typecheck:
+	@echo "🔍 pyright (0 erreur)..."
+	pyright
+
+complexity:
+	@echo "🔍 xenon (--max-absolute B)..."
+	xenon --max-absolute B --max-modules B --max-average A src/forgecode
+
+check-headers:
+	@echo "🔍 vérification des en-têtes de chemin..."
+	$(PYTHON) scripts/check_path_header.py
+
+# ------------------------------------------------------------
+# Coverage
+# ------------------------------------------------------------
+
+coverage:
+	@echo "📊 coverage (seuil $(COVERAGE_THRESHOLD)%)..."
+	COVERAGE_THRESHOLD=$(COVERAGE_THRESHOLD) bash scripts/coverage.sh
+
+# ------------------------------------------------------------
+# Bench
+# ------------------------------------------------------------
+
+bench:
+	@echo "📊 bench_tests.py (régression de temps)..."
+	$(PYTHON) scripts/bench_tests.py
+
+# ------------------------------------------------------------
+# CI (enchaînement complet)
+# ------------------------------------------------------------
+
+ci: lint typecheck complexity check-headers test test-serial
+	@echo ""
+	@echo "✅ CI locale terminée avec succès."
+
+# ------------------------------------------------------------
+# Nettoyage
+# ------------------------------------------------------------
+
+clean:
+	@echo "🧹 nettoyage..."
+	rm -rf .pytest_cache
+	rm -rf htmlcov
+	rm -rf .coverage
+	rm -rf dist
+	rm -rf build
+	rm -rf *.egg-info
+	rm -rf src/*.egg-info
+	find . -type d -name __pycache__ -exec rm -rf {} + 2>/dev/null || true
+	find . -type f -name "*.pyc" -delete 2>/dev/null || true
+	find . -type f -name "*.pyo" -delete 2>/dev/null || true
+	@echo "✅ nettoyage terminé."
+

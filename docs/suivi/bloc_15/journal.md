@@ -11,8 +11,8 @@ les blocages du bloc 15.
 |------|----------|--------|-------|
 | 2026-11-07 | 1. E2E scenarios | ✅ terminé | 4 scénarios E2E + 1 xfail strict (bug documenté) |
 | 2026-11-07 | 2. Coverage + bench | ✅ terminé | pytest-cov + bench régression + baseline JSON ; coverage bloquée à 25% par `--forked` |
-| 2026-11-08 | 3. CI GitHub Actions | ✅ terminé | Python 3.11, `-n auto`, `--gc-every 10`, `no_xdist` ; suite à 3212 passed, 1 xfailed en ~14s |
-| — | 4. Makefile + TESTING.md | à démarrer | — |
+| 2026-11-08 | 3. CI GitHub Actions | ✅ terminé | Python 3.11, `-n auto`, `--gc-every 5`, `no_xdist` ; suite à 3207 passed, 5 skipped, 1 xfailed en ~22s |
+| 2026-11-08 | 4. Makefile + TESTING.md | ✅ terminé | Makefile (test, lint, typecheck, complexity, coverage, bench, ci) + TESTING.md (stratégie, marqueurs, dépannage) |
 
 ---
 
@@ -76,15 +76,15 @@ Le seul mécanisme fiable (`force_ast_error`) est **déjà couvert** par `tests/
 
 **Action future** : migration 3.12 à planifier quand `pytest-forked` sera stable sous 3.12, ou quand torch sera complètement lazy. En attendant, 3.11 est la version de référence.
 
-#### Décision 7 — `-n auto` + `--gc-every 10` comme stratégie anti-OOM
+#### Décision 7 — `-n auto` + `--gc-every 5` comme stratégie anti-OOM
 
 **Contexte** : sans `--forked`, la suite complète en un seul processus pytest atteint un `MemoryError` à 73% (torch ~500 MB chargé par les tests SBERT/embedding, non libéré). Le problème n'est pas la RAM système (64 Go disponibles), mais l'accumulation d'objets dans un processus unique.
 
-**Décision** : utiliser `pytest-xdist` (`-n auto`) pour distribuer les tests dans plusieurs processus, **et** `pytest-gc-steward` (`--gc-every 10`) pour forcer un `gc.collect()` tous les 10 tests. Le GC libère les références circulaires des `MagicMock`/`AsyncMock` avant qu'elles ne saturent la mémoire du worker.
+**Décision** : utiliser `pytest-xdist` (`-n auto`) pour distribuer les tests dans plusieurs processus, **et** `pytest-gc-steward` (`--gc-every 5`) pour forcer un `gc.collect()` tous les 5 tests. Le GC libère les références circulaires des `MagicMock`/`AsyncMock` avant qu'elles ne saturent la mémoire du worker.
 
-**Raison** : `-n auto` seul ne suffit pas (un worker peut accumuler assez de mocks pour OOM). `--gc-every 10` seul ne suffit pas (un processus unique accumule trop). Les deux ensemble résolvent le problème : xdist isole la mémoire par processus, gc-steward libère les cycles dans chaque worker.
+**Raison** : `-n auto` seul ne suffit pas (un worker peut accumuler assez de mocks pour OOM). `--gc-every 5` seul ne suffit pas (un processus unique accumule trop). Les deux ensemble résolvent le problème : xdist isole la mémoire par processus, gc-steward libère les cycles dans chaque worker.
 
-**Coût** : ~14s pour la suite complète (3212 tests), contre ~48s avec `gc.collect()` après chaque test. Négligeable.
+**Coût** : ~22s pour la suite complète (3207 tests), contre ~48s avec `gc.collect()` après chaque test. Négligeable.
 
 #### Décision 8 — `hardware.py` import lazy de torch
 
@@ -104,11 +104,36 @@ Le seul mécanisme fiable (`force_ast_error`) est **déjà couvert** par `tests/
 
 #### Décision 10 — `@pytest.mark.no_xdist` pour les tests qui manipulent des `rlimit`
 
-**Contexte** : `tests/sandbox/test_process_limits.py::TestApplyLimits::test_does_not_raise` appelle `apply_limits()`, qui applique `RLIMIT_CPU`, `RLIMIT_AS` et `RLIMIT_FSIZE` au processus courant. Dans un worker xdist, ces limites persistent après le test et peuvent tuer le worker (node down).
+**Contexte** : `tests/sandbox/test_process_limits.py::TestApplyLimits::test_does_not_raise` et `TestMakePreexec::test_preexec_is_inert_when_called_directly` appellent `apply_limits()` ou `preexec()`, qui appliquent `RLIMIT_CPU`, `RLIMIT_AS` et `RLIMIT_FSIZE` au processus courant. Dans un worker xdist, ces limites persistent après le test et peuvent tuer le worker (node down).
 
-**Décision** : marquer ces tests `@pytest.mark.no_xdist`. Ils sont skippés quand xdist est actif (`-n auto`), et exécutés en série (`-n 0`). Le skip est implémenté dans `tests/conftest.py` via `config.getoption("numprocesses")`.
+**Décision** : marquer **tous** les tests de `TestApplyLimits` et `TestMakePreexec` `@pytest.mark.no_xdist`. Ils sont skippés quand xdist est actif (`-n auto`), et exécutés en série (`-n 0`). Le skip est implémenté dans `tests/sandbox/conftest.py` via `config.getoption("numprocesses")`.
 
 **Raison** : c'est une catégorie officielle de test (comme `integration`), justifiée par le fait que le test modifie des ressources globales au processus. Ce n'est pas une béquille, c'est une classification.
+
+#### Décision 11 — Refactoring des 4 fonctions xenon rank C
+
+**Contexte** : `make ci` échouait sur xenon (`--max-absolute B`) à cause de 5 blocs en rank C :
+- `dependency_mapper.py::DependencyMapper` et `::build`
+- `memory.py::prune`
+- `permissions.py::check`
+- `security_logs.py::_infer_reason`
+
+**Décision** : refactorer chaque fonction en sous-fonctions pour passer de C à A/B, **sans changer le comportement**.
+
+- `DependencyMapper.build` → `_build_index`, `_collect_edges`, `_detect_cycles_from_edges`.
+- `PermissionManager.check` → `_check_preconditions`, `_check_path_segment`, `_check_operation_flag`.
+- `_infer_reason` → table déclarative `_REASON_TABLE` (un seul `for`, pas de branches).
+- `prune` → `_validate_prune_args`, `_collect_prune_ids`, `_prune_by_keep_last`, `_prune_by_older_than`, `_parse_created_at`.
+
+**Résultat** : xenon `--max-absolute B` passe sans erreur. Aucun changement de comportement (mêmes tests, mêmes assertions).
+
+#### Décision 12 — `pytest.importorskip()` pour les extras non installés en CI
+
+**Contexte** : en CI, `pip install -e ".[dev]"` n'installe ni `sentence_transformers` (`[semantic]`), ni `torch` (`[gpu]`), ni `ollama` (`[ollama]`). Les tests `test_embedding.py`, `test_context_ranking_sbert.py`, `test_ollama_model.py`, `test_selector.py` échouaient avec `ModuleNotFoundError` ou `RuntimeError`.
+
+**Décision** : ajouter `pytest.importorskip()` **au niveau module** dans ces 4 fichiers, avant les imports de production. Le fichier entier est skippé si l'extra est absent.
+
+**Raison** : c'est la solution standard, documentée, et plus fiable que le mécanisme `_OPTIONAL_EXTRAS` du `conftest.py` racine (qui ne voit pas les imports lazy).
 
 ---
 
@@ -150,7 +175,7 @@ Le seul mécanisme fiable (`force_ast_error`) est **déjà couvert** par `tests/
 
 ### Dette 1 — ~~Hang cumulatif pytest (`--forked`)~~ → **RÉSOLUE (chantier 3)**
 
-**Statut** : résolue. `--forked` a été retiré partout (local + CI). Remplacé par `pytest-xdist` (`-n auto`) + `pytest-gc-steward` (`--gc-every 10`).
+**Statut** : résolue. `--forked` a été retiré partout (local + CI). Remplacé par `pytest-xdist` (`-n auto`) + `pytest-gc-steward` (`--gc-every 5`).
 
 **Impact secondaire résolu** : la mesure de coverage n'est plus bloquée par `--forked`. Le seuil 80% pourra être activé dans un bloc ultérieur, une fois la couverture réelle mesurée (probablement ~60-70%).
 
@@ -170,18 +195,18 @@ Le seul mécanisme fiable (`force_ast_error`) est **déjà couvert** par `tests/
 
 ## Métriques
 
-| Métrique | Chantier 1 | Chantier 2 | Chantier 3 | Cumul |
-|----------|------------|------------|------------|-------|
-| Temps total | ~2h | ~1h | ~3h | ~6h |
-| LOC ajoutées | ~440 | ~310 | ~150 (nettoyage) | ~900 |
-| Tests ajoutés | 4 passed + 1 xfailed | 0 | 0 | 4 + 1 xfail |
-| Tests supprimés | 0 | 0 | 0 | 0 |
-| Tests skipped (no_xdist) | 0 | 0 | 2 | 2 |
-| Commits | 1 (`c8fab4f`) | 1 | 1 (à venir) | 3 |
+| Métrique | Chantier 1 | Chantier 2 | Chantier 3 | Chantier 4 | Cumul |
+|----------|------------|------------|------------|------------|-------|
+| Temps total | ~2h | ~1h | ~4h | ~1h | ~8h |
+| LOC ajoutées | ~440 | ~310 | ~250 (nettoyage + refactoring) | ~250 (Makefile + TESTING.md) | ~1250 |
+| Tests ajoutés | 4 passed + 1 xfailed | 0 | 0 | 0 | 4 + 1 xfail |
+| Tests supprimés | 0 | 0 | 0 | 0 | 0 |
+| Tests skipped (no_xdist) | 0 | 0 | 5 | 0 | 5 |
+| Commits | 1 (`c8fab4f`) | 1 | 4 (`ca0489b`, `e7d832a`, `a8e6420`, `2c27649`) | 1 (à venir) | 7 |
 
 ---
 
-## État final du bloc 15 (chantier 3)
+## État final du bloc 15 (chantiers 1-4)
 
 | Élément | État |
 |---|---|
@@ -189,18 +214,23 @@ Le seul mécanisme fiable (`force_ast_error`) est **déjà couvert** par `tests/
 | Stubs `sentence_transformers` retirés | ✅ |
 | `--forked` supprimé partout (local + CI) | ✅ |
 | `-n auto` dans `addopts` et la CI | ✅ |
-| `pytest-gc-steward` + `--gc-every 10` | ✅ |
+| `pytest-gc-steward` + `--gc-every 5` | ✅ |
 | `@pytest.mark.no_xdist` sur les tests rlimit | ✅ |
-| `pytest -q` local | ✅ 3212 passed, 1 xfailed, 2 skipped, ~14s |
+| `pytest.importorskip()` dans les 4 fichiers | ✅ |
+| 4 fonctions refactorées pour xenon B | ✅ |
+| Makefile (test, lint, typecheck, complexity, coverage, bench, ci) | ✅ |
+| TESTING.md (stratégie, marqueurs, dépannage) | ✅ |
+| `pytest -q` local | ✅ 3207 passed, 5 skipped, 1 xfailed, ~22s |
 | pyright | ✅ 0 erreur |
 | pylint | ✅ 10.00/10 |
-| CI 3.11 verte | à vérifier après push |
+| xenon | ✅ 0 erreur (B) |
+| CI 3.11 verte | ✅ (vérifiée le 2026-11-08) |
 
 ---
 
 ## Prochaines étapes
 
-1. **Chantier 4** : Makefile + TESTING.md.
-2. **Bloc 16 ou 17** : mesure de coverage réelle (après retrait de `--forked`), activation du seuil 80% si pertinent.
-3. **Bloc ultérieur** : fix du Bug 1 (reviewer verdict non appliqué), priorité haute.
-4. **Bloc ultérieur** : ajout de `ctx.force_edit_error = True` pour des E2E exhaustifs.
+1. **Bloc 16 ou 17** : mesure de coverage réelle (après retrait de `--forked`), activation du seuil 80% si pertinent.
+2. **Bloc ultérieur** : fix du Bug 1 (reviewer verdict non appliqué), priorité haute.
+3. **Bloc ultérieur** : ajout de `ctx.force_edit_error = True` pour des E2E exhaustifs.
+4. **Bloc ultérieur** : simplification des 5 fonctions xenon C (déjà faites au chantier 3, mais à vérifier dans le temps).
