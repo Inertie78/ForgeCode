@@ -4,18 +4,17 @@
 
 from __future__ import annotations
 
+import subprocess
+import sys
 from dataclasses import FrozenInstanceError
 
 import pytest
 
 from forgecode.sandbox.process_limits import (
     ProcessLimits,
-    apply_limits,
     make_preexec,
 )
 
-# Tous les tests de ce fichier sont incompatibles avec xdist
-pytestmark = pytest.mark.no_xdist
 
 class TestProcessLimits:
     def test_defaults(self) -> None:
@@ -31,51 +30,75 @@ class TestProcessLimits:
 
 
 class TestApplyLimits:
-    @pytest.mark.no_xdist
     def test_does_not_raise(self) -> None:
-        """apply_limits() applique des rlimit au processus courant.
+        """apply_limits() ne lève pas d'exception.
 
-        Ce test modifie RLIMIT_CPU / RLIMIT_AS / RLIMIT_FSIZE du
-        processus pytest. Dans un worker xdist, ces limites persistent
-        après le test et peuvent tuer le worker (node down). Il est
-        donc marqué no_xdist : il ne tourne qu'en série (pytest -n 0).
+        Exécuté dans un sous-processus : apply_limits() applique des
+        rlimit au processus courant (RLIMIT_CPU, RLIMIT_AS,
+        RLIMIT_FSIZE). Ces limites persistent après l'appel et
+        tueraient le processus pytest (ou le worker xdist) si on les
+        appliquait directement.
+
+        Le sous-processus hérite des limites, les applique, et meurt
+        avec elles. Le processus pytest n'est pas affecté.
         """
-        apply_limits(ProcessLimits())
+        script = (
+            "from forgecode.sandbox.process_limits import "
+            "ProcessLimits, apply_limits; "
+            "apply_limits(ProcessLimits()); "
+            "print('OK')"
+        )
+        result = subprocess.run(
+            [sys.executable, "-c", script],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+        assert result.returncode == 0, (
+            f"apply_limits() a échoué :\n"
+            f"stdout: {result.stdout}\n"
+            f"stderr: {result.stderr}"
+        )
+        assert "OK" in result.stdout
 
 
 class TestMakePreexec:
-    @pytest.mark.no_xdist
     def test_returns_callable(self) -> None:
-        """make_preexec() retourne une fonction callable.
-
-        Marqué no_xdist par précaution : même si la fonction n'est
-        pas appelée, make_preexec() peut capturer des références au
-        processus courant. Et le test suivant (test_preexec_is_inert)
-        appelle preexec(), ce qui applique des rlimit au worker.
-        """
+        """make_preexec() retourne une fonction callable."""
         preexec = make_preexec(ProcessLimits())
         assert callable(preexec)
 
-    @pytest.mark.no_xdist
     def test_preexec_is_inert_when_called_directly(self) -> None:
-        """Calling preexec() directly must not affect the current
-        process in a way that breaks the test runner.
+        """preexec() ne lève pas d'exception et n'affecte pas pytest.
 
-        We assert only that no exception is raised *before* applying
-        limits; the actual ``setrlimit`` is deferred to the child
-        process. To verify the preexec is safe to call without
-        affecting pytest, we use a very permissive set of limits
-        (no-op) — the real limits are tested via subprocess.
-
-        Marqué no_xdist : preexec() applique des rlimit au processus
-        courant, ce qui peut tuer un worker xdist.
+        Exécuté dans un sous-processus : preexec() applique des rlimit
+        au processus courant. Même avec des limites très permissives,
+        il vaut mieux isoler l'appel dans un sous-processus pour ne
+        pas risquer d'affecter le processus pytest.
         """
-        # Use extremely permissive limits so this test never
-        # affects the pytest process.
-        inert = ProcessLimits(
-            cpu_s=10_000,
-            mem_bytes=64 * 1024**3,     # 64 GiB
-            fsize_bytes=64 * 1024**3,   # 64 GiB
+        script = (
+            "from forgecode.sandbox.process_limits import "
+            "ProcessLimits, make_preexec; "
+            "inert = ProcessLimits("
+            "cpu_s=10_000, "
+            "mem_bytes=64 * 1024**3, "
+            "fsize_bytes=64 * 1024**3"
+            "); "
+            "preexec = make_preexec(inert); "
+            "preexec(); "
+            "print('OK')"
         )
-        preexec = make_preexec(inert)
-        preexec()  # must not raise, must not SIGKILL pytest
+        result = subprocess.run(
+            [sys.executable, "-c", script],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+        assert result.returncode == 0, (
+            f"preexec() a échoué :\n"
+            f"stdout: {result.stdout}\n"
+            f"stderr: {result.stderr}"
+        )
+        assert "OK" in result.stdout

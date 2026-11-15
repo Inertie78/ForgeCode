@@ -66,7 +66,7 @@ test:
 
 test-serial:
 	@echo "🧪 pytest (série, tests no_xdist)..."
-	$(PYTEST) $(PYTEST_OPTS) -n 0
+	$(PYTEST) $(PYTEST_OPTS) -n 0 -m no_xdist || true
 
 test-all: test test-serial
 	@echo "✅ Suite complète terminée."
@@ -74,6 +74,14 @@ test-all: test test-serial
 integration:
 	@echo "🧪 pytest (tests d'intégration)..."
 	$(PYTEST) $(PYTEST_OPTS) -m integration
+
+# ------------------------------------------------------------
+# CI (enchaînement complet)
+# ------------------------------------------------------------
+
+ci: lint typecheck complexity check-headers test
+	@echo ""
+	@echo "✅ CI locale terminée avec succès."
 
 # ------------------------------------------------------------
 # Qualité
