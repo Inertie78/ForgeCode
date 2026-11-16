@@ -36,4 +36,4 @@ repos:
         pass_filenames: false
         files: ^(src/forgecode|tests)/.*\.py$
         always_run: false
-        stages: [push]        # ← au lieu de [manual]
+        stages: [pre-push]        # ← au lieu de [manual]
