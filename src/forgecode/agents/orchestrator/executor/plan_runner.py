@@ -110,6 +110,11 @@ async def execute_plan(
         rollback_ok = rollback_workspace(snapshot, ctx)
         meta[META_ROLLBACK_KEY] = rollback_ok
 
+        # NEW: propagate execution_stopped so callers (planner_flow)
+        # can distinguish a rolled-back plan from a successful one.
+        if isinstance(result, dict):
+            result["execution_stopped"] = True
+
         if rollback_ok:
             logger.info("🔍 [EXECUTOR] Workspace rollback completed: success=True")
         else:
@@ -223,12 +228,19 @@ def _initialize_metadata(exec_ctx: Any) -> None:
         exec_ctx.meta.setdefault(key, value)
 
 
-def _is_plan_successful(meta: dict[str, Any], result: Any) -> bool:
+def _is_plan_successful(
+    meta: dict[str, Any],
+    result: Any,
+) -> bool:
     if meta.get(META_FIX_APPLIED_AND_VERIFIED_KEY):
         return True
     if meta.get(META_EDIT_FAILED_KEY):
         return False
     if meta.get(META_FIX_VERIFICATION_FAILED_KEY):
+        return False
+    # NEW: reviewer rejection = plan failed
+    review_result = meta.get("review_result")
+    if isinstance(review_result, dict) and not review_result.get("approve", True):
         return False
     if isinstance(result, dict):
         if result.get("execution_stopped"):

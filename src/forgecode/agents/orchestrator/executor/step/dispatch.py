@@ -34,9 +34,7 @@ async def _dispatch_step(
     )
 
     return await dispatcher.dispatch(
-        orch,
-        ctx,
-        step,
+        orch, ctx, step,
         exec_ctx.meta,
         exec_ctx,
     )

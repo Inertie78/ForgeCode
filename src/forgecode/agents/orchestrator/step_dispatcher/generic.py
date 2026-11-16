@@ -4,10 +4,13 @@
 
 from __future__ import annotations
 
+import inspect
+
 from typing import Any
 
 from .constants import Handler
 from .runner import run_controlled, set_last_result
+
 
 
 def _normalize_execute_step(step: dict[str, Any]) -> None:
@@ -22,6 +25,17 @@ def _normalize_execute_step(step: dict[str, Any]) -> None:
         k: v for k, v in step.items() if k not in ("type", "tool")
     }
 
+def _accepts_exec_ctx(handler) -> bool:
+    """Détecte si le handler accepte un 5ᵉ paramètre exec_ctx."""
+    try:
+        sig = inspect.signature(handler)
+        params = list(sig.parameters.values())
+        return len(params) >= 5 or any(
+            p.kind == inspect.Parameter.VAR_POSITIONAL
+            for p in params
+        )
+    except (ValueError, TypeError):
+        return False
 
 async def dispatch_handler(
     orch: Any,
@@ -29,6 +43,7 @@ async def dispatch_handler(
     step: dict[str, Any],
     meta: dict[str, Any],
     handler: Handler,
+    exec_ctx=None,
 ) -> Any:
     """
     Exécute un handler sous le contrôle du dispatcher.
@@ -39,10 +54,11 @@ async def dispatch_handler(
     _normalize_execute_step(step)
 
     try:
-        result = await run_controlled(
-            orch,
-            handler(orch, ctx, step, meta),
-        )
+        if exec_ctx is not None and _accepts_exec_ctx(handler):
+            coro = handler(orch, ctx, step, meta, exec_ctx)
+        else:
+            coro = handler(orch, ctx, step, meta)
+        result = await run_controlled(orch, coro)
     except Exception as exc:
         result = {
             "success": False,

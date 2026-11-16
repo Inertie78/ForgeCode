@@ -131,10 +131,14 @@ async def run_iteration(
     if status == "approved":
         return "return", (result, meta)
 
+    # Review rejection is terminal (safety): no retry, rollback already
+    # done by plan_runner because review_result is not approved.
+    if status == "review_rejected":
+        return "return", (result, meta)
+
     if status in {"rejected", "fix_required"}:
         return "retry", None
 
     return "return", (result, meta)
-
 
 __all__ = ["run_iteration"]

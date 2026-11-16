@@ -13,6 +13,7 @@ les blocages du bloc 15.
 | 2026-11-07 | 2. Coverage + bench | ✅ terminé | pytest-cov + bench régression + baseline JSON ; coverage bloquée à 25% par `--forked` |
 | 2026-11-08 | 3. CI GitHub Actions | ✅ terminé | Python 3.11, `-n auto`, `--gc-every 5`, `no_xdist` ; suite à 3207 passed, 5 skipped, 1 xfailed en ~22s |
 | 2026-11-08 | 4. Makefile + TESTING.md | ✅ terminé | Makefile (test, lint, typecheck, complexity, coverage, bench, ci) + TESTING.md (stratégie, marqueurs, dépannage) |
+| 2026-11-16 | 5. Fix Bug 1 (reviewer) | ✅ terminé | `handle_review_step` reçoit le vrai `exec_ctx` ; `_auto_approve_if_no_edits` ne court-circuite plus ; `review_rejected` → stop immédiat + rollback ; test xfail retiré ; **3213 passed** |
 
 ---
 
@@ -34,17 +35,17 @@ Le seul mécanisme fiable (`force_ast_error`) est **déjà couvert** par `tests/
 
 **Action future** : ajouter `ctx.force_edit_error = True` au pipeline pour permettre des tests E2E exhaustifs. À planifier dans un bloc ultérieur (bloc 24 ou 30).
 
-#### Décision 2 — Scénario 5 conservé en `xfail(strict=True)`
+#### Décision 2 — Scénario 5 : `xfail(strict=True)` pendant le chantier 1, retiré au chantier 5
 
-**Raison** : le pipeline actuel **n'applique pas** le verdict reviewer. `handle_review_step` calcule bien `ctx.metadata["reviewer_verdict"]`, mais `planner_flow.execution_result.handle_review` lit `meta_exec["review_result"]` qui n'est jamais alimenté. Voir Bug 1 ci-dessous.
+**Contexte** : au moment du chantier 1, le pipeline n'appliquait pas le verdict reviewer (Bug 1). Le scénario a été conservé en `xfail(strict=True)` pour documenter le comportement attendu.
 
-**Choix** : documenter le comportement **attendu** via `xfail(strict=True)`. Quand le bug sera fixé, le test deviendra vert et `strict=True` nous forcera à retirer le marqueur.
+**Résolution** : le bug a été corrigé au chantier 5 (voir plus bas). Le marqueur `xfail` a été retiré, le test est maintenant un test normal qui passe.
 
 ### Chantier 2 — Coverage + bench régression
 
 #### Décision 3 — Coverage mesurée à 25% : chiffre non représentatif
 
-**Symptôme** : `pytest-cov` rapporte `TOTAL 25%` alors que la suite a 3212 tests verts et que des fichiers massivement testés (ex. `tools/system/write_file.py`, `executor/errors/edit_error_detector.py`) apparaissent à 11-50%.
+**Symptôme** : `pytest-cov` rapporte `TOTAL 25%` alors que la suite a 3213 tests verts et que des fichiers massivement testés (ex. `tools/system/write_file.py`, `executor/errors/edit_error_detector.py`) apparaissent à 11-50%.
 
 **Cause** : `--forked` (workaround du hang cumulatif) exécute chaque test dans un processus fils. `pytest-cov` ne comptabilise pas les lignes exécutées dans les forks. Le chiffre 25% **sous-estime massivement** la couverture réelle.
 
@@ -84,7 +85,7 @@ Le seul mécanisme fiable (`force_ast_error`) est **déjà couvert** par `tests/
 
 **Raison** : `-n auto` seul ne suffit pas (un worker peut accumuler assez de mocks pour OOM). `--gc-every 5` seul ne suffit pas (un processus unique accumule trop). Les deux ensemble résolvent le problème : xdist isole la mémoire par processus, gc-steward libère les cycles dans chaque worker.
 
-**Coût** : ~22s pour la suite complète (3207 tests), contre ~48s avec `gc.collect()` après chaque test. Négligeable.
+**Coût** : ~24s pour la suite complète (3213 tests), contre ~48s avec `gc.collect()` après chaque test. Négligeable.
 
 #### Décision 8 — `hardware.py` import lazy de torch
 
@@ -135,21 +136,75 @@ Le seul mécanisme fiable (`force_ast_error`) est **déjà couvert** par `tests/
 
 **Raison** : c'est la solution standard, documentée, et plus fiable que le mécanisme `_OPTIONAL_EXTRAS` du `conftest.py` racine (qui ne voit pas les imports lazy).
 
+### Chantier 5 — Fix Bug 1 (reviewer verdict)
+
+**Contexte** : le Bug 1 (reviewer verdict non appliqué) était documenté en `xfail(strict=True)` depuis le chantier 1. Le diagnostic initial était **partiellement faux** : il pointait `meta_exec["review_result"]` comme jamais alimenté, alors qu'en réalité `run_reviewer` l'alimentait bien.
+
+#### Décision 13 — Propagation du vrai `exec_ctx` à `handle_review_step`
+
+**Cause racine** : `handle_review_step` créait un `_LocalExecCtx` avec `plan=None`. Donc `_auto_approve_if_no_edits` (dans `analyzer.py`) recevait `plan=None` → `plan_has_edits(None)` retournait `False` → auto-approve → **écrasait le verdict du reviewer** par `{"approve": True, "issues": []}`.
+
+**Décision** : passer le **vrai** `exec_ctx` (avec `.plan` renseigné) à `handle_review_step`, via `dispatch_handler`. Cela nécessite :
+- `handler.py` : `handle_review_step(exec_ctx=None)` + fallback `_make_exec_ctx(meta)` (compat)
+- `dispatcher.py` : `dispatch_handler(..., exec_ctx)` propagé
+- `generic.py` : détection `_accepts_exec_ctx` via `inspect.signature` (5ᵉ param ou `*args`)
+
+**Résultat** : `plan_has_edits(plan)` retourne `True`, `_auto_approve_if_no_edits` retourne `None`, le verdict du reviewer n'est plus écrasé.
+
+#### Décision 14 — `review_rejected` : stop immédiat, pas de retry
+
+**Cause secondaire** : sur rejet reviewer, le flow **retentait** une itération (comme pour un test failure). Résultat : boucle jusqu'à `MAX_ITERATIONS`, puis `"[ERROR] Too many correction iterations"` sans rollback.
+
+**Décision** : distinguer `"review_rejected"` de `"rejected"` (test failure) :
+- `handle_review` retourne `"review_rejected"` (au lieu de `"rejected"`)
+- `run_iteration` : `if status == "review_rejected": return "return", (result, meta)` → stop immédiat
+- `"rejected"` (test failure) continue de déclencher un retry
+
+**Résultat** : une seule itération, rollback déclenché, plus de boucle.
+
+#### Décision 15 — `_is_plan_successful` détecte le rejet reviewer + `execution_stopped`
+
+**Cause tertiaire** : `plan_runner._is_plan_successful` ne regardait pas `review_result`. Chaque itération déclarait "Plan successful" même avec un review rejeté → pas de rollback.
+
+**Décision** :
+- `_is_plan_successful` retourne `False` si `meta["review_result"]` existe et n'est pas approuvé
+- `execute_plan` met `result["execution_stopped"] = True` sur rollback (dans la branche `if not plan_successful:`)
+
+**Résultat** : rollback effectif, workspace restauré, `meta["rollback"] = True`.
+
+#### Décision 16 — Fake debugger valide (`DEBUGGER_FIX_REQUIRED`)
+
+**Cause annexe** : le fake LLM `debugger` retournait `CODING_SIMPLE` (du code Python), pas un JSON `{"fix_required": bool, ...}`. Le DebuggerAgent retournait un résultat invalide, ce qui masquait le rejet reviewer.
+
+**Décision** : ajouter `DEBUGGER_FIX_REQUIRED` à `_fake_llm.py` (JSON valide), et `set_response("debugger", DEBUGGER_FIX_REQUIRED)` dans le test.
+
+**Résultat** : le debugger est consulté sans erreur, le flux est propre.
+
 ---
 
-## Bugs identifiés (hors scope chantier 1/2, à traiter ultérieurement)
+## Bugs identifiés (hors scope chantier 1/2)
 
-### Bug 1 (majeur) — Reviewer verdict non appliqué par le pipeline
+### Bug 1 (majeur) — Reviewer verdict non appliqué par le pipeline → **RÉSOLU (chantier 5)**
 
-**Symptôme** : un reviewer qui rejette (`{"approve": false, "issues": [...]}`) n'arrête pas le pipeline. Le plan se termine comme si la review était approuvée.
+**Symptôme** : un reviewer qui rejette (`{"approve": false, "issues": [...]}`) n'arrêtait pas le pipeline. Le plan se terminait comme si la review était approuvée.
 
-**Cause** : `handle_review_step` enregistre le verdict dans `ctx.metadata["reviewer_verdict"]`, mais `planner_flow.execution_result.handle_review` lit `meta_exec["review_result"]` — clé qui n'est jamais remplie.
+**Cause réelle** (le diagnostic initial du récap était **partiellement faux**) :
+1. **Cause principale** : `handle_review_step` créait un `_LocalExecCtx` avec `plan=None`. Donc `_auto_approve_if_no_edits` (dans `analyzer.py`) recevait `plan=None` → `plan_has_edits(None)` retournait `False` → auto-approve → **écrasait le verdict du reviewer** par `{"approve": True, "issues": []}`.
+2. **Cause secondaire** : sur rejet reviewer, le flow **retentait** une itération (au lieu de stopper). Résultat : boucle jusqu'à `MAX_ITERATIONS`, puis `"[ERROR] Too many correction iterations"` sans rollback.
+3. **Cause tertiaire** : `plan_runner._is_plan_successful` ne regardait pas `review_result` → chaque itération déclarait "Plan successful" même avec un review rejeté.
 
-**Impact** : le mécanisme de review est **inopérant** en production.
+**Le diagnostic initial** (« `meta_exec["review_result"]` n'est jamais rempli ») était **faux** : `run_reviewer` l'alimentait bien. Le problème était en amont (`_auto_approve_if_no_edits` écrasait le verdict) et en aval (le flow ne stoppait pas).
 
-**Documenté par** : `tests/e2e/test_scenario_reviewer_reject.py` (`xfail(strict=True)`).
+**Correctifs appliqués** :
+- `executor/review/handler.py` : `handle_review_step(exec_ctx=None)` — reçoit le vrai `exec_ctx` (avec `.plan`)
+- `step_dispatcher/dispatcher.py` + `generic.py` : propagation de `exec_ctx` aux handlers (avec détection `inspect.signature`)
+- `planner_flow/execution_result.py` : `handle_review` retourne `"review_rejected"` (distinct de `"rejected"` pour test failure)
+- `planner_flow/iteration.py` : `if status == "review_rejected": return "return"` — stop immédiat, pas de retry
+- `executor/plan_runner.py` : `_is_plan_successful` retourne `False` si `review_result` non approuvé ; `result["execution_stopped"] = True` sur rollback
+- `tests/e2e/_fake_llm.py` : `DEBUGGER_FIX_REQUIRED` (JSON valide pour le debugger)
+- `tests/e2e/test_scenario_reviewer_reject.py` : `set_response("reviewer", REJECT)` + `set_response("debugger", FIX_REQUIRED)` + retrait `xfail`
 
-**Priorité** : haute (fonctionnalité de sécurité).
+**Statut** : ✅ résolu. `pytest -q` = **3213 passed**. `make ci` vert.
 
 ### Bug 2 (mineur) — `edit_failed` non fiable dans `meta` retourné
 
@@ -195,18 +250,18 @@ Le seul mécanisme fiable (`force_ast_error`) est **déjà couvert** par `tests/
 
 ## Métriques
 
-| Métrique | Chantier 1 | Chantier 2 | Chantier 3 | Chantier 4 | Cumul |
-|----------|------------|------------|------------|------------|-------|
-| Temps total | ~2h | ~1h | ~4h | ~1h | ~8h |
-| LOC ajoutées | ~440 | ~310 | ~250 (nettoyage + refactoring) | ~250 (Makefile + TESTING.md) | ~1250 |
-| Tests ajoutés | 4 passed + 1 xfailed | 0 | 0 | 0 | 4 + 1 xfail |
-| Tests supprimés | 0 | 0 | 0 | 0 | 0 |
-| Tests skipped (no_xdist) | 0 | 0 | 5 | 0 | 5 |
-| Commits | 1 (`c8fab4f`) | 1 | 4 (`ca0489b`, `e7d832a`, `a8e6420`, `2c27649`) | 1 (à venir) | 7 |
+| Métrique | Chantier 1 | Chantier 2 | Chantier 3 | Chantier 4 | Chantier 5 | Cumul |
+|----------|-----------|-----------|-----------|-----------|-----------|-------|
+| Temps total | ~2h | ~1h | ~4h | ~1h | ~3h | ~11h |
+| LOC ajoutées | ~440 | ~310 | ~250 | ~250 | ~80 | ~1330 |
+| Tests ajoutés | 4 + 1 xfail | 0 | 0 | 0 | 0 (xfail → passed) | 4 |
+| Tests supprimés | 0 | 0 | 0 | 0 | 0 | 0 |
+| Tests skipped (no_xdist) | 0 | 0 | 5 | 0 | 0 | 5 |
+| Commits | 1 (`c8fab4f`) | 1 | 4 (`ca0489b`, `e7d832a`, `a8e6420`, `2c27649`) | 1 | 1 (à venir) | 9 |
 
 ---
 
-## État final du bloc 15 (chantiers 1-4)
+## État final du bloc 15 (chantiers 1-5)
 
 | Élément | État |
 |---|---|
@@ -220,17 +275,19 @@ Le seul mécanisme fiable (`force_ast_error`) est **déjà couvert** par `tests/
 | 4 fonctions refactorées pour xenon B | ✅ |
 | Makefile (test, lint, typecheck, complexity, coverage, bench, ci) | ✅ |
 | TESTING.md (stratégie, marqueurs, dépannage) | ✅ |
-| `pytest -q` local | ✅ 3207 passed, 5 skipped, 1 xfailed, ~22s |
+| Bug 1 (reviewer verdict) | ✅ résolu |
+| `pytest -q` local | ✅ 3213 passed, ~24s |
 | pyright | ✅ 0 erreur |
 | pylint | ✅ 10.00/10 |
 | xenon | ✅ 0 erreur (B) |
-| CI 3.11 verte | ✅ (vérifiée le 2026-11-08) |
+| CI 3.11 verte | ✅ (à re-vérifier après le push du fix Bug 1) |
 
 ---
 
 ## Prochaines étapes
 
-1. **Bloc 16 ou 17** : mesure de coverage réelle (après retrait de `--forked`), activation du seuil 80% si pertinent.
-2. **Bloc ultérieur** : fix du Bug 1 (reviewer verdict non appliqué), priorité haute.
-3. **Bloc ultérieur** : ajout de `ctx.force_edit_error = True` pour des E2E exhaustifs.
-4. **Bloc ultérieur** : simplification des 5 fonctions xenon C (déjà faites au chantier 3, mais à vérifier dans le temps).
+1. **Bloc 24** (Packaging & Distribution) — prochain selon la ROADMAP (Vague B).
+2. **Bloc 30** (Polish) — après 24.
+3. **Blocs 16/17** (coverage réelle, perf) — Vague C, après Vague B.
+4. **Bugs 2 et 3** (mineurs) — à traiter lors d'un passage polish.
+5. **`ctx.force_edit_error = True`** — pour E2E exhaustifs (bloc 24 ou 30).

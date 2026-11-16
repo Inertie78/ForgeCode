@@ -38,7 +38,7 @@ def handle_review(
         meta: Planner metadata (mutated in place).
 
     Returns:
-        "approved" or "rejected", or None if no review result.
+        "approved" or "review_rejected", or None if no review result.
     """
     if not review_result:
         return None
@@ -61,7 +61,7 @@ def handle_review(
 
     ctx.data["review_issues"] = review_result.get("issues", [])
 
-    return "rejected"
+    return "review_rejected"
 
 
 # ---------------------------------------------------------------------------
@@ -123,7 +123,8 @@ def handle_execution_result(
 
     Returns:
         (status, result) tuple. Status is one of:
-            - "rejected" (test failure or review rejection)
+            - "rejected" (test failure)
+            - "review_rejected" (review rejection)
             - "fix_required" (debugger requested a fix)
             - "approved" (review approved)
             - "continue" (no terminal state)

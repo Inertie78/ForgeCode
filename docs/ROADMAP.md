@@ -1,8 +1,8 @@
 # ForgeCode — Roadmap
 
-**Version** : 1.2
-**Date** : 2026-11-01
-**HEAD** : `e41088c`
+**Version** : 1.3
+**Date** : 2026-11-16
+**HEAD** : `f74e08b` (+ fix Bug 1 à venir)
 
 ---
 
@@ -27,9 +27,10 @@ pour un usage quotidien sur des projets Python réels.
 | 5. Tool System | ✅ | filesystem, shell, git, AST, project, web, patch, quality gate |
 | 6. Context Engine | ✅ | ranking multi-stratégies + summarizer hybride |
 | 7–9 | ✅ | voir vagues ci-dessous (Vague A terminée) |
-| 10–34 | ⏳ à faire | voir vagues ci-dessous (bloc 10 ✅) |
+| 10–34 | ⏳ à faire | voir vagues ci-dessous (blocs 10, 15 ✅) |
 
-**Qualité** : Pylint 10/10, Pyright 0, Xenon 0 bloc C, 3135 tests verts.
+**Qualité** : Pylint 10/10, Pyright 0, Xenon 0 bloc C, 3213 tests verts.
+**Bug 1 (reviewer verdict)** : ✅ résolu au chantier 5 du bloc 15.
 
 ---
 
@@ -49,18 +50,18 @@ Objectif : terminer ce qui est commencé ou partiellement présent.
 | 6 | Context Engine | 20h | 🔴 haute | ✅ terminé |
 | 7 | Memory long-terme (RAG simplifié) | 10h | 🟠 moyenne | ✅ terminé |
 | 8 | Indexer (compréhension projet) | 5h | 🟠 moyenne | ✅ terminé |
-| 9 | Prompt System (unification) | 5h | 🔴 haute | ✅ terminé  |
+| 9 | Prompt System (unification) | 5h | 🔴 haute | ✅ terminé |
 
 ### 🟡 Vague B — Consolidation produit (~40h)
 
 Objectif : transformer le prototype en produit installable.
 
-| Bloc | Titre | Durée | Priorité |
-|------|-------|-------|----------|
-| 10 | Sandbox avancée | 10h | 🟠 moyenne ✅ terminé |
-| 15 | Tests & Quality (E2E + CI) | 15h | 🔴 haute |
-| 24 | Packaging & Distribution | 8h | 🔴 haute |
-| 30 | Polish / Productization | 15h | 🟠 moyenne |
+| Bloc | Titre | Durée | Priorité | Statut |
+|------|-------|-------|----------|--------|
+| 10 | Sandbox avancée | 10h | 🟠 moyenne | ✅ terminé |
+| 15 | Tests & Quality (E2E + CI) | 15h | 🔴 haute | ✅ terminé |
+| 24 | Packaging & Distribution | 8h | 🔴 haute | ⏳ prochain |
+| 30 | Polish / Productization | 15h | 🟠 moyenne | ⏳ après 24 |
 
 ### 🔵 Vague C — Extensions optionnelles (au choix)
 
@@ -229,6 +230,8 @@ le workflow d'auto-amélioration suppose que l'évaluateur sémantique
 | 2026-11-01 | Bloc 13 (Autonomous Runtime) marqué absorbé | Ne pas dupliquer planificateur/évaluateur/boucle |
 | 2026-11-01 | Bloc 28 conditionné à la Vague D | L'auto-amélioration suppose l'évaluateur sémantique (bloc 32) |
 | 2026-11-01 | Bloc 9 terminé (3 chantiers) | Prompt System unifié : `PromptManager` + injection runtime + doc `docs/PROMPTS.md` |
+| 2026-11-08 | Bloc 15 terminé (4 chantiers) | CI GitHub Actions verte, Makefile, TESTING.md, 3212 tests |
+| 2026-11-16 | Bug 1 (reviewer verdict) corrigé | `handle_review_step` reçoit le vrai `exec_ctx`, `review_rejected` stoppe le flow, rollback effectif. 3213 tests verts |
 
 ---
 
@@ -237,6 +240,9 @@ le workflow d'auto-amélioration suppose que l'évaluateur sémantique
 **Vague B — Consolidation produit** (blocs 10, 15, 24, 30).
 
 La Vague A est terminée (blocs 6, 7, 8, 9 ✅).
+Bloc 10 (Sandbox) ✅ et bloc 15 (Tests & Quality) ✅ sont terminés.
+
+**Prochain** : bloc 24 (Packaging & Distribution), puis bloc 30 (Polish).
 
 **Après** : Vague D (autonomie) puis Vague C (extensions optionnelles).
 

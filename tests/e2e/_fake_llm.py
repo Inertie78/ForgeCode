@@ -136,10 +136,21 @@ CODING_SIMPLE = "def hello():\n    return 'world'\n"
 FINISH_DONE = "done"
 
 
+DEBUGGER_FIX_REQUIRED = '''
+{
+  "valid": true,
+  "fix_required": true,
+  "fix_applied": false,
+  "suggested_fix": "Add a docstring to bar()",
+  "debugger_available": true
+}
+'''.strip()
+
+
 DEFAULT_RESPONSES: dict[str, str] = {
     "planner": PLANNER_PLAN_AST_RENAME,
     "coding": CODING_SIMPLE,
-    "debugger": CODING_SIMPLE,
+    "debugger": DEBUGGER_FIX_REQUIRED,
     "reviewer": REVIEWER_APPROVE,
 }
 
@@ -220,6 +231,7 @@ class FakeModelManager:
 __all__ = [
     "CODING_SIMPLE",
     "DEFAULT_RESPONSES",
+    "DEBUGGER_FIX_REQUIRED",
     "FakeModelManager",
     "FINISH_DONE",
     "OrchFakeLLM",

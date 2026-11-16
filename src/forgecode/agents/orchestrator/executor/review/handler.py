@@ -38,6 +38,7 @@ async def handle_review_step(
     ctx: Any,
     step: Any,
     meta: Any,
+    exec_ctx=None,
 ) -> Any:
     """
     Point d'entrée pour le StepDispatcher.
@@ -54,9 +55,10 @@ async def handle_review_step(
         None si approuvé
         (result, meta) si rejeté (déclenche le debugger)
     """
-    logger.info("🔍 [REVIEW] handle_review_step (dispatcher)")
 
-    exec_ctx = _make_exec_ctx(meta)
+    if exec_ctx is None:
+        exec_ctx = _make_exec_ctx(meta)   # fallback compat
+    logger.info("🔍 [REVIEW] handle_review_step (dispatcher)")
 
     # Le dispatcher a déjà acquis le sémaphore. On passe None pour
     # éviter la réentrance (deadlock, cf. base.run_controlled).

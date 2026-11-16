@@ -114,7 +114,7 @@ class StepDispatcher:
         handler = self._handlers.get(step_type)
 
         if handler is not None:
-            return await dispatch_handler(orch, ctx, step, meta, handler)
+            return await dispatch_handler(orch, ctx, step, meta, handler, exec_ctx)
 
         # UNKNOWN
         return unknown_step(meta, step_type)

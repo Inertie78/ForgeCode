@@ -61,10 +61,11 @@ async def analyze_review_result(
 
     logger.info("🔍 [REVIEW] Rejected → running debugger")
 
-    return await run_debugger(
-        orch, ctx, exec_ctx,
-        run_controlled=run_controlled,
+    dbg = await run_debugger(
+            orch, ctx, exec_ctx,
+            run_controlled=run_controlled,
     )
+    return dbg
 
 
 # ---------------------------------------------------------------------------
