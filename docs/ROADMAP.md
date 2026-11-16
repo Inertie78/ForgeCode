@@ -2,7 +2,7 @@
 
 **Version** : 1.3
 **Date** : 2026-11-16
-**HEAD** : `f74e08b` (+ fix Bug 1 à venir)
+**HEAD** : `77063d0`
 
 ---
 
