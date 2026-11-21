@@ -27,7 +27,11 @@ et une boucle ReAct avancée. Il permet de :
 ### Installation rapide
 
 ```bash
-git clone https://github.com/inertie/forgecode.git
+# Depuis PyPI (recommandé)
+pip install forgecode
+
+# Ou depuis les sources
+git clone https://github.com/Inertie78/ForgeCode.git
 cd ForgeCode
 python -m venv .venv
 source .venv/bin/activate
@@ -37,10 +41,37 @@ pip install -e ".[dev]"
 ### Vérification
 
 ```bash
-forge --help         # CLI unifié
-forge version        # version
-forge config         # configuration active
+forgecode --help         # CLI unifié
+forgecode version        # version
+forgecode doctor         # diagnostic de l'environnement
+forgecode config         # configuration active
 ```
+
+Note : forge reste disponible comme alias de forgecode
+(rétrocompatibilité). Les deux binaires sont identiques.
+
+
+### Démarrage rapide
+
+Voir docs/QUICKSTART.md — ForgeCode en 5 minutes.
+
+---
+
+## 📚 Documentation
+
+| Document | Contenu |
+|----------|---------|
+| **`docs/QUICKSTART.md`** | ForgeCode en 5 minutes |
+| **`docs/USER_GUIDE.md`** | Guide complet (chat, mémoire, sandbox, agents) |
+| **`docs/INSTALL.md`** | Installation détaillée (extras, pipx, source) |
+| **`docs/FAQ.md`** | 10 questions fréquentes |
+| **`docs/TESTING.md`** | Stratégie de test |
+| **`docs/SANDBOX.md`** | Sécurité et sandbox |
+| **`docs/CONTEXT.md`** | Context Engine (ranking, summarizer) |
+| **`docs/MEMORY.md`** | Mémoire long-terme |
+| **`docs/INDEXER.md`** | Indexer (compréhension projet) |
+| **`docs/PROMPTS.md`** | Système de prompts |
+| **`examples/`** | 3 projets d'exemple |
 
 ---
 
@@ -128,6 +159,20 @@ ForgeCode intègre un **quality gate** (pylint + xenon) après chaque patch.
 # Mode strict (recommandé en production)
 export FORGECODE_QUALITY_MODE=strict
 ```
+
+---
+
+## 🧪 Exemples
+
+Trois projets prêts à l'emploi dans `examples/` :
+
+| Exemple | Description |
+|---------|-------------|
+| **`examples/python-cli/`** | CLI Python minimal |
+| **`examples/fastapi-mini/`** | API FastAPI minimale |
+| **`examples/refactor-demo/`** | Fichier monolithique à refactorer |
+
+Chaque exemple a son `README.md` avec les commandes exactes.
 
 ---
 

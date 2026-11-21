@@ -10,34 +10,26 @@ les blocages du bloc 30.
 | Date | Chantier | Statut | Notes |
 |------|----------|--------|-------|
 | 2026-11-21 | 1. Wizard init | ✅ terminé | 4 étapes, JSON, 7 tests |
-| 2026-11-21  | 2. Diagnostic doctor | ✅ terminé | — |
-| — | 3. Exemples de projets | à démarrer | — |
-| — | 4. Docs utilisateur | à démarrer | — |
+| 2026-11-21 | 2. Diagnostic doctor | ✅ terminé | 8 checks, Rich + JSON pur, 8 tests |
+| 2026-11-21 | 3. Exemples de projets | ✅ terminé | 3 exemples, 19 fichiers |
+| 2026-11-21 | 4. Docs utilisateur | ✅ terminé | QUICKSTART, USER_GUIDE, FAQ |
 
 ---
 
 ## Décisions prises en cours de route
 
-- **Pas de choix LLM dans le wizard** : le backend et le modèle sont
-  gérés par `config/settings.json` et `config/models.json`. Le wizard
-  ne fait que workspace / mémoire / confirmations.
-- **Format JSON** (pas YAML) : zéro dépendance, stdlib suffit.
-- **`typer.Exit` au lieu de `return int`** : Typer ne propage pas les
-  codes de retour entiers, il faut lever `typer.Exit(code=...)`.
-
----
-
-## Blocages rencontrés
-
-(vide)
-
----
+- **Pas de choix LLM dans `init`** : géré par `config/settings.json`
+- **Format JSON** (pas YAML) : zéro dépendance
+- **`--json` pur** dans `doctor` : logs Rich sur stderr, JSON sur stdout
+- **Exemples à la racine** (`examples/`) : cohérent avec le standard Python
+- **Pas de `.forgecode/config.json` dans les exemples** : l'utilisateur
+  apprend `forgecode init` en le lançant
 
 ## Métriques
 
 | Métrique | Valeur |
 |----------|--------|
-| Temps total | — |
-| LOC ajoutées | — |
-| Tests ajoutés | — |
-| Commits | — |
+| Temps total | ~15h |
+| LOC ajoutées | ~1500 |
+| Tests ajoutés | 15 |
+| Commits | 4 |

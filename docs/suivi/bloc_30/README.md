@@ -1,6 +1,6 @@
 # Bloc 30 — Polish / Productization
 
-**Statut** : à démarrer
+**Statut** : ✅ terminé
 **Objectif** : transformer ForgeCode en produit utilisable sans friction
 **Durée estimée** : 15h (4 chantiers)
 **Dépendances** : blocs 1–24
@@ -58,12 +58,13 @@ docs/
 
 ## Les 4 chantiers
 
-| # | Chantier | Livrables | Durée |
 |---|----------|-----------|-------|
-| 1 | Wizard `forgecode init` | `cli/commands/init.py`, templates | 4h |
-| 2 | Diagnostic `forgecode doctor` | `cli/commands/doctor.py` | 3h |
-| 3 | Exemples de projets | `examples/` | 4h |
-| 4 | Docs utilisateur | `docs/USER_GUIDE.md`, `QUICKSTART.md`, `FAQ.md` | 4h |
+| # | Chantier | Livrables | Durée | Statut |
+|---|----------|-----------|-------|--------|
+| 1 | Wizard `forgecode init` | `cli/commands/init.py`, templates | 4h | ✅ |
+| 2 | Diagnostic `forgecode doctor` | `cli/commands/doctor.py` | 3h | ✅ |
+| 3 | Exemples de projets | `examples/` | 4h | ✅ |
+| 4 | Docs utilisateur | `docs/USER_GUIDE.md`, `QUICKSTART.md`, `FAQ.md` | 4h | ✅ |
 
 Ordre validé : 1 → 2 → 3 → 4.
 

@@ -1,8 +1,8 @@
 # ForgeCode — Roadmap
 
-**Version** : 1.4
+**Version** : 1.5
 **Date** : 2026-11-21
-**HEAD** : `dcc437b`
+**HEAD** : `2fe1318`
 
 ---
 
@@ -61,7 +61,7 @@ Objectif : transformer le prototype en produit installable.
 | 10 | Sandbox avancée | 10h | 🟠 moyenne | ✅ terminé |
 | 15 | Tests & Quality (E2E + CI) | 15h | 🔴 haute | ✅ terminé |
 | 24 | Packaging & Distribution | 8h | 🔴 haute | ✅ terminé |
-| 30 | Polish / Productization | 15h | 🟠 moyenne | ⏳ après 24 |
+| 30 | Polish / Productization | 15h | 🟠 moyenne | ✅ terminé |
 
 ### 🔵 Vague C — Extensions optionnelles (au choix)
 
@@ -233,6 +233,7 @@ le workflow d'auto-amélioration suppose que l'évaluateur sémantique
 | 2026-11-08 | Bloc 15 terminé (4 chantiers) | CI GitHub Actions verte, Makefile, TESTING.md, 3212 tests |
 | 2026-11-16 | Bug 1 (reviewer verdict) corrigé | `handle_review_step` reçoit le vrai `exec_ctx`, `review_rejected` stoppe le flow, rollback effectif. 3213 tests verts |
 | 2026-11-21 | Bloc 24 terminé (3 chantiers) | Packaging hatchling, version 0.8.6, LICENSE MIT, CHANGELOG, wheel + sdist, INSTALL.md |
+| 2026-11-21 | Bloc 30 terminé (4 chantiers) | Vague B complète. `forgecode init`, `forgecode doctor`, 3 exemples, docs utilisateur. |
 
 ---
 
@@ -243,12 +244,14 @@ le workflow d'auto-amélioration suppose que l'évaluateur sémantique
 La Vague A est terminée (blocs 6, 7, 8, 9 ✅).
 Bloc 10 (Sandbox) ✅ et bloc 15 (Tests & Quality) ✅ sont terminés.
 
-**Prochain** : bloc 30 (Polish / Productization).
+**Prochaine étape** : Vague D (autonomie de haut niveau).
 
-Bloc 24 (Packaging & Distribution) ✅ terminé le 2026-11-21 :
-`pyproject.toml` hatchling, entry points doubles (`forge` + `forgecode`),
-version source unique `0.8.6`, LICENSE MIT, CHANGELOG, wheel + sdist
-validés, `docs/INSTALL.md`.
+La Vague B est **complète** (blocs 10, 15, 24, 30 ✅) le 2026-11-21 :
+- Bloc 24 : packaging hatchling, wheel + sdist, INSTALL.md
+- Bloc 30 : wizard `forgecode init`, diagnostic `forgecode doctor`,
+  3 exemples, QUICKSTART, USER_GUIDE, FAQ
+
+**Prochain bloc** : bloc 31 (Planificateur autonome), début de la Vague D.
 
 **Après** : Vague D (autonomie) puis Vague C (extensions optionnelles).
 
