@@ -1,6 +1,6 @@
 # Bloc 30 — Chantier 1 : Wizard `forgecode init`
 
-**Statut** : à démarrer
+**Statut** : ✅ terminé
 **Durée estimée** : 4h
 **Dépendances** : aucune (démarrage du bloc 30)
 
@@ -17,7 +17,8 @@ prépare un projet pour ForgeCode en moins de 5 étapes.
 
 | # | Décision |
 |---|----------|
-| 1 | 5 étapes max : modèle, workspace, mémoire, confirmations, résumé |
+| 1 | 4 étapes : workspace, mémoire, confirmations, résumé |
+| 1bis | Pas de choix LLM (géré par `config/settings.json` et `config/models.json`) |
 | 2 | Écrit `.forgecode/config.yaml` (ou JSON) dans le projet courant |
 | 3 | Peut être relancé : détecte et propose de mettre à jour |
 | 4 | Mode non-interactif : `forgecode init --yes` (défauts) |
@@ -28,11 +29,10 @@ prépare un projet pour ForgeCode en moins de 5 étapes.
 
 ## Étapes du wizard
 
-1. Choix du backend LLM (ollama / llama_cpp / non configuré)
-2. Choix du workspace (`workspace/` par défaut)
-3. Activer la mémoire long-terme ? (oui / non)
-4. Activer les confirmations utilisateur ? (oui / non)
-5. Résumé + confirmation + écriture
+1. Choix du workspace (`workspace/` par défaut)
+2. Activer la mémoire long-terme ? (oui / non)
+3. Activer les confirmations utilisateur ? (oui / non)
+4. Résumé + confirmation + écriture
 
 ---
 
@@ -51,7 +51,7 @@ Contenu :
 - `_step_confirmations() -> bool`
 - `_step_summary(config) -> bool`
 - `_write_config(project_root, config) -> None`
-- Détection de `.forgecode/config.yaml` existant
+- Détection de `.forgecode/config.json` existant
 
 **`src/forgecode/cli/commands/__init__.py`**
 
@@ -94,9 +94,9 @@ feat(cli): add forgecode init wizard
 ## Critères de validation
 
 - [ ] `init.py` créé
-- [ ] 5 étapes max
+- [ ] 4 étapes max
 - [ ] Mode `--yes` fonctionnel
-- [ ] `.forgecode/config.yaml` valide
+- [ ] `.forgecode/config.json` valide
 - [ ] Tests passent
 - [ ] Pre-commit 7/7
 
@@ -104,4 +104,5 @@ feat(cli): add forgecode init wizard
 
 ## Journal
 
-(vide)
+- 2026-11-21 : implémentation terminée. 4 étapes (pas de LLM, géré par
+  `settings.json`). Tests 7/7. Commit `XXXXXXX`.

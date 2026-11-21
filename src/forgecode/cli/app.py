@@ -21,10 +21,13 @@ from forgecode.cli.commands import benchmark as cmd_benchmark
 from forgecode.cli.commands import chat as cmd_chat
 from forgecode.cli.commands import config as cmd_config
 from forgecode.cli.commands import context_rank as cmd_context_rank
+from forgecode.cli.commands import init as cmd_init
 from forgecode.cli.commands import memory as cmd_memory
 from forgecode.cli.commands import rank as cmd_rank
 from forgecode.cli.commands import version as cmd_version
 from forgecode.cli.commands import summary as cmd_summary
+
+
 
 app = typer.Typer(
     name="forge",
@@ -33,6 +36,11 @@ app = typer.Typer(
     add_completion=False,
     rich_markup_mode=None,
 )
+
+app.command(
+    name="init",
+    help="Prépare un projet pour ForgeCode (wizard 5 étapes).",
+)(cmd_init.init)
 
 # Commandes
 app.command(name="chat", help="Lance le chat interactif ForgeCode.")(cmd_chat.chat)
