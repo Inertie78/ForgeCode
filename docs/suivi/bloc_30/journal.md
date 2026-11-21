@@ -10,7 +10,7 @@ les blocages du bloc 30.
 | Date | Chantier | Statut | Notes |
 |------|----------|--------|-------|
 | 2026-11-21 | 1. Wizard init | ✅ terminé | 4 étapes, JSON, 7 tests |
-| — | 2. Diagnostic doctor | à démarrer | — |
+| 2026-11-21  | 2. Diagnostic doctor | ✅ terminé | — |
 | — | 3. Exemples de projets | à démarrer | — |
 | — | 4. Docs utilisateur | à démarrer | — |
 
