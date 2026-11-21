@@ -11,7 +11,7 @@ les blocages du bloc 24.
 |------|----------|--------|-------|
 | 2026-11-21 | 1. pyproject.toml | ✅ terminé | hatchling, double entry point, extras préservés + ranking/memory/all |
 | 2026-11-21 | 2. Versioning + CHANGELOG | ✅ terminé | version 0.8.6, LICENSE MIT, CHANGELOG Keep a Changelog |
-| — | 3. Build + INSTALL.md | à démarrer | — |
+| 2026-11-21 | 3. Build + INSTALL.md | ✅ terminé | wheel + sdist OK, twine check PASSED, INSTALL.md |
 
 ---
 
@@ -35,7 +35,7 @@ les blocages du bloc 24.
 
 | Métrique | Valeur |
 |----------|--------|
-| Temps total | — |
+| Temps total | ~8h |
 | LOC ajoutées | — |
 | Tests ajoutés | — |
-| Commits | — |
+| Commits | 5 |

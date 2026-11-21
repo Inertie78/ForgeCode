@@ -1,8 +1,8 @@
 # ForgeCode — Roadmap
 
-**Version** : 1.3
-**Date** : 2026-11-16
-**HEAD** : `77063d0`
+**Version** : 1.4
+**Date** : 2026-11-21
+**HEAD** : `dcc437b`
 
 ---
 
@@ -60,7 +60,7 @@ Objectif : transformer le prototype en produit installable.
 |------|-------|-------|----------|--------|
 | 10 | Sandbox avancée | 10h | 🟠 moyenne | ✅ terminé |
 | 15 | Tests & Quality (E2E + CI) | 15h | 🔴 haute | ✅ terminé |
-| 24 | Packaging & Distribution | 8h | 🔴 haute | ⏳ prochain |
+| 24 | Packaging & Distribution | 8h | 🔴 haute | ✅ terminé |
 | 30 | Polish / Productization | 15h | 🟠 moyenne | ⏳ après 24 |
 
 ### 🔵 Vague C — Extensions optionnelles (au choix)
@@ -232,6 +232,7 @@ le workflow d'auto-amélioration suppose que l'évaluateur sémantique
 | 2026-11-01 | Bloc 9 terminé (3 chantiers) | Prompt System unifié : `PromptManager` + injection runtime + doc `docs/PROMPTS.md` |
 | 2026-11-08 | Bloc 15 terminé (4 chantiers) | CI GitHub Actions verte, Makefile, TESTING.md, 3212 tests |
 | 2026-11-16 | Bug 1 (reviewer verdict) corrigé | `handle_review_step` reçoit le vrai `exec_ctx`, `review_rejected` stoppe le flow, rollback effectif. 3213 tests verts |
+| 2026-11-21 | Bloc 24 terminé (3 chantiers) | Packaging hatchling, version 0.8.6, LICENSE MIT, CHANGELOG, wheel + sdist, INSTALL.md |
 
 ---
 
@@ -242,7 +243,12 @@ le workflow d'auto-amélioration suppose que l'évaluateur sémantique
 La Vague A est terminée (blocs 6, 7, 8, 9 ✅).
 Bloc 10 (Sandbox) ✅ et bloc 15 (Tests & Quality) ✅ sont terminés.
 
-**Prochain** : bloc 24 (Packaging & Distribution), puis bloc 30 (Polish).
+**Prochain** : bloc 30 (Polish / Productization).
+
+Bloc 24 (Packaging & Distribution) ✅ terminé le 2026-11-21 :
+`pyproject.toml` hatchling, entry points doubles (`forge` + `forgecode`),
+version source unique `0.8.6`, LICENSE MIT, CHANGELOG, wheel + sdist
+validés, `docs/INSTALL.md`.
 
 **Après** : Vague D (autonomie) puis Vague C (extensions optionnelles).
 

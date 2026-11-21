@@ -1,6 +1,6 @@
 # Bloc 24 — Packaging & Distribution
 
-**Statut** : à démarrer
+**Statut** : ✅ terminé
 **Objectif** : rendre ForgeCode installable comme un vrai produit
 **Durée estimée** : 8h (3 chantiers)
 **Dépendances** : blocs 1–15
