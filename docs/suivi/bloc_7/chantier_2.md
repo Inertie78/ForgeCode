@@ -1,6 +1,6 @@
 # Bloc 7 — Chantier 2 : Vector store (ChromaDB)
 
-**Statut** : à démarrer (après chantier 1)
+**Statut** : ✅ terminé
 **Durée estimée** : 2h30
 **Dépendances** : chantier 1 (dim du modèle), chantier 0 (config)
 

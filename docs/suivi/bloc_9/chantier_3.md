@@ -1,6 +1,6 @@
 # Bloc 9 — Chantier 3 : Doc + dépréciation
 
-**Statut** : à démarrer (après chantier 2)
+**Statut** : ✅ terminé
 **Durée estimée** : 1h
 **Dépendances** : chantiers 1, 2
 

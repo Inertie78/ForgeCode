@@ -1,6 +1,6 @@
 # Bloc 15 — Chantier 4 : Makefile + TESTING.md
 
-**Statut** : à démarrer (après chantier 3)
+**Statut** : ✅ terminé
 **Durée estimée** : 4h
 **Dépendances** : chantiers 1, 2, 3
 

@@ -1,6 +1,6 @@
 # Bloc 7 — Chantier 5 : Refactor SBERTRanker → SentenceEmbedder
 
-**Statut** : à démarrer (après chantier 1)
+**Statut** : ✅ terminé
 **Durée estimée** : 45 min
 **Dépendances** : chantier 1 (`SentenceEmbedder`)
 

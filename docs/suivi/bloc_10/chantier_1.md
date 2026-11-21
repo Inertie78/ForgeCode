@@ -1,6 +1,6 @@
 # Bloc 10 — Chantier 1 : PermissionManager
 
-**Statut** : à démarrer
+**Statut** : ✅ terminé
 **Durée estimée** : 2h30
 **Dépendances** : aucune (démarrage du bloc 10)
 

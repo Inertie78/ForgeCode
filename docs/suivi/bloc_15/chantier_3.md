@@ -1,6 +1,6 @@
 # Bloc 15 — Chantier 3 : CI GitHub Actions
 
-**Statut** : à démarrer (après chantier 2)
+**Statut** : ✅ terminé
 **Durée estimée** : 4h
 **Dépendances** : chantiers 1, 2
 

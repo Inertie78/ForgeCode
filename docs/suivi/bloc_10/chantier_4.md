@@ -1,6 +1,6 @@
 # Bloc 10 — Chantier 4 : ProcessLimits + doc
 
-**Statut** : à démarrer (après chantier 3)
+**Statut** : ✅ terminé
 **Durée estimée** : 2h30
 **Dépendances** : chantiers 1, 2, 3
 

@@ -1,6 +1,6 @@
 # Bloc 6 — Chantier 8 : Documentation CONTEXT.md
 
-**Statut** : à démarrer (après chantier 7)
+**Statut** : ✅ terminé
 **Durée estimée** : 3h30
 **Dépendances** : chantiers 1 à 7
 

@@ -1,6 +1,6 @@
 # Bloc 6 — Chantier 4 : BM25Ranker
 
-**Statut** : à démarrer (après chantier 3)
+**Statut** : ✅ terminé
 **Durée estimée** : 3h
 **Dépendances** : chantier 2
 

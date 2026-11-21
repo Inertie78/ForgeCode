@@ -1,6 +1,6 @@
 # Bloc 8 — Chantier 2 : ProjectAnalyzer
 
-**Statut** : à démarrer (après chantier 1)
+**Statut** : ✅ terminé
 **Durée estimée** : 1h30
 **Dépendances** : chantier 1
 

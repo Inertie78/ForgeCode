@@ -1,6 +1,6 @@
 # Bloc 6 — Chantier 5 : SBERTRanker
 
-**Statut** : à démarrer (après chantier 4)
+**Statut** : ✅ terminé
 **Durée estimée** : 3h30
 **Dépendances** : chantier 2
 

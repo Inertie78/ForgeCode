@@ -1,6 +1,6 @@
 # Bloc 8 — Chantier 3 : DependencyMapper
 
-**Statut** : à démarrer (après chantier 2)
+**Statut** : ✅ terminé
 **Durée estimée** : 1h30
 **Dépendances** : chantier 2
 

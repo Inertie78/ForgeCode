@@ -1,6 +1,6 @@
 # Bloc 15 — Chantier 1 : E2E scenarios
 
-**Statut** : à démarrer
+**Statut** : ✅ terminé
 **Durée estimée** : 4h
 **Dépendances** : aucune (démarrage du bloc 15)
 

@@ -1,6 +1,6 @@
 # Bloc 9 — Chantier 2 : Injection runtime + composition
 
-**Statut** : à démarrer (après chantier 1)
+**Statut** : ✅ terminé
 **Durée estimée** : 2h
 **Dépendances** : chantier 1
 

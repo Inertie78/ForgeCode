@@ -1,6 +1,6 @@
 # Bloc 6 — Chantier 6 : HybridRanker RRF
 
-**Statut** : à démarrer (après chantier 5)
+**Statut** : ✅ terminé
 **Durée estimée** : 3h
 **Dépendances** : chantiers 3, 4, 5
 

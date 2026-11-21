@@ -1,6 +1,6 @@
 # Bloc 6 — Chantier 2 : Abstraction FileRanker
 
-**Statut** : à démarrer (après chantier 1)
+**Statut** : ✅ terminé
 **Durée estimée** : 3h
 **Dépendances** : chantier 1
 

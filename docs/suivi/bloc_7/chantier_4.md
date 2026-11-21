@@ -1,6 +1,6 @@
 # Bloc 7 — Chantier 4 : Intégration MemoryManager + CLI
 
-**Statut** : à démarrer (après chantier 3)
+**Statut** : ✅ terminé
 **Durée estimée** : 3h
 **Dépendances** : chantiers 0 à 3
 

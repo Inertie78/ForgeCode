@@ -1,6 +1,6 @@
 # Bloc 6 — Chantier 3 : LexicalRanker
 
-**Statut** : à démarrer (après chantier 2)
+**Statut** : ✅ terminé
 **Durée estimée** : 3h
 **Dépendances** : chantier 2
 

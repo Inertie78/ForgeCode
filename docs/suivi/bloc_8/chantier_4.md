@@ -1,6 +1,6 @@
 # Bloc 8 — Chantier 4 : ProjectSummary + doc
 
-**Statut** : à démarrer (après chantier 3)
+**Statut** : ✅ terminé
 **Durée estimée** : 1h
 **Dépendances** : chantiers 1, 2, 3
 

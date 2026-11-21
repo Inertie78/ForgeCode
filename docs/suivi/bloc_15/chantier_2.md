@@ -1,6 +1,6 @@
 # Bloc 15 — Chantier 2 : Coverage + bench régression
 
-**Statut** : à démarrer (après chantier 1)
+**Statut** : ✅ terminé
 **Durée estimée** : 3h
 **Dépendances** : chantier 1
 

@@ -1,6 +1,6 @@
 # Bloc 6 — Chantier 7 : Intégration ContextManager + migration
 
-**Statut** : à démarrer (après chantier 6)
+**Statut** : ✅ terminé
 **Durée estimée** : 4h30
 **Dépendances** : chantier 6
 

@@ -1,6 +1,6 @@
 # Bloc 7 — Chantier 3 : MemoryRetriever
 
-**Statut** : à démarrer (après chantier 2)
+**Statut** : ✅ terminé
 **Durée estimée** : 1h30
 **Dépendances** : chantiers 1 (embedder), 2 (store)
 

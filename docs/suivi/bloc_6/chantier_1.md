@@ -1,6 +1,6 @@
 # Bloc 6 — Chantier 1 : Summarizer hybride
 
-**Statut** : à démarrer
+**Statut** : ✅ terminé
 **Durée estimée** : 4h
 **Dépendances** : aucune (démarrage du bloc 6)
 

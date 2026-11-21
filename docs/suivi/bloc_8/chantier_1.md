@@ -1,6 +1,6 @@
 # Bloc 8 — Chantier 1 : ProjectScanner
 
-**Statut** : à démarrer
+**Statut** : ✅ terminé
 **Durée estimée** : 1h
 **Dépendances** : aucune (démarrage du bloc 8)
 

@@ -1,6 +1,6 @@
 # Bloc 9 — Chantier 1 : PromptManager
 
-**Statut** : à démarrer
+**Statut** : ✅ terminé
 **Durée estimée** : 2h
 **Dépendances** : aucune (démarrage du bloc 9)
 

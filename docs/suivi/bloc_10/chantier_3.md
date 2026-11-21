@@ -1,6 +1,6 @@
 # Bloc 10 — Chantier 3 : Confirmations
 
-**Statut** : à démarrer (après chantier 2)
+**Statut** : ✅ terminé
 **Durée estimée** : 2h30
 **Dépendances** : chantiers 1, 2
 

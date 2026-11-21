@@ -1,6 +1,6 @@
 # Bloc 24 — Chantier 1 : pyproject.toml propre
 
-**Statut** : à démarrer
+**Statut** : ✅ terminé
 **Durée estimée** : 3h
 **Dépendances** : aucune (démarrage du bloc 24)
 
