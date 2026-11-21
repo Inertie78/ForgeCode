@@ -1,6 +1,6 @@
 # Bloc 30 — Chantier 3 : Exemples de projets
 
-**Statut** : à démarrer (après chantier 2)
+**Statut** : ✅ terminé
 **Durée estimée** : 4h
 **Dépendances** : chantier 1
 
