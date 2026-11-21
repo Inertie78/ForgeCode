@@ -1,6 +1,6 @@
 # Bloc 24 — Chantier 2 : Versioning + CHANGELOG + LICENSE
 
-**Statut** : à démarrer (après chantier 1)
+**Statut** : ✅ terminé
 **Durée estimée** : 2h30
 **Dépendances** : chantier 1
 

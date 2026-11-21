@@ -10,7 +10,7 @@ les blocages du bloc 24.
 | Date | Chantier | Statut | Notes |
 |------|----------|--------|-------|
 | 2026-11-21 | 1. pyproject.toml | ✅ terminé | hatchling, double entry point, extras préservés + ranking/memory/all |
-| — | 2. Versioning + CHANGELOG | à démarrer | — |
+| 2026-11-21 | 2. Versioning + CHANGELOG | ✅ terminé | version 0.8.6, LICENSE MIT, CHANGELOG Keep a Changelog |
 | — | 3. Build + INSTALL.md | à démarrer | — |
 
 ---
