@@ -1,6 +1,6 @@
 # Bloc 30 — Chantier 2 : Diagnostic `forgecode doctor`
 
-**Statut** : à démarrer (après chantier 1)
+**Statut** : ✅ terminé
 **Durée estimée** : 3h
 **Dépendances** : chantier 1
 
@@ -22,13 +22,14 @@ mémoire, permissions).
 | 2 | Code retour : 0 si tout OK, 1 si au moins un check rouge |
 | 3 | Checks : Python, venv, dépendances, LLM, workspace, mémoire, permissions |
 | 4 | `--json` pour sortie machine |
-| 5 | Aucun check ne modifie l'état |
+| 5 | Aucun check ne modifie l'état
+| 6 | `--json` : sortie pure sur stdout, logs Rich sur stderr ||
 
 ---
 
 ## Checks
 
-1. **Python** : version >= 3.12
+1. **Python** : version >= 3.11 (3.12 non testé, warn si >= 3.13)
 2. **Venv** : un venv actif ?
 3. **Dépendances runtime** : importables
 4. **Extras optionnels** : semantic / memory / ranking présents ?
@@ -47,12 +48,13 @@ mémoire, permissions).
 
 Contenu :
 
-- `doctor(json_output: bool = False) -> int`
+- `doctor(json_output: bool = False) -> None`
 - `CheckResult` : dataclass frozen (`name`, `status`, `message`)
 - `_check_python()`, `_check_venv()`, `_check_runtime_deps()`,
   `_check_extras()`, `_check_llm()`, `_check_workspace()`,
   `_check_memory()`, `_check_permissions()`
 - `_render_rich(results)`, `_render_json(results)`
+- `contextlib.redirect_stdout(sys.stderr)` en mode `--json`
 
 **`tests/cli/commands/test_doctor.py`**
 
@@ -102,6 +104,7 @@ feat(cli): add forgecode doctor (environment diagnostics)
 - [ ] `doctor.py` créé
 - [ ] 8 checks implémentés
 - [ ] Sortie Rich + JSON
+- [ ] `--json` : stdout ne contient que du JSON (pas de logs Rich)
 - [ ] Tests passent
 - [ ] Pre-commit 7/7
 
