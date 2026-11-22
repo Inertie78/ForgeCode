@@ -1,6 +1,6 @@
 # Bloc 31 — Chantier 1 : `Plan`, `PlanStep`, `AutonomousPlanner.plan()`
 
-**Statut** : à démarrer
+**Statut** : ✅ terminé (commit `96b10e6`)
 **Durée estimée** : 10h
 **Dépendances** : aucune (démarrage du bloc 31)
 
@@ -109,16 +109,36 @@ feat(planning): add Plan, PlanStep and AutonomousPlanner.plan()
 
 ## Critères de validation
 
-- [ ] `plan.py` créé
-- [ ] `autonomous_planner.py` créé
-- [ ] Prompt `AUTONOMOUS_PLAN.md` créé
-- [ ] `plan()` retourne un `Plan` valide
-- [ ] `is_complete=False` propagé
-- [ ] Tests passent (LLM mocké)
-- [ ] Pre-commit 7/7
+- [x] `plan.py` créé
+- [x] `autonomous_planner.py` créé
+- [x] Prompt `AUTONOMOUS_PLAN.md` créé
+- [x] `plan()` retourne un `Plan` valide
+- [x] `is_complete=False` propagé
+- [x] Tests passent (LLM mocké) — 26 passed
+- [x] Pre-commit 7/7 sur les fichiers du chantier
 
 ---
 
 ## Journal
 
-(vide)
+### 2026-11-22 — Chantier 1 terminé
+
+Commit `96b10e6` : `feat(planning): add Plan, PlanStep and
+AutonomousPlanner.plan()`.
+
+**Livrés** :
+- `src/forgecode/core/planning/plan.py` — `Plan`, `PlanStep`
+  (frozen, tuples), `validate_plan`, `PlanError`, `MAX_PLAN_STEPS`.
+- `src/forgecode/core/planning/autonomous_planner.py` —
+  `AutonomousPlanner.plan()`, parsing JSON défensif, validation,
+  ciblage défensif.
+- `src/forgecode/prompts/planning/AUTONOMOUS_PLAN.md` — template
+  JSON-strict.
+- 26 tests (12 + 14), LLM mocké (`PlanningFakeLLM`).
+
+**Décisions** : voir `journal.md` D1–D6.
+**Dette** : `PromptManager.render()` ignore `base_path` (D4/B1).
+**Contournement** : `_build_prompt` utilise `load()` + substitution.
+
+**Métriques** : 1413 LOC, 26 tests, pylint 10/10, pyright 0,
+xenon B.
