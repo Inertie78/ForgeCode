@@ -26,6 +26,17 @@ if TYPE_CHECKING:
 
 _SUBDIRS = frozenset({"autonomous", "global", "react", "agents"})
 
+# Chemins de recherche par défaut du ``TemplateEngine``, **en
+# complément** du ``base_path`` du manager. Ce sont les mêmes que
+# les défauts historiques de ``TemplateEngine``, mais rendus
+# explicites ici pour documenter la priorité.
+_DEFAULT_TEMPLATE_PATHS: tuple[str, ...] = (
+    "prompts/react",
+    "prompts/autonomous",
+    "prompts/agents",
+    "prompts",
+)
+
 
 def _validator_root_from(base_path: str) -> str:
     """Derive the ``prompts/`` root from a loader ``base_path``.
@@ -89,9 +100,17 @@ class PromptManager:
         self._loader = (
             loader if loader is not None else PromptLoader(base_path=self.base_path)
         )
-        self._engine = (
-            template_engine if template_engine is not None else TemplateEngine()
-        )
+        if template_engine is not None:
+            self._engine = template_engine
+        else:
+            # ``base_path`` doit être honoré par l'engine : sinon
+            # ``render()`` cherche dans des chemins cwd-relatifs et
+            # ignore complètement ``base_path``. On garde les
+            # défauts historiques **après** ``base_path`` pour ne
+            # pas casser les prompts existants.
+            self._engine = TemplateEngine(
+                base_paths=[self.base_path, *_DEFAULT_TEMPLATE_PATHS]
+            )
         if validator is not None:
             self._validator = validator
         else:
@@ -225,6 +244,7 @@ class PromptManager:
     def clear_cache(self) -> None:
         """Clear the loader cache so prompts are re-read on next load."""
         self._loader.clear_cache()
+        self._engine.clear_cache()
 
     # ------------------------------------------------------------------
     # Extraction helpers (private)

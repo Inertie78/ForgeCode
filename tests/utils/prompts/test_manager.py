@@ -144,3 +144,61 @@ def test_validator_root_from_known_subdir(tmp_path: Path, sub: str) -> None:
 def test_validator_root_from_other(tmp_path: Path) -> None:
     base = tmp_path / "elsewhere"
     assert _validator_root_from(str(base)) == str(base)
+
+# ----------------------------------------------------------------------
+# Non-régression : render() doit honorer base_path
+# ----------------------------------------------------------------------
+
+
+def test_render_honors_base_path(tmp_path: Path) -> None:
+    """``render()`` trouve un template dans le ``base_path`` du manager.
+
+    Avant le fix, ``TemplateEngine`` par défaut utilisait des
+    chemins cwd-relatifs et ignorait complètement ``base_path``.
+    """
+    custom = tmp_path / "custom_prompts"
+    custom.mkdir()
+    (custom / "greeting.md").write_text(
+        "Hello {{NAME}}!", encoding="utf-8"
+    )
+
+    manager = PromptManager(base_path=str(custom))
+    assert manager.render("greeting", NAME="World") == "Hello World!"
+
+
+def test_render_base_path_takes_precedence(
+    tmp_path: Path, prompt_dir: Path
+) -> None:
+    """Un template dans ``base_path`` prime sur un template du même
+    nom dans les chemins par défaut."""
+    custom = tmp_path / "custom_prompts"
+    custom.mkdir()
+    (custom / "greeting.md").write_text(
+        "CUSTOM {{NAME}}", encoding="utf-8"
+    )
+
+    manager = PromptManager(base_path=str(custom))
+    # prompt_dir contient aussi un greeting.md, mais il n'est PAS
+    # dans le base_path du manager → il ne doit pas gagner.
+    assert manager.render("greeting", NAME="X") == "CUSTOM X"
+
+
+def test_engine_instances_do_not_share_cache(
+    tmp_path: Path,
+) -> None:
+    """Deux ``TemplateEngine`` avec des ``base_paths`` différents
+    ne partagent pas leur cache (bug latent de ``lru_cache``)."""
+    a_dir = tmp_path / "a"
+    b_dir = tmp_path / "b"
+    a_dir.mkdir()
+    b_dir.mkdir()
+    (a_dir / "common.md").write_text("A-content", encoding="utf-8")
+    (b_dir / "common.md").write_text("B-content", encoding="utf-8")
+
+    engine_a = TemplateEngine(base_paths=[str(a_dir)])
+    engine_b = TemplateEngine(base_paths=[str(b_dir)])
+
+    assert engine_a.render("common") == "A-content"
+    assert engine_b.render("common") == "B-content"
+    # L'ordre d'appel ne doit pas polluer le cache de l'autre.
+    assert engine_a.render("common") == "A-content"

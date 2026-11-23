@@ -45,7 +45,7 @@ logger = LoggerManager.get_logger(__name__)
 
 
 # Prompt template file name inside ``prompts/planning/``.
-_PROMPT_FILE = "AUTONOMOUS_PLAN.md"
+_PROMPT_NAME = "AUTONOMOUS_PLAN"
 
 # JSON schema shown to the LLM in the prompt. Kept as a module
 # constant so the prompt file and the parser share one source of
@@ -148,40 +148,25 @@ class AutonomousPlanner:
     def _build_prompt(
         self, objective: str, summary: ProjectSummary
     ) -> str:
-        """Build the planning prompt for ``objective``.
-
-        The template is loaded via ``PromptManager.load()`` rather
-        than ``PromptManager.render()``: the latter delegates to a
-        ``TemplateEngine`` whose default ``base_paths`` are
-        cwd-relative (``prompts/react``, ``prompts/autonomous``,
-        …) and ignore the manager's ``base_path``. ``load()`` honors
-        ``base_path`` correctly, so we substitute ``{{VAR}}``
-        placeholders ourselves — exactly what ``TemplateEngine``
-        does internally, but with the right root.
+        """Render the planning prompt for ``objective``.
 
         Raises:
             LLMError: if the prompt template is missing. This is a
                 deployment bug, not an LLM failure, but LLMError
                 keeps the failure at the same boundary.
         """
-        try:
-            template = self._prompt_manager.load(
-                _PROMPT_FILE, required=True
-            )
-        except FileNotFoundError as exc:
+        rendered = self._prompt_manager.render(
+            _PROMPT_NAME,
+            OBJECTIVE=objective,
+            PROJECT_SUMMARY=render_markdown(summary),
+            MAX_STEPS=str(MAX_PLAN_STEPS),
+            SCHEMA=_PLAN_SCHEMA,
+        )
+        if rendered.startswith("[TEMPLATE NOT FOUND:"):
             raise LLMError(
-                f"Planning prompt '{_PROMPT_FILE}' is missing: {exc}"
-            ) from exc
-
-        replacements = {
-            "OBJECTIVE": objective,
-            "PROJECT_SUMMARY": render_markdown(summary),
-            "MAX_STEPS": str(MAX_PLAN_STEPS),
-            "SCHEMA": _PLAN_SCHEMA,
-        }
-        for key, value in replacements.items():
-            template = template.replace(f"{{{{{key}}}}}", value)
-        return template
+                f"Planning prompt '{_PROMPT_NAME}' is missing: {rendered}"
+            )
+        return rendered
 
     # ------------------------------------------------------------------
     # Parsing

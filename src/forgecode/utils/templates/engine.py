@@ -2,7 +2,6 @@
 
 import os
 import re
-from functools import lru_cache
 
 
 class TemplateEngine:
@@ -19,23 +18,34 @@ class TemplateEngine:
     BLOCK_PATTERN = re.compile(r"^\[([A-Za-z0-9_]+)\]\s*$", re.MULTILINE)
 
     def __init__(self, base_paths=None):
-        self.base_paths = base_paths or [
+        self.base_paths = tuple(base_paths) if base_paths else (
             "prompts/react",
             "prompts/autonomous",
             "prompts/agents",
             "prompts",
-        ]
+        )
+        # Cache local : (filename) -> contenu ou None.
+        # Le cache est porté par l'instance (pas par la classe) pour
+        # qu'un ``PromptManager`` avec un ``base_path`` custom ne
+        # collisionne pas avec le cache d'une autre instance.
+        self._cache: dict[str, str | None] = {}
 
     # ---------------------------------------------------------
-    # Chargement fichier avec cache
+    # Chargement fichier avec cache (par instance)
     # ---------------------------------------------------------
-    @lru_cache(maxsize=128)
-    def _load_file(self, filename):
+    def _load_file(self, filename: str) -> str | None:
+        if filename in self._cache:
+            return self._cache[filename]
+
         for base in self.base_paths:
             path = os.path.join(base, filename)
             if os.path.exists(path):
                 with open(path, "r", encoding="utf-8") as f:
-                    return f.read()
+                    content = f.read()
+                self._cache[filename] = content
+                return content
+
+        self._cache[filename] = None
         return None
 
     # ---------------------------------------------------------
@@ -54,7 +64,7 @@ class TemplateEngine:
         return blocks
 
     # ---------------------------------------------------------
-    # Rendu d’un template (bloc ou fichier)
+    # Rendu d'un template (bloc ou fichier)
     # ---------------------------------------------------------
     def render(self, name, **template_vars):
         # 1) Essayer un fichier direct
@@ -90,3 +100,7 @@ class TemplateEngine:
 
         # 2) Fallback global
         return self.render(name, **template_vars)
+
+    def clear_cache(self) -> None:
+        """Vide le cache local de l'engine."""
+        self._cache.clear()
