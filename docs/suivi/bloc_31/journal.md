@@ -115,6 +115,39 @@ Contournement : `pre-commit run --files <fichiers du chantier>`.
 
 ---
 
+## Limites assumées (pas des dettes)
+
+### L1 — `_target_files` v1 : défensif, pas sémantique
+
+`AutonomousPlanner._target_files` filtre les `files` proposés par
+le LLM contre `DependencyGraph.nodes ∪ edges`, mais **ne fait pas**
+de matching symbole→fichier. Raison : `ProjectSummary` n'expose
+pas les symboles par fichier (seulement `top_classes` /
+`top_functions` globaux, cappés à 20).
+
+Ce n'est **pas une dette**, c'est une **limite structurelle** de
+la v1 qui sera levée en **bloc 32** quand `ProjectSummary` sera
+enrichi. Le vrai ciblage nécessite d'exposer
+`{fichier → [symboles]}` dans le résumé.
+
+### L2 — `eadb281` reste rouge en CI (commit historique isolé)
+
+`eadb281` (`feat(planning): add Plan, PlanStep and
+AutonomousPlanner.plan()`) est antérieur au fix du test
+`test_doctor_venv_ok` (`a688f73`). En isolation, ce commit a
+toujours l'ancien test qui échoue.
+
+**Ce n'est pas une dette** : c'est un **fait historique**. La
+branche en HEAD (`81a2641` → … → futur commit) est verte. La CI
+GitHub n'a pas de valeur rétroactive commit-par-commit — seul
+l'état de HEAD compte.
+
+Réécrire l'historique (`git rebase`) pour rendre `eadb281` vert
+serait **plus risqué** que de le documenter : `origin/ci-test`
+est partagé, tout force-push peut casser un clone existant.
+
+---
+
 ## Métriques
 
 | Métrique | Valeur |
