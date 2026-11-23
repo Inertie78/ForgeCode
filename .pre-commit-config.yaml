@@ -23,13 +23,16 @@ repos:
     hooks:
       - id: pylint-10
         name: pylint (score ≥ 10)
-        # ``--disable=E0402`` : imports relatifs cassés dans
-        # ``models/`` (dette hors bloc 31, à réparer dans un commit
-        # dédié). Ce n'est PAS un contournement permanent : une fois
-        # ``models/`` nettoyé, retirer cette option.
-        entry: bash -c 'pylint --fail-under=10 --disable=E0402 "$@" || exit 1' --
+        # ``--recursive=y`` : analyse le package complet pour résoudre
+        # correctement les imports relatifs (``from ..fallback import``
+        # dans ``models/core/`` ne doit pas être vu comme "beyond
+        # top-level" quand on l'analyse fichier par fichier).
+        # ``benchmarks/`` est exclu : fixtures de test avec des
+        # imports factices (``from models import X`` où ``models``
+        # n'existe que dans le workspace du benchmark).
+        entry: pylint --fail-under=10 --recursive=y src/forgecode
         language: system
-        pass_filenames: true
+        pass_filenames: false
         files: ^src/forgecode/.*\.py$
         always_run: false
 

@@ -1,5 +1,5 @@
 # benchmarks/agentic/tasks/external_tests/refactor_split.py
-# pylint: disable=import-error,import-outside-toplevel
+# pylint: disable=import-error,import-outside-toplevel,no-name-in-module
 # pyright: reportMissingImports=false
 
 """Tests externes (vérité terrain) pour la task refactor_split.
