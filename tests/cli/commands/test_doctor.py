@@ -102,15 +102,27 @@ def test_doctor_python_3_11_ok() -> None:
     assert "3.11" in python_check["message"]
 
 
-def test_doctor_venv_ok() -> None:
-    """Un venv actif est détecté comme OK."""
+def test_doctor_venv_matches_environment() -> None:
+    """Le check Venv reflète l'environnement d'exécution.
+
+    En local (``pytest`` depuis ``.venv``), un venv est actif →
+    ``ok``. En CI (GitHub Actions, Docker, etc.), le python système
+    est utilisé directement → ``warn``. Le test vérifie que le
+    check est **cohérent** avec l'environnement, pas qu'il est
+    toujours ``ok``.
+    """
     _, payload = _invoke_json()
     venv_check = next(
         c for c in payload["checks"] if c["name"] == "Venv"
     )
-    # On tourne dans un venv (pytest lancé depuis .venv)
-    assert venv_check["status"] == "ok"
-    assert sys.prefix in venv_check["message"]
+
+    in_venv = sys.prefix != sys.base_prefix
+    if in_venv:
+        assert venv_check["status"] == "ok"
+        assert sys.prefix in venv_check["message"]
+    else:
+        assert venv_check["status"] == "warn"
+        assert "Aucun venv actif" in venv_check["message"]
 
 
 def test_doctor_permissions_ok() -> None:
