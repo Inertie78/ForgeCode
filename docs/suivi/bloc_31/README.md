@@ -1,6 +1,6 @@
 # Bloc 31 — Planificateur autonome
 
-**Statut** : à démarrer
+**Statut** : ✅ terminé
 **Objectif** : décomposer un objectif de haut niveau en tâches atomiques
 exécutables par l'orchestrateur actuel
 **Durée estimée** : 20h (2 chantiers)
