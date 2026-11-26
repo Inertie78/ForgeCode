@@ -28,6 +28,11 @@ class AutonomousState:
         self._is_retry: bool = False
         self._retry_count: int = 0
 
+        # Bloc 31 chantier 2 (D9) — compteur de révisions
+        # autonomes, distinct de retry_count (chemin ReAct classique).
+        # Budget contrôlé par AutonomousPlanner._MAX_REVISIONS = 3.
+        self._revision_count: int = 0
+
     # ------------------------------------------------------------------
     # LECTURE
     # ------------------------------------------------------------------
@@ -47,6 +52,11 @@ class AutonomousState:
     def get_failure_history(self) -> list[dict[str, Any]]:
         """Retourne l'historique (copie défensive)."""
         return list(self._failure_history)
+
+    @property
+    def revision_count(self) -> int:
+        """Nombre de révisions autonomes déjà consommées."""
+        return self._revision_count
 
     # ------------------------------------------------------------------
     # MUTATION
@@ -85,6 +95,26 @@ class AutonomousState:
         self._retry_count = 0
 
         self._logger.debug("🔧 record_success: state reset")
+
+    def record_revision(self) -> None:
+        """Incrémente le compteur de révisions autonomes.
+
+        Appelé par ``autonomous_bridge`` après chaque échec
+        d'exécution qui déclenche une révision. Ne touche PAS à
+        ``_failure_history`` ni à ``_retry_count`` : les deux
+        mécaniques sont indépendantes (voir D9).
+        """
+        self._revision_count += 1
+        self._logger.debug(
+            "🔧 record_revision: _revision_count = %d",
+            self._revision_count,
+        )
+
+    def reset_revisions(self) -> None:
+        """Réinitialise le compteur de révisions (succès ou nouvelle
+        itération)."""
+        self._revision_count = 0
+        self._logger.debug("🔧 reset_revisions: _revision_count = 0")
 
     # ------------------------------------------------------------------
     # CONTEXTE DE RETRY

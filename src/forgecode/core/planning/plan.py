@@ -15,7 +15,8 @@ still mutable through that list.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
+from typing import Any
 
 from forgecode.core.exceptions import ForgeCodeError
 
@@ -190,10 +191,191 @@ def _dfs_from(
             stack.pop()
 
 
+# ----------------------------------------------------------------------
+# Serialization (public, réutilisable — bloc 32+)
+# ----------------------------------------------------------------------
+
+
+def plan_to_dict(plan: Plan) -> dict[str, Any]:
+    """Serialize a :class:`Plan` to a JSON-compatible ``dict``.
+
+    ``Plan`` and ``PlanStep`` are frozen and hold tuples, so
+    ``dataclasses.asdict`` already yields lists of primitives —
+    no custom conversion needed. The output round-trips through
+    :func:`plan_from_dict` losslessly.
+
+    Args:
+        plan: The plan to serialize.
+
+    Returns:
+        A dict with keys ``objective``, ``steps``, ``is_complete``,
+        ``rationale``. Each step dict has keys ``id``,
+        ``description``, ``files``, ``symbols``, ``depends_on``,
+        ``success_criteria``.
+    """
+    return asdict(plan)
+
+
+def plan_from_dict(data: dict[str, Any]) -> Plan:
+    """Build a validated :class:`Plan` from a JSON-compatible ``dict``.
+
+    This is the inverse of :func:`plan_to_dict`. It performs full
+    structural validation (see :func:`validate_plan`) and defensive
+    type coercion: any field with the wrong type raises
+    :class:`PlanError`, unknown keys are silently dropped (the LLM
+    must not be able to smuggle extra state into the plan object).
+
+    Historically this logic lived in
+    :class:`AutonomousPlanner._plan_from_dict`; it moved here so
+    that the orchestrator bridge and any future persistence layer
+    (journal, session resume — bloc 32+) share one canonical
+    implementation.
+
+    Args:
+        data: A dict shaped like the JSON output of the planner.
+
+    Returns:
+        A validated :class:`Plan`.
+
+    Raises:
+        PlanError: If any field has the wrong type, if a required
+            field is missing, or if the plan violates a structural
+            invariant (empty objective, >``MAX_PLAN_STEPS`` steps,
+            duplicate ids, unknown ``depends_on``, cycle).
+    """
+    objective = data.get("objective")
+    if not isinstance(objective, str):
+        raise PlanError(
+            "plan.objective must be a string, "
+            f"got {type(objective).__name__}"
+        )
+
+    is_complete = data.get("is_complete")
+    if not isinstance(is_complete, bool):
+        raise PlanError(
+            "plan.is_complete must be a boolean, "
+            f"got {type(is_complete).__name__}"
+        )
+
+    rationale = data.get("rationale", "")
+    if not isinstance(rationale, str):
+        raise PlanError(
+            "plan.rationale must be a string, "
+            f"got {type(rationale).__name__}"
+        )
+
+    raw_steps = data.get("steps")
+    if not isinstance(raw_steps, list):
+        raise PlanError(
+            "plan.steps must be a list, "
+            f"got {type(raw_steps).__name__}"
+        )
+
+    steps = tuple(
+        _step_from_dict(item, idx)
+        for idx, item in enumerate(raw_steps)
+    )
+    plan = Plan(
+        objective=objective,
+        steps=steps,
+        is_complete=is_complete,
+        rationale=rationale,
+    )
+    validate_plan(plan)
+    return plan
+
+
+def _step_from_dict(item: Any, idx: int) -> PlanStep:
+    """Build a :class:`PlanStep` from a dict, validating types.
+
+    Private helper for :func:`plan_from_dict`. Kept module-level
+    (not a method) so that it can be imported by
+    :class:`AutonomousPlanner` without a circular dependency —
+    though in practice the planner should just call
+    :func:`plan_from_dict`.
+    """
+    if not isinstance(item, dict):
+        raise PlanError(
+            f"plan.steps[{idx}] must be an object, "
+            f"got {type(item).__name__}"
+        )
+
+    raw_id = item.get("id")
+    if not isinstance(raw_id, int) or isinstance(raw_id, bool):
+        raise PlanError(
+            f"plan.steps[{idx}].id must be an integer, "
+            f"got {type(raw_id).__name__}"
+        )
+
+    description = item.get("description")
+    if not isinstance(description, str):
+        raise PlanError(
+            f"plan.steps[{idx}].description must be a string, "
+            f"got {type(description).__name__}"
+        )
+
+    return PlanStep(
+        id=raw_id,
+        description=description,
+        files=_coerce_str_tuple(
+            item.get("files", ()), f"plan.steps[{idx}].files"
+        ),
+        symbols=_coerce_str_tuple(
+            item.get("symbols", ()), f"plan.steps[{idx}].symbols"
+        ),
+        depends_on=_coerce_int_tuple(
+            item.get("depends_on", ()),
+            f"plan.steps[{idx}].depends_on",
+        ),
+        success_criteria=_coerce_str(
+            item.get("success_criteria", ""),
+            f"plan.steps[{idx}].success_criteria",
+        ),
+    )
+
+
+def _coerce_str(value: Any, where: str) -> str:
+    if not isinstance(value, str):
+        raise PlanError(
+            f"{where} must be a string, got {type(value).__name__}"
+        )
+    return value
+
+
+def _coerce_str_tuple(value: Any, where: str) -> tuple[str, ...]:
+    if not isinstance(value, (list, tuple)):
+        raise PlanError(
+            f"{where} must be a list, got {type(value).__name__}"
+        )
+    for i, item in enumerate(value):
+        if not isinstance(item, str):
+            raise PlanError(
+                f"{where}[{i}] must be a string, "
+                f"got {type(item).__name__}"
+            )
+    return tuple(value)
+
+
+def _coerce_int_tuple(value: Any, where: str) -> tuple[int, ...]:
+    if not isinstance(value, (list, tuple)):
+        raise PlanError(
+            f"{where} must be a list, got {type(value).__name__}"
+        )
+    for i, item in enumerate(value):
+        if not isinstance(item, int) or isinstance(item, bool):
+            raise PlanError(
+                f"{where}[{i}] must be an integer, "
+                f"got {type(item).__name__}"
+            )
+    return tuple(value)
+
+
 __all__ = [
     "MAX_PLAN_STEPS",
     "Plan",
     "PlanError",
     "PlanStep",
+    "plan_from_dict",
+    "plan_to_dict",
     "validate_plan",
 ]

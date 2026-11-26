@@ -1,6 +1,6 @@
 # Bloc 31 — Chantier 2 : `revise()` + intégration orchestrateur
 
-**Statut** : à démarrer (après chantier 1)
+**Statut** : ✅ terminé
 **Durée estimée** : 10h
 **Dépendances** : chantier 1
 
@@ -99,4 +99,17 @@ feat(planning): add AutonomousPlanner.revise() and orchestrator integration
 
 ## Journal
 
-(vide)
+- **2026-11-26** — Chantier 2 terminé.
+  - `AutonomousPlanner.revise()` avec `revision_number` explicite
+    (D7), garde-fou `>3` sans appel LLM.
+  - Prompt `AUTONOMOUS_REVISE.md` (few-shot, refuse les plans
+    identiques, escalade si impossible).
+  - `AutonomousState.revision_count` séparé (D9).
+  - `plan_to_dict` / `plan_from_dict` publics (D10).
+  - Bridge `autonomous_bridge.py` + 3 lignes en tête de
+    `run_iteration` (D11) — chemin par défaut inchangé.
+  - 9 nouveaux tests (5 `test_revise.py` + 4
+    `test_integration_orchestrator.py`).
+  - Limite L3 documentée (pas de e2e vrai LLM).
+  - Commit : `feat(planning): add AutonomousPlanner.revise() and
+    orchestrator integration`.

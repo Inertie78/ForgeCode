@@ -34,6 +34,8 @@ from forgecode.core.planning.plan import (
     Plan,
     PlanError,
     PlanStep,
+    plan_from_dict,
+    plan_to_dict,
     validate_plan,
 )
 from forgecode.models.core.base import BaseLLM
@@ -46,6 +48,13 @@ logger = LoggerManager.get_logger(__name__)
 
 # Prompt template file name inside ``prompts/planning/``.
 _PROMPT_NAME = "AUTONOMOUS_PLAN"
+_PROMPT_NAME_REVISE = "AUTONOMOUS_REVISE"
+
+# Hard budget for revisions.
+_MAX_REVISIONS = 3
+
+# Failure messages are truncated before injection into the prompt.
+_MAX_FAILURE_CHARS = 2000
 
 # JSON schema shown to the LLM in the prompt. Kept as a module
 # constant so the prompt file and the parser share one source of
@@ -130,6 +139,8 @@ class AutonomousPlanner:
 
         plan = self._parse_llm_response(response.text)
         plan = self._target_files(plan, summary)
+        # validate_plan est déjà appelé dans plan_from_dict ; on
+        # revalide ici car _target_files peut modifier les steps.
         validate_plan(plan)
 
         logger.debug(
@@ -140,6 +151,126 @@ class AutonomousPlanner:
             objective[:60],
         )
         return plan
+
+    # ------------------------------------------------------------------
+    # Revision
+    # ------------------------------------------------------------------
+
+    async def revise(
+        self,
+        plan: Plan,
+        failure: str,
+        revision_number: int = 1,
+    ) -> Plan:
+        """Revise ``plan`` after ``failure``.
+
+        The planner is stateless: the caller owns the revision
+        counter and passes it explicitly. This keeps
+        :class:`AutonomousPlanner` decoupled from the orchestrator's
+        ``AutonomousState`` and makes the budget guard testable
+        without an LLM mock.
+
+        Args:
+            plan: The plan that failed.
+            failure: A human-readable failure message (e.g. the
+                review verdict, the executor error). Truncated to
+                :data:`_MAX_FAILURE_CHARS` before being injected
+                into the prompt.
+            revision_number: 1-based index of this revision. When
+                it exceeds :data:`_MAX_REVISIONS`, the planner
+                returns the plan marked ``is_complete=False``
+                **without calling the LLM** — a defense-in-depth
+                guard against runaway loops.
+
+        Returns:
+            A new validated :class:`Plan`. ``is_complete`` is
+            ``False`` when:
+
+            * ``revision_number > _MAX_REVISIONS`` (budget
+              exceeded — no LLM call), or
+            * the LLM itself returns a plan with
+              ``is_complete=False`` (the planner gave up).
+
+        Raises:
+            LLMError: if the LLM response is empty, is not valid
+                JSON, or if the revision prompt template is
+                missing.
+            PlanError: if the LLM's JSON is structurally invalid.
+        """
+        if revision_number > _MAX_REVISIONS:
+            logger.warning(
+                "AutonomousPlanner.revise: revision_number=%d "
+                "exceeds max=%d; returning incomplete plan "
+                "without LLM call",
+                revision_number,
+                _MAX_REVISIONS,
+            )
+            return Plan(
+                objective=plan.objective,
+                steps=plan.steps,
+                is_complete=False,
+                rationale=(
+                    f"max revisions ({_MAX_REVISIONS}) exceeded; "
+                    f"escalating to human. Last failure: "
+                    f"{failure[:200]}"
+                ),
+            )
+
+        prompt = self._build_revision_prompt(
+            plan, failure, revision_number
+        )
+
+        request = self._llm.build_request(
+            system_prompt="",
+            messages=[{"role": "user", "content": prompt}],
+        )
+        response = await self._llm.complete(request)
+
+        if not response.text or not response.text.strip():
+            raise LLMError("LLM returned an empty response")
+
+        revised = self._parse_llm_response(response.text)
+        validate_plan(revised)
+
+        logger.debug(
+            "AutonomousPlanner.revise: revision #%d, %d step(s), "
+            "is_complete=%s",
+            revision_number,
+            len(revised.steps),
+            revised.is_complete,
+        )
+        return revised
+
+    def _build_revision_prompt(
+        self,
+        plan: Plan,
+        failure: str,
+        revision_number: int,
+    ) -> str:
+        """Render the revision prompt.
+
+        Raises:
+            LLMError: if the prompt template is missing.
+        """
+        plan_json = json.dumps(
+            plan_to_dict(plan), indent=2, ensure_ascii=False
+        )
+        truncated_failure = failure[:_MAX_FAILURE_CHARS]
+        rendered = self._prompt_manager.render(
+            _PROMPT_NAME_REVISE,
+            PLAN=plan_json,
+            FAILURE=truncated_failure,
+            REVISION_NUMBER=str(revision_number),
+            MAX_REVISIONS=str(_MAX_REVISIONS),
+            MAX_STEPS=str(MAX_PLAN_STEPS),
+            SCHEMA=_PLAN_SCHEMA,
+        )
+        if rendered.startswith("[TEMPLATE NOT FOUND:"):
+            raise LLMError(
+                f"Revision prompt '{_PROMPT_NAME_REVISE}' is "
+                f"missing: {rendered}"
+            )
+        return rendered
 
     # ------------------------------------------------------------------
     # Prompt construction
@@ -194,9 +325,7 @@ class AutonomousPlanner:
                 f"{type(data).__name__}"
             )
 
-        plan = self._plan_from_dict(data)
-        validate_plan(plan)
-        return plan
+        return plan_from_dict(data)
 
     @staticmethod
     def _plan_from_dict(data: dict[str, Any]) -> Plan:

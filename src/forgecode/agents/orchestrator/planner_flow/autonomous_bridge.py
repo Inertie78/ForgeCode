@@ -1,0 +1,260 @@
+# agents/orchestrator/planner_flow/autonomous_bridge.py
+
+"""Bridge between the orchestrator loop and :class:`AutonomousPlanner`.
+
+When ``OrchestratorConfig.use_autonomous_planner`` is ``True``,
+:func:`run_iteration` delegates here instead of running the classic
+``generate_plan → prepare_plan → execute_plan`` chain.
+
+This module is **opt-in only**: by default nothing here is touched.
+The bridge reimplements its own ``_execute_and_merge`` (3 lines)
+rather than factoring the one in :mod:`iteration` — duplicating
+three lines is cheaper than risking a regression in the default
+path (see journal D11).
+
+Flow:
+
+1. Build an :class:`AutonomousPlanner` from ``orch.llm``.
+2. Call ``planner.plan(ctx.user_input, workspace)``.
+3. If ``not plan.is_complete`` → escalate (terminal).
+4. Execute ``plan`` (converted to the dict shape expected by
+   ``prepare_plan`` / ``execute_plan``).
+5. On execution failure, call ``planner.revise(plan, failure, n)``
+   and retry, up to ``_MAX_REVISIONS`` times.
+6. On exhausted budget → escalate (terminal).
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+from forgecode.core.logger import LoggerManager
+from forgecode.core.planning.autonomous_planner import (
+    _MAX_REVISIONS,
+    AutonomousPlanner,
+)
+from forgecode.core.planning.plan import (
+    Plan,
+    PlanError,
+    plan_to_dict,
+)
+
+from ..executor import execute_plan
+from ..metadata import merge_meta
+from .execution_result import handle_execution_result
+from .plan_validation import prepare_plan
+from .read_injection import inject_reads_before_edits
+from .review_injection import ensure_review_step
+
+
+logger = LoggerManager.get_logger(__name__)
+
+
+# ----------------------------------------------------------------------
+# Public entry point
+# ----------------------------------------------------------------------
+
+
+async def run_autonomous_iteration(
+    orch: Any,
+    ctx: Any,
+    iteration: int,
+    meta: dict[str, Any],
+) -> tuple[str, Any]:
+    """Run a full planner iteration with the AutonomousPlanner.
+
+    Drop-in replacement for :func:`iteration.run_iteration` when
+    ``orch.config.use_autonomous_planner`` is ``True``.
+
+    Args:
+        orch: Orchestrator instance.
+        ctx: Agent context (must have ``user_input``).
+        iteration: Current iteration number (1-indexed). Used only
+            for logging — the revision counter lives in
+            ``orch.state.revision_count``.
+        meta: Planner metadata (mutated in place).
+
+    Returns:
+        ``(status, result)`` with the same semantics as
+        :func:`iteration.run_iteration`:
+            - ``("return", (result, meta))`` (terminal)
+            - ``("retry", None)`` (loop should continue)
+    """
+    planner = AutonomousPlanner(orch.llm)
+    workspace = Path(orch.config.workspace_root)
+    objective = getattr(ctx, "user_input", "") or ""
+
+    logger.info(
+        "🤖 [AutonomousBridge] iteration=%d, objective=%r",
+        iteration,
+        objective[:80],
+    )
+
+    # ---- Initial plan ------------------------------------------------
+    try:
+        plan = await planner.plan(objective, workspace)
+    except (PlanError, Exception) as exc:  # noqa: BLE001
+        # Any planner failure (LLMError, PlanError, prompt missing)
+        # is terminal: we cannot execute what we cannot plan.
+        return _escalate(
+            meta,
+            reason="planning_failed",
+            detail=str(exc),
+            ctx=ctx,
+        )
+
+    if not plan.is_complete:
+        return _escalate(
+            meta,
+            reason="initial_plan_incomplete",
+            detail=plan.rationale,
+            ctx=ctx,
+        )
+
+    # ---- Revision loop ----------------------------------------------
+    failure: str | None = None
+    for revision_number in range(1, _MAX_REVISIONS + 1):
+        if failure is not None:
+            orch.state.record_revision()
+            logger.info(
+                "🤖 [AutonomousBridge] revision #%d",
+                revision_number,
+            )
+            try:
+                plan = await planner.revise(
+                    plan, failure, revision_number=revision_number
+                )
+            except (PlanError, Exception) as exc:  # noqa: BLE001
+                return _escalate(
+                    meta,
+                    reason="revision_failed",
+                    detail=str(exc),
+                    ctx=ctx,
+                )
+
+            if not plan.is_complete:
+                return _escalate(
+                    meta,
+                    reason="revised_plan_incomplete",
+                    detail=plan.rationale,
+                    ctx=ctx,
+                )
+
+        status, result, failure = await _execute_round(
+            orch, ctx, plan, meta
+        )
+        if status == "return":
+            orch.state.reset_revisions()
+            return "return", (result, meta)
+
+    # Budget exhausted.
+    return _escalate(
+        meta,
+        reason="max_revisions_exceeded",
+        detail=failure or "unknown failure",
+        ctx=ctx,
+    )
+
+
+# ----------------------------------------------------------------------
+# Execution round
+# ----------------------------------------------------------------------
+
+
+async def _execute_round(
+    orch: Any,
+    ctx: Any,
+    plan: Plan,
+    meta: dict[str, Any],
+) -> tuple[str, Any, str | None]:
+    """Convert ``plan`` to dict, execute it, interpret the result.
+
+    Returns:
+        ``(status, result, failure)``. ``status`` is ``"return"``
+        (terminal) or ``"retry"`` (caller should revise). ``failure``
+        is a human-readable message when ``status == "retry"``.
+    """
+    plan_dict = plan_to_dict(plan)
+
+    prepared, prepare_error = prepare_plan(
+        plan_dict,
+        user_input=getattr(ctx, "user_input", "") or "",
+    )
+    if prepare_error is not None or prepared is None:
+        # A validated :class:`Plan` should survive prepare_plan;
+        # if it does not, the executor cannot do anything with it.
+        return (
+            "return",
+            (
+                "[AutonomousPlanner] Invalid prepared plan",
+                prepare_error or _invalid_meta(meta),
+            ),
+            None,
+        )
+
+    prepared = inject_reads_before_edits(prepared)
+    prepared = ensure_review_step(prepared)
+
+    result, meta_exec = await execute_plan(orch, prepared, ctx)
+    merge_meta(meta, meta_exec)
+
+    status, result = handle_execution_result(
+        result, meta_exec, ctx, meta
+    )
+    if status == "approved":
+        return "return", (result, meta), None
+
+    if status == "review_rejected":
+        # Safety rejection is terminal in the classic path; same
+        # here — we do not retry after a hard review veto.
+        return "return", (result, meta), None
+
+    if status in {"rejected", "fix_required"}:
+        failure = (
+            f"execution status={status}; "
+            f"result={_short(result)}"
+        )
+        return "retry", None, failure
+
+    return "return", (result, meta), None
+
+
+# ----------------------------------------------------------------------
+# Escalation helpers
+# ----------------------------------------------------------------------
+
+
+def _escalate(
+    meta: dict[str, Any],
+    *,
+    reason: str,
+    detail: str,
+    ctx: Any,
+) -> tuple[str, Any]:
+    """Mark ``meta`` as an escalation and return a terminal tuple."""
+    meta["escalation"] = {
+        "reason": reason,
+        "detail": detail,
+        "objective": getattr(ctx, "user_input", ""),
+    }
+    logger.warning(
+        "🚨 [AutonomousBridge] escalation: %s — %s",
+        reason,
+        detail[:200],
+    )
+    message = (
+        f"[AutonomousPlanner] Escalated to human: {reason}. "
+        f"Reason: {detail[:500]}"
+    )
+    return "return", (message, meta)
+
+
+def _invalid_meta(meta: dict[str, Any]) -> dict[str, Any]:
+    meta["error"] = "invalid_prepared_plan"
+    return meta
+
+
+def _short(value: Any, max_chars: int = 300) -> str:
+    s = repr(value)
+    return s if len(s) <= max_chars else f"{s[:max_chars]}…"

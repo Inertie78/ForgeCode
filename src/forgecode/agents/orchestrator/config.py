@@ -33,6 +33,12 @@ class OrchestratorConfig:
     context_manager: Any = None
     model_manager: Any = None
 
+    # Bloc 31 chantier 2 (D11) — opt-in AutonomousPlanner.
+    # False par défaut : le chemin classique (generate_plan →
+    # prepare_plan → execute_plan) est inchangé au caractère près.
+    # True : run_iteration délègue à autonomous_bridge.
+    use_autonomous_planner: bool = False
+
     def as_dict(self) -> dict[str, Any]:
         """Expose la config sous forme de dict (pour tests)."""
         return {

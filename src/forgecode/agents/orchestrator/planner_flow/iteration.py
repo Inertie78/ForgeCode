@@ -68,6 +68,14 @@ async def run_iteration(
             - "return" (terminal, result is the value)
             - "retry"  (loop should continue)
     """
+
+     # Bloc 31 chantier 2 (D11) — opt-in AutonomousPlanner.
+    # Par défaut (flag absent ou False), le chemin ci-dessous est
+    # INCHANGÉ au caractère près.
+    if getattr(orch.config, "use_autonomous_planner", False):
+        from .autonomous_bridge import run_autonomous_iteration
+        return await run_autonomous_iteration(orch, ctx, iteration, meta)
+
     plan, error_meta = await generate_plan(orch, ctx, iteration, meta)
 
     if plan is None:
