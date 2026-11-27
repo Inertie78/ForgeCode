@@ -1,6 +1,6 @@
 # Bloc 32 — Évaluateur sémantique
 
-**Statut** : à démarrer (après bloc 31)
+**Statut** : ✅ terminé
 **Objectif** : vérifier que le code fait **ce qui était demandé**, au-delà
 des tests unitaires
 **Durée estimée** : 20h (1 chantier)

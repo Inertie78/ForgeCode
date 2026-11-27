@@ -1,6 +1,6 @@
 # Bloc 32 — Chantier 1 : `EvaluationResult` + `SemanticEvaluator`
 
-**Statut** : à démarrer
+**Statut** : ✅ terminé (commit `2ced5d6`)
 **Durée estimée** : 20h
 **Dépendances** : bloc 31
 
