@@ -161,7 +161,32 @@ def handle_execution_result(
     return "continue", result
 
 
+# ---------------------------------------------------------------------------
+# DIFF EXTRACTION
+# ---------------------------------------------------------------------------
+
+
+def extract_diff(meta_exec: dict[str, Any]) -> str:
+    """Extract the unified diff from execution metadata.
+
+    Mirrors the fallback in ``executor/logger/_path.py`` (``diff`` then
+    ``patch``), so the semantic evaluator sees the same diff the logger
+    records. Returns ``""`` when neither key is present — a non-editing
+    step (analysis, search, read, execute) legitimately produces no diff
+    (journal bloc 32 D15).
+
+    Args:
+        meta_exec: Execution metadata.
+
+    Returns:
+        The unified diff, or ``""`` if absent.
+    """
+    diff = meta_exec.get("diff") or meta_exec.get("patch") or ""
+    return diff if isinstance(diff, str) else ""
+
+
 __all__ = [
+    "extract_diff",
     "handle_debug",
     "handle_execution_result",
     "handle_review",

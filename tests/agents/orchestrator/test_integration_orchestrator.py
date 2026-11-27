@@ -20,6 +20,45 @@ import pytest
 from forgecode.agents.orchestrator.planner_flow import iteration
 from forgecode.core.planning.plan import Plan, PlanStep
 
+# ---------------------------------------------------------------------------
+# Test doubles for the semantic gate (bloc 33a)
+# ---------------------------------------------------------------------------
+#
+# The real SemanticEvaluator calls ``await self._llm.complete(...)``.
+# The bridge tests pass a MagicMock LLM, which cannot be awaited.
+# These fakes replace SemanticEvaluator at the module level via
+# monkeypatch when a test drives the bridge end-to-end.
+
+
+class _ApprovingEvaluator:
+    """Fake SemanticEvaluator that always reports satisfied=True."""
+
+    async def evaluate(self, *_args, **_kwargs):
+        from forgecode.core.planning.evaluation import EvaluationResult
+
+        return EvaluationResult(
+            satisfied=True,
+            reasons=("fake: approved",),
+            confidence=1.0,
+            examples_run=(),
+        )
+
+
+class _RejectingEvaluator:
+    """Fake SemanticEvaluator that always reports satisfied=False."""
+
+    def __init__(self, reasons: tuple[str, ...] = ("fake: rejected",)):
+        self._reasons = reasons
+
+    async def evaluate(self, *_args, **_kwargs):
+        from forgecode.core.planning.evaluation import EvaluationResult
+
+        return EvaluationResult(
+            satisfied=False,
+            reasons=self._reasons,
+            confidence=0.8,
+            examples_run=(),
+        )
 
 # ----------------------------------------------------------------------
 # Fixtures
@@ -149,7 +188,20 @@ async def test_escalation_after_three_revisions(
             # Always returns an incomplete revised plan → escalation.
             return _make_plan(is_complete=False)
 
-    monkeypatch.setattr(bridge_mod, "AutonomousPlanner", FakePlanner)
+    fake_planner = FakePlanner(None)
+    monkeypatch.setattr(
+        bridge_mod,
+        "AutonomousPlanner",
+        lambda _llm: fake_planner,
+    )
+
+    # Gate the semantic evaluator too: FakePlanner already drives the
+    # loop; the real SemanticEvaluator would call the MagicMock LLM.
+    monkeypatch.setattr(
+        bridge_mod,
+        "SemanticEvaluator",
+        lambda _llm: _ApprovingEvaluator(),
+    )
 
     async def fake_execute(_orch, _prepared, _ctx):
         return ("dummy-result", {"timeline": []})
@@ -190,7 +242,6 @@ async def test_escalation_after_three_revisions(
     assert "escalation" in meta
     assert meta["escalation"]["reason"] == "revised_plan_incomplete"
 
-
 async def test_rollback_on_failed_revision(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -226,6 +277,16 @@ async def test_rollback_on_failed_revision(
         bridge_mod,
         "AutonomousPlanner",
         lambda _llm: fake_planner,
+    )
+
+    # Gate the semantic evaluator too: FakePlanner already drives
+    # the loop; the real SemanticEvaluator would call the MagicMock
+    # LLM and raise ``TypeError: object MagicMock can't be used in
+    # 'await' expression``.
+    monkeypatch.setattr(
+        bridge_mod,
+        "SemanticEvaluator",
+        lambda _llm: _ApprovingEvaluator(),
     )
 
     call_count = {"n": 0}

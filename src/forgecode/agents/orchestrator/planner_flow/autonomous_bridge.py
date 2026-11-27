@@ -21,6 +21,11 @@ Flow:
    ``prepare_plan`` / ``execute_plan``).
 5. On execution failure, call ``planner.revise(plan, failure, n)``
    and retry, up to ``_MAX_REVISIONS`` times.
+5bis. On ``approved``, run the :class:`SemanticEvaluator`. If it
+   reports ``satisfied=False``, treat its ``reasons`` as the new
+   ``failure`` and revise (shared ``_MAX_REVISIONS`` budget). If
+   evaluation itself raises (``LLMError`` / ``EvaluationError``),
+   escalate — we cannot decide without a verdict.
 6. On exhausted budget → escalate (terminal).
 """
 
@@ -29,20 +34,26 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from forgecode.core.exceptions import LLMError
 from forgecode.core.logger import LoggerManager
 from forgecode.core.planning.autonomous_planner import (
     _MAX_REVISIONS,
     AutonomousPlanner,
 )
+from forgecode.core.planning.evaluation import EvaluationError
 from forgecode.core.planning.plan import (
     Plan,
     PlanError,
     plan_to_dict,
 )
+from forgecode.core.planning.semantic_evaluator import SemanticEvaluator
 
 from ..executor import execute_plan
 from ..metadata import merge_meta
-from .execution_result import handle_execution_result
+from .execution_result import (
+    extract_diff,
+    handle_execution_result,
+)
 from .plan_validation import prepare_plan
 from .read_injection import inject_reads_before_edits
 from .review_injection import ensure_review_step
@@ -82,7 +93,8 @@ async def run_autonomous_iteration(
             - ``("retry", None)`` (loop should continue)
     """
     planner = AutonomousPlanner(orch.llm)
-    workspace = Path(orch.config.workspace_root)
+    evaluator = SemanticEvaluator(orch.llm)  # D25: one instance
+    workspace = Path(orch.config.workspace_root)  # D24: computed once
     objective = getattr(ctx, "user_input", "") or ""
 
     logger.info(
@@ -142,7 +154,7 @@ async def run_autonomous_iteration(
                 )
 
         status, result, failure = await _execute_round(
-            orch, ctx, plan, meta
+            orch, ctx, plan, meta, evaluator, objective, workspace
         )
         if status == "return":
             orch.state.reset_revisions()
@@ -167,6 +179,9 @@ async def _execute_round(
     ctx: Any,
     plan: Plan,
     meta: dict[str, Any],
+    evaluator: SemanticEvaluator,
+    objective: str,
+    workspace: Path,
 ) -> tuple[str, Any, str | None]:
     """Convert ``plan`` to dict, execute it, interpret the result.
 
@@ -203,7 +218,22 @@ async def _execute_round(
         result, meta_exec, ctx, meta
     )
     if status == "approved":
-        return "return", (result, meta), None
+        # D21: gate the terminal "approved" on the semantic verdict.
+        verdict, escalation = await _semantic_gate(
+            evaluator=evaluator,
+            objective=objective,
+            meta_exec=meta_exec,
+            workspace=workspace,
+            ctx=ctx,
+            meta=meta,
+        )
+        if escalation is not None:
+            return "return", escalation, None
+        if verdict is None:
+            # satisfied=True → close as approved (existing behaviour).
+            return "return", (result, meta), None
+        # satisfied=False → revise with the reasons as failure (D22).
+        return "retry", None, verdict
 
     if status == "review_rejected":
         # Safety rejection is terminal in the classic path; same
@@ -218,6 +248,77 @@ async def _execute_round(
         return "retry", None, failure
 
     return "return", (result, meta), None
+
+
+# ----------------------------------------------------------------------
+# Semantic gate
+# ----------------------------------------------------------------------
+
+
+async def _semantic_gate(
+    *,
+    evaluator: SemanticEvaluator,
+    objective: str,
+    meta_exec: dict[str, Any],
+    workspace: Path,
+    ctx: Any,
+    meta: dict[str, Any],
+) -> tuple[str | None, Any | None]:
+    """Run the semantic evaluator on an ``approved`` execution.
+
+    Args:
+        evaluator: The (single) evaluator instance.
+        objective: The user's original request.
+        meta_exec: Execution metadata (``diff`` / ``patch`` read here).
+        workspace: Directory used to run extracted examples.
+        ctx: Agent context (for escalation message).
+        meta: Planner metadata (mutated on escalation).
+
+    Returns:
+        ``(failure, escalation)``:
+
+        - ``(None, None)``: verdict ``satisfied=True`` → caller closes.
+        - ``(reasons, None)``: verdict ``satisfied=False`` → caller
+          revises with ``reasons`` as failure.
+        - ``(None, (message, meta))``: evaluation itself failed →
+          caller returns terminal escalation.
+    """
+    diff = extract_diff(meta_exec)
+    try:
+        verdict = await evaluator.evaluate(
+            objective=objective,
+            diff=diff,
+            tests_passed=True,  # reached only after handle_execution_result approved
+            workspace=workspace,
+        )
+    except (LLMError, EvaluationError) as exc:
+        logger.warning(
+            "🤖 [AutonomousBridge] semantic evaluation failed: %s",
+            exc,
+        )
+        escalation = _escalate(
+            meta,
+            reason="evaluation_failed",
+            detail=str(exc),
+            ctx=ctx,
+        )
+        return None, escalation
+
+    if verdict.satisfied:
+        logger.info(
+            "🤖 [AutonomousBridge] semantic gate: satisfied "
+            "(confidence=%.2f, %d example(s))",
+            verdict.confidence,
+            len(verdict.examples_run),
+        )
+        return None, None
+
+    reasons = "; ".join(verdict.reasons) or "no reason provided"
+    logger.info(
+        "🤖 [AutonomousBridge] semantic gate: NOT satisfied — %s",
+        reasons,
+    )
+    return f"semantic evaluation rejected the plan: {reasons}", None
 
 
 # ----------------------------------------------------------------------
