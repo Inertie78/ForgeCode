@@ -93,9 +93,9 @@ class AutonomousPlanner:
 
     def __init__(self, llm: BaseLLM) -> None:
         self._llm = llm
-        # ``PromptManager.load()`` honors ``base_path``, unlike
-        # ``PromptManager.render()`` whose default ``TemplateEngine``
-        # uses cwd-relative paths. See ``_build_prompt``.
+        # ``PromptManager`` honors ``base_path`` for both ``load()``
+        # and ``render()`` (fix 0457c5b in bloc 31). See
+        # ``_build_prompt``.
         self._prompt_manager = PromptManager(
             base_path=str(get_prompt_path("planning"))
         )
