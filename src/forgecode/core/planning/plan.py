@@ -15,7 +15,7 @@ still mutable through that list.
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from typing import Any
 
 from forgecode.core.exceptions import ForgeCodeError
@@ -195,6 +195,21 @@ def _dfs_from(
 # Serialization (public, réutilisable — bloc 32+)
 # ----------------------------------------------------------------------
 
+def _step_to_dict(step: PlanStep) -> dict[str, Any]:
+    """Serialize a :class:`PlanStep` to a JSON-compatible ``dict``.
+
+    Converts tuples to lists (JSON-compatible, D30-bis). ``depends_on``
+    (``tuple[int, ...]``) devient ``list[int]``.
+    """
+    return {
+        "id": step.id,
+        "description": step.description,
+        "files": list(step.files),
+        "symbols": list(step.symbols),
+        "depends_on": list(step.depends_on),
+        "success_criteria": step.success_criteria,
+    }
+
 
 def plan_to_dict(plan: Plan) -> dict[str, Any]:
     """Serialize a :class:`Plan` to a JSON-compatible ``dict``.
@@ -213,8 +228,12 @@ def plan_to_dict(plan: Plan) -> dict[str, Any]:
         ``description``, ``files``, ``symbols``, ``depends_on``,
         ``success_criteria``.
     """
-    return asdict(plan)
-
+    return {
+        "objective": plan.objective,
+        "steps": [_step_to_dict(step) for step in plan.steps],
+        "is_complete": plan.is_complete,
+        "rationale": plan.rationale,
+    }
 
 def plan_from_dict(data: dict[str, Any]) -> Plan:
     """Build a validated :class:`Plan` from a JSON-compatible ``dict``.

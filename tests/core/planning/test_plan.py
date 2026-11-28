@@ -147,3 +147,45 @@ def test_validate_plan_rejects_indirect_cycle() -> None:
     )
     with pytest.raises(PlanError, match="cycle"):
         validate_plan(plan)
+
+def test_plan_to_dict_is_json_compatible() -> None:
+    """D30-bis : plan_to_dict produit du JSON-compatible pur (pas de tuple)."""
+    import json
+
+    from forgecode.core.planning.plan import (
+        Plan,
+        PlanStep,
+        plan_from_dict,
+        plan_to_dict,
+    )
+
+    plan = Plan(
+        objective="regression test for D30-bis",
+        steps=(
+            PlanStep(
+                id=1,
+                description="step one",
+                files=("a.py", "b.py"),
+                symbols=("func_a",),
+                depends_on=(),
+                success_criteria="tests pass",
+            ),
+            PlanStep(
+                id=2,
+                description="step two",
+                files=("c.py",),
+                symbols=(),
+                depends_on=(1,),
+                success_criteria="lint passes",
+            ),
+        ),
+        is_complete=True,
+        rationale="exercises files, symbols and depends_on tuples",
+    )
+
+    data = plan_to_dict(plan)
+    # 1. JSON-compatible pur (pas de tuple)
+    serialized = json.dumps(data)
+    # 2. Round-trip lossless
+    restored = plan_from_dict(json.loads(serialized))
+    assert restored == plan
