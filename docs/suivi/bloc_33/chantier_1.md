@@ -1,6 +1,6 @@
 # Bloc 33 — Chantier 1 : `PlanRecord` + `ProceduralMemory`
 
-**Statut** : à démarrer
+**Statut** : ✅ terminé
 **Durée estimée** : 15h
 **Dépendances** : bloc 7, bloc 31
 

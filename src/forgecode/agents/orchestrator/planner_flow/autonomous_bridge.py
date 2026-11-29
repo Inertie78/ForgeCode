@@ -116,6 +116,9 @@ async def run_autonomous_iteration(
             ctx=ctx,
         )
 
+    # D34.1-02 : exposer le plan pour AutonomousLoop (bloc 34).
+    meta["plan"] = plan
+
     if not plan.is_complete:
         return _escalate(
             meta,
@@ -144,6 +147,9 @@ async def run_autonomous_iteration(
                     detail=str(exc),
                     ctx=ctx,
                 )
+
+            # D34.1-02 : mettre à jour le plan après révision.
+            meta["plan"] = plan
 
             if not plan.is_complete:
                 return _escalate(
@@ -303,6 +309,9 @@ async def _semantic_gate(
             ctx=ctx,
         )
         return None, escalation
+
+    # D34.1-02 : exposer le verdict pour AutonomousLoop (bloc 34).
+    meta["evaluation"] = verdict
 
     if verdict.satisfied:
         logger.info(
