@@ -18,6 +18,8 @@ class OrchestratorConfig:
     llm: Any = None
     tools: Any = None
     memory: Any = None
+    procedural_memory: Any = None           # D34.2-03 : injection explicite (tests, custom)
+    enable_procedural_memory: bool = False  # D34.2-03 : opt-in (SBERT ~400 MB)
     workspace_root: str = "workspace"
     min_score: int = 80
 
@@ -45,6 +47,8 @@ class OrchestratorConfig:
             "llm": self.llm,
             "tools": self.tools,
             "memory": self.memory,
+            "procedural_memory": self.procedural_memory,
+            "enable_procedural_memory": self.enable_procedural_memory,
             "workspace_root": self.workspace_root,
             "min_score": self.min_score,
             "planner": self.planner,

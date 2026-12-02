@@ -8,6 +8,7 @@ from forgecode.core.context.context_manager import ContextManager
 from forgecode.core.logger import LoggerManager
 from forgecode.memory.manager import MemoryManager
 
+
 from forgecode.agents.orchestrator.agent_factory import AgentFactory
 from forgecode.agents.orchestrator.backup_manager import FileBackupManager
 from forgecode.agents.orchestrator.context_factory import ContextFactory
@@ -16,7 +17,6 @@ from forgecode.agents.orchestrator.patch_pipeline import PatchPipeline
 from forgecode.agents.orchestrator.tool_registry import ToolRegistry
 
 from .config import OrchestratorConfig
-
 
 class OrchestratorComponents:
     """
@@ -44,6 +44,7 @@ class OrchestratorComponents:
 
         # Core
         self.memory = self._build_memory()
+        self.procedural_memory = self._build_procedural_memory()
         self.context_manager = self._build_context_manager()
         self.tools = self._init_tools()
         self.backup_manager = FileBackupManager()
@@ -60,6 +61,35 @@ class OrchestratorComponents:
         if self.config.memory is not None:
             return self.config.memory
         return MemoryManager().get_memory()
+
+    def _build_procedural_memory(self) -> Any:
+        """Construit la mémoire procédurale (bloc 33b) — D34.2-03.
+
+        Ordre de priorité :
+        1. ``config.procedural_memory`` (injection explicite — tests, custom).
+        2. ``config.enable_procedural_memory`` → factory par défaut.
+        3. Sinon ``None`` (rétrocompat 34.1 : pas de recall en prod par défaut).
+
+        Ne lève jamais : une indisponibilité (deps manquantes, init
+        SBERT/Chroma qui échoue) est dégradée en warning + ``None``.
+        Le chargement SBERT est coûteux (~400 MB) — d'où l'opt-in.
+        """
+        if self.config.procedural_memory is not None:
+            return self.config.procedural_memory
+        if not self.config.enable_procedural_memory:
+            return None
+        try:
+            from forgecode.memory.procedural import (
+                build_default_procedural_memory,
+            )
+
+            return build_default_procedural_memory()
+        except Exception as exc:  # noqa: BLE001
+            self._logger.warning(
+                "procedural memory unavailable, recall disabled: %s",
+                exc,
+            )
+            return None
 
     def _build_context_manager(self) -> Any:
         if self.config.context_manager is not None:
