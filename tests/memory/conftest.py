@@ -10,6 +10,14 @@ existants du bloc 33).
 
 ``make_record`` / ``make_plan`` reproduisent les factories du bloc 33
 (contrainte ``Plan.steps >= 1`` respectée).
+
+D34.2-08 : ``_patch_sbert_available`` (autouse) fait croire à
+``SentenceEmbedder.embed`` que ``sentence-transformers`` est installé.
+La CI minimale n'installe pas ``[semantic]`` ; le ``model_factory``
+injecté fournit l'implémentation réelle, mais le check de présence
+est fait **avant** ``_ensure_model()`` dans ``embed()``. On
+court-circuite donc ce check pour les tests mémoire (pas pour
+``tests/core/test_embedding.py``, qui teste le vrai comportement).
 """
 
 from __future__ import annotations
@@ -26,6 +34,35 @@ from forgecode.memory.config import MemoryConfig
 from forgecode.memory.plan_record import PlanRecord, now_utc_iso
 from forgecode.memory.procedural import ProceduralMemory
 from forgecode.memory.vector_store import VectorStore
+
+
+# ----------------------------------------------------------------------
+# SBERT stub — D34.2-08
+# ----------------------------------------------------------------------
+
+
+@pytest.fixture(autouse=True)
+def _patch_sbert_available(monkeypatch):
+    """Fait croire à ``SentenceEmbedder`` que SBERT est installé.
+
+    D34.2-08 : ``_fake_model_factory`` fournit un modèle factice
+    déterministe, mais ``SentenceEmbedder.embed()`` vérifie
+    ``is_sentence_transformers_installed()`` **avant** d'utiliser
+    ``model_factory``. En CI minimale (sans ``[semantic]``), ce
+    check lève ``RuntimeError``.
+
+    On court-circuite donc ce check. Les tests de
+    ``tests/core/test_embedding.py`` (qui testent le vrai
+    comportement) ne sont **pas** affectés : le patch est scopé à
+    ``tests/memory/``.
+    """
+    from forgecode.core import embedding as embedding_mod
+
+    monkeypatch.setattr(
+        embedding_mod,
+        "is_sentence_transformers_installed",
+        lambda: True,
+    )
 
 
 # ----------------------------------------------------------------------
