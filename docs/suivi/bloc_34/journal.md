@@ -8,6 +8,49 @@
 
 ## Décisions prises en cours de route
 
+## Décisions 34.3
+
+### D34.3-01 — `build_autonomous_context`
+
+**Contexte** : `AutonomousLoop.run` (34.1) appelle `self._orchestrator.build_autonomous_context(objective)`, mais cette méthode **n'existe pas** dans `AgentOrchestrator`. C'est le trou de câblage qui empêchait `AutonomousLoop` de tourner en prod (audit 34.2).
+
+**Décision** : `build_autonomous_context(objective) -> AgentContext` retourne un contexte minimal (`user_input=objective`, `history=[]`, `workspace_root=self.config.workspace_root`, `metadata={}`), consommable par `autonomous_bridge.run_autonomous_iteration` via `ctx.user_input`.
+
+**Rationale** : le contexte autonome n'a pas besoin des tools ni de la mémoire court-terme du contexte ReAct. Un `AgentContext` minimal suffit et évite de charger 35 tools inutilement.
+
+### D34.3-02 — `run_autonomous` comme point d'entrée prod
+
+**Décision** : `AgentOrchestrator.run_autonomous(objective, workspace, budget=None) -> LoopResult` instancie `AutonomousPlanner` (avec `memory=self.components.procedural_memory`), `AutonomousLoop` (avec `evaluator=None` — legacy D34.1-01), et exécute.
+
+**Rationale** : un seul point d'entrée public, testable, qui reproduit exactement le câblage attendu. La CLI `forge chat --autonomous` et les futurs benchmarks passeront par lui.
+
+**Rétrocompat** : `run_autonomous` est une **nouvelle** méthode. `handle` / `handle_with_meta` (ReAct classique) restent inchangés.
+
+### D34.3-03 — Flags CLI `--autonomous` / `--recall`
+
+**Décision** : `forge chat --autonomous` active `run_autonomous` ; `--recall` active `enable_procedural_memory=True`. Les deux sont opt-in (`default=False`), rétrocompat stricte.
+
+**Rationale** : SBERT ~400 MB, opt-in explicite (D34.2-03). `--auto` (ReAct) et `--autonomous` (AutonomousLoop) sont distincts : le premier utilise `flow.py`, le second `run_autonomous`. On peut les combiner pour tester les deux chemins.
+
+### D34.3-04 — `AgentContext` a 4 champs requis
+
+**Contexte** : `AgentContext(user_input=..., data={})` a échoué au premier essai (Pylance). `AgentContext` est un `@dataclass` avec `user_input`, `history`, `workspace_root`, `metadata` **requis**.
+
+**Décision** : `build_autonomous_context` remplit les 4 champs requis (`history=[]`, `workspace_root=self.config.workspace_root`, `metadata={}`), et laisse `data` à son `default_factory=dict`.
+
+**Leçon** : vérifier la signature d'un dataclass avant de l'instancier (D28-quater, 3e occurrence sur ce bloc).
+
+## Métriques 34.3
+
+| Métrique | Valeur |
+|----------|--------|
+| Commits | 1 (`feat(orchestrator): expose run_autonomous entry point (34.3)`) |
+| Fichiers sources modifiés | 2 (`base.py`, `cli/commands/chat.py`) |
+| Fichiers sources créés | 0 |
+| Tests ajoutés | 6 (`test_run_autonomous.py`) |
+| LOC ajoutées | ~200 (sources + tests) |
+| Smoke test | `forge chat --autonomous --recall -p "..."` |
+
 ## Décisions 34.2
 
 ### D34.2-01 — `SIMILAR_PLANS_BLOCK` tout-ou-rien

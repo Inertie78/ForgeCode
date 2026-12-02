@@ -24,10 +24,49 @@ Commands:
 
 Lance le chat interactif ForgeCode.
 
+### Usage
+
 ```bash
-forge chat           # chat normal
-forge chat --auto    # mode autonome (itération automatique)
+forge chat                          # ReAct interactif
+forge chat --auto                   # ReAct autonome
+forge chat --autonomous             # AutonomousLoop (plan → act → evaluate × N)
+forge chat --autonomous --recall    # + mémoire procédurale (SBERT)
+forge chat --autonomous -p "..."    # one-shot, non-interactif
 ```
+
+### Options
+
+| Option | Défaut | Description |
+|---|---|---|
+| `--auto` | `False` | Mode ReAct autonome (flow.py) |
+| `--autonomous` | `False` | `AutonomousLoop` (bloc 34) |
+| `--recall` | `False` | Active `ProceduralMemory` (SBERT ~400 MB) |
+| `-p/--objective` | `None` | Objectif one-shot (mode non-interactif) |
+
+### Exemples
+
+**Chat interactif classique** :
+
+```bash
+forge chat
+```
+
+**AutonomousLoop one-shot** :
+
+```bash
+forge chat --autonomous -p "Add a --verbose flag to doctor"
+```
+
+**AutonomousLoop + recall** (mémoire procédurale) :
+
+```bash
+forge chat --autonomous --recall -p "Add a test for foo"
+```
+
+**Note** : `--auto` et `--autonomous` sont **distincts** :
+
+- `--auto` = `flow.py` (ReAct, `MAX_ITERATIONS=3`)
+- `--autonomous` = `AutonomousLoop` (bloc 34, budget 10 iter / 600 s / 100k tokens)
 
 ---
 

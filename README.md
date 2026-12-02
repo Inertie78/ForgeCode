@@ -80,9 +80,20 @@ Voir docs/QUICKSTART.md — ForgeCode en 5 minutes.
 ### Chat interactif
 
 ```bash
-forge chat           # chat normal
-forge chat --auto    # mode autonome
+forge chat                       # chat ReAct normal
+forge chat --auto                # chat ReAct autonome (flow.py)
+forge chat --autonomous          # chat autonome (AutonomousLoop, bloc 34)
+forge chat --autonomous --recall # + mémoire procédurale (SBERT)
+forge chat --autonomous --recall -p "Add a --verbose flag"  # one-shot
 ```
+
+| Flag | Comportement |
+|---|---|
+| *(aucun)* | Chat ReAct interactif (bloc 31) |
+| `--auto` | Chat ReAct autonome (flow.py, `MAX_ITERATIONS=3`) |
+| `--autonomous` | `AutonomousLoop` (plan → act → evaluate × N, bloc 34.1) |
+| `--recall` | Active `ProceduralMemory` (recall SBERT, ~400 MB, bloc 34.2) |
+| `-p/--objective` | Objectif one-shot (mode non-interactif) |
 
 ### Benchmark agentique
 
@@ -184,6 +195,7 @@ src/forgecode/
 ├── chat/           # chat interactif (runtime, ui, handlers)
 ├── agents/         # agents spécialisés + orchestrator
 │   └── orchestrator/
+│       ├── base.py                  # AgentOrchestrator.handle (ReAct) + run_autonomous (bloc 3
 │       ├── planner_flow/       # steps_cleanup, plan_validation, flow
 │       ├── patch_pipeline/     # pipeline, quality_gate, review
 │       ├── handlers/edit/      # handlers EDIT (extract_to_file, auto_refactor)
@@ -208,10 +220,16 @@ src/forgecode/
 │       ├── ranker.py           # benchmark runner
 │       ├── report.py           # Markdown + JSON
 │       └── run.py              # CLI forge context-rank
-├── core/           # config, logger, quality_config, événements
-│   └── context/    # Context Engine (scan → ranking → assemblage)
-│       └── ranking/            # lexical, bm25, sbert, hybrid
+├── core/
+│   ├── config.py                # config, logger, quality_config
+│   ├── agent/                   # AutonomousLoop, Budget, LoopResult (bloc 34.1)
+│   ├── planning/                # AutonomousPlanner, SemanticEvaluator (blocs 31-32)
+│   └── context/                 # Context Engine (scan → ranking → assemblage)
+│       └── ranking/             # lexical, bm25, sbert, hybrid
 ├── models/         # backends LLM (ollama, llama.cpp), sélection
+├── memory/
+│   ├── procedural.py            # ProceduralMemory (bloc 33)
+│   └── plan_record.py           # PlanRecord (bloc 33)
 ├── memory/         # mémoire court terme
 ├── languages/      # registres par langage
 ├── sandbox/        # exécution isolée
@@ -273,6 +291,73 @@ travail de manière **déterministe** :
 
 ---
 
+## 🔄 Boucle agent complète (bloc 34)
+
+ForgeCode expose deux modes d'exécution :
+
+| Mode | Point d'entrée | Boucle | Cas d'usage |
+|---|---|---|---|
+| **ReAct** | `AgentOrchestrator.handle` | `flow.py` (`MAX_ITERATIONS=3`) | Chat interactif classique |
+| **AutonomousLoop** | `AgentOrchestrator.run_autonomous` | `AutonomousLoop` (bloc 34.1) | Objectif one-shot, plan → act → evaluate × N |
+
+### `AutonomousLoop` — plan → act → evaluate → iterate
+
+La boucle agent de haut niveau : `objective → [plan → execute → evaluate] × N`.
+
+**Composants** (blocs 31-34) :
+
+| Bloc | Composant | Rôle |
+|---|---|---|
+| 31 | `AutonomousPlanner` | Décompose un objectif en `Plan` (LLM) |
+| 32 | `SemanticEvaluator` | Juge si le diff satisfait l'objectif |
+| 33 | `ProceduralMemory` | Persiste les plans réussis (SBERT + ChromaDB) |
+| 34.1 | `AutonomousLoop` | Orchestre la boucle + budget |
+| 34.2 | `recall` dans le planner | Injecte les plans similaires dans le prompt |
+| 34.3 | `run_autonomous` | Point d'entrée prod |
+
+### Budget & escalade
+
+| Limite | Défaut | Configurable |
+|---|---|---|
+| Itérations | 10 | `Budget(max_iterations=...)` |
+| Secondes | 600 | `Budget(max_seconds=...)` |
+| Tokens | 100 000 | `Budget(max_tokens=...)` |
+
+**Escalade** : après 3 échecs consécutifs (`K=3`), la boucle escalade (`escalation_reason="max_iterations_exceeded"`) et rend un `LoopResult` immuable avec `final_satisfied=False`.
+
+### Mémoire procédurale (`recall`)
+
+Quand `enable_procedural_memory=True` :
+
+1. **Chaque succès** → `ProceduralMemory.remember(PlanRecord)` (D34.1-06).
+2. **Chaque plan** → `ProceduralMemory.recall(objective, k=3)` (D34.2).
+3. **Le prompt** contient une section `**SIMILAR PLANS**` avec les 3 plans les plus proches (D34.2-01).
+
+**Coût** : SBERT ~400 MB. **Opt-in explicite** (`--recall` ou `enable_procedural_memory=True`).
+
+### Exemple : smoke test grandeur nature
+
+```bash
+# 1. Workspace propre
+mkdir /tmp/forgecode-smoke && cd /tmp/forgecode-smoke
+git init && echo "# smoke" > README.md && git add . && git commit -m init
+
+# 2. Run 1 — mémoire vide
+forge chat --autonomous --recall -p "Add a new file-diff agent to the existing LangChain project."
+
+# 3. Vérifier la mémoire
+python -c "
+from forgecode.memory.procedural import build_default_procedural_memory
+import asyncio
+print(asyncio.run(build_default_procedural_memory().stats()))
+"
+# → {'total': 1, 'corrupted_seen': 0}
+
+# 4. Run 2 — recall activé (le prompt contient SIMILAR PLANS)
+forge chat --autonomous --recall -p "Add a new file-diff agent to the existing LangChain project."
+
+---
+
 ## 🧪 Développement
 
 ```bash
@@ -294,6 +379,15 @@ ForgeCode applique à lui-même la politique qu'il impose à ses patchs :
 | pylint | **10.00/10** |
 | pyright | **0 erreur, 0 warning** |
 | Tests | **2887 passed** |
+
+### Qualité du projet (2026-12-02)
+
+| Métrique | Valeur |
+|---|---|
+| Blocs xenon > B | **0** (dette #35 résolue) |
+| pylint | **10.00/10** |
+| pyright | **0 erreur, 0 warning** |
+| Tests | **3392 passed** |
 
 Le chantier #35 a refactoré **16 fichiers** (dont 9 transformés en
 packages, 30+ sous-modules) pour ramener tous les blocs sous le rank B.

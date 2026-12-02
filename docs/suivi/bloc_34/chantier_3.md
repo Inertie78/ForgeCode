@@ -1,6 +1,6 @@
 # Bloc 34 — Chantier 3 : point d'entrée prod `run_autonomous`
 
-**Statut** : à démarrer
+**Statut** : terminé (commit `<hash>`)
 **Durée estimée** : 3h
 **Dépendances** : 34.1 (terminé, `c0781e2`), 34.2 (terminé, `cf73424`)
 

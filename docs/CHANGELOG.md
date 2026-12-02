@@ -6,6 +6,32 @@ Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
 ---
 
+## [0.9.0] — 2026-12-02
+
+### Bloc 34.2 — `recall` dans le planner
+
+- **feat(memory)** : `recall(..., *, outcome)` filtre après tri, avant troncature
+- **feat(memory)** : `build_default_procedural_memory()` factory
+- **feat(orchestrator)** : `OrchestratorConfig.procedural_memory` + `enable_procedural_memory`
+- **feat(planning)** : `AutonomousPlanner.__init__(*, memory=None, recall_k=3)` + `SIMILAR_PLANS_BLOCK` dans le prompt
+- **fix(orchestrator)** : `autonomous_bridge` propage `memory=orch.procedural_memory`
+- **fix(memory)** : `recall` utilise `VectorStore.search` (pas `.query`) — bug latent D34.2-07
+
+### Bloc 34.3 — point d'entrée prod `run_autonomous`
+
+- **feat(orchestrator)** : `AgentOrchestrator.build_autonomous_context` (D34.3-01)
+- **feat(orchestrator)** : `AgentOrchestrator.run_autonomous(objective, workspace, budget=None)` (D34.3-02)
+- **feat(cli)** : `forge chat --autonomous --recall -p "..."` (D34.3-03)
+
+### Tests & qualité
+
+- **3392 tests** (vs 3372 avant)
+- **pylint 10.00/10**, **pyright 0/0/0**, **xenon 0 bloc C**
+
+### Bench agentique
+
+- Bench 5 configs × 13 tâches : `qwen2.5-coder:7b-instruct` recommandé (0.881, 13/13, 18.1 Wh) — 5× plus rapide que le 32b pour le même score.
+
 ## [Unreleased]
 
 ### Added

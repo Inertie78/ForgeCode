@@ -353,3 +353,74 @@ cwd.
 - PEP 544 : Protocols — sous-typage structurel (utilisé par
   `EmbedderProtocol` et `VectorStoreProtocol`).
 - XDG Base Directory Specification (via `platformdirs`).
+
+---
+
+## Mémoire procédurale (bloc 33)
+
+`ProceduralMemory` persiste des `PlanRecord` (plan + issue + fingerprint + timestamp) dans une collection ChromaDB dédiée (`procedural_plans`). Elle permet le **rappel par similarité d'objectif** via SBERT.
+
+### API
+
+```python
+from forgecode.memory.procedural import build_default_procedural_memory
+
+memory = build_default_procedural_memory()
+
+# Écriture (succès uniquement, D34.1-06)
+await memory.remember(record)
+
+# Lecture filtrée (D34.2-02)
+records = await memory.recall(
+    "add a test for foo",
+    k=3,
+    outcome="success",  # optionnel
+)
+
+# Stats (D41)
+stats = await memory.stats()
+# {"total": N, "corrupted_seen": M}
+```
+
+### Décisions structurantes
+
+| # | Décision |
+|---|---|
+| D2 | Collection dédiée `procedural_plans` (pas `facts`) |
+| D3 | Embedding de l'objectif (pas du plan entier) |
+| D4 | Succès ET échecs mémorisés |
+| D30 | `Outcome = Literal["success", "failure"]` |
+| D32 | `compute_fingerprint(workspace)` = SHA256 des `*.py` sous `src/forgecode/` |
+| D34 | `timestamp` ISO 8601 UTC |
+| D35 | `record_id` déterministe (SHA256 tronqué) |
+| D39 | `embedder` injecté (partage avec `MemoryRetriever`) |
+| D41 | `recall` skip les records corrompus, compte |
+| D43 | `ProceduralMemory` ne calcule **pas** le fingerprint |
+| D34.2-02 | `recall(..., *, outcome=None)` — filtre après tri, avant troncature |
+| D34.2-03 | `build_default_procedural_memory()` — factory composition root |
+| D34.2-07 | `recall` utilise `VectorStore.search` (pas `.query`) |
+
+### Opt-in en production
+
+`enable_procedural_memory=False` par défaut (SBERT ~400 MB). Activer via :
+
+```bash
+forge chat --autonomous --recall -p "..."
+```
+
+ou :
+
+```python
+config = OrchestratorConfig(
+    enable_procedural_memory=True,
+    use_autonomous_planner=True,
+)
+```
+
+### Limites assumées
+
+- **L10** : `remember`/`recall`/`forget` sont `async` alors que `VectorStore` et `SentenceEmbedder` sont sync.
+- **L12** : pas de TTL/pruning. La collection peut grossir sans borne.
+- **L14** : `plan_json` bornée par `MAX_PLAN_STEPS` (~7500 octets).
+
+---
