@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from pathlib import Path
 from typing import Any
 
 from forgecode.core.config import RUNTIME_SETTINGS, get_settings
@@ -20,7 +21,7 @@ from .config import OrchestratorConfig
 from .meta import default_meta, normalize_meta
 from .patch_store import PatchStore
 from .state import AutonomousState
-
+from forgecode.agents.core.base_agent import AgentContext
 
 # Logger module-level : utilisé par le garde-fou de run_controlled
 # (doit rester robuste même si l'orchestrateur est partiellement
@@ -96,6 +97,86 @@ class AgentOrchestrator:
         self.components.context_factory.set_orchestrator(self)
 
         self.logger.info("🔍 AgentOrchestrator initialized")
+
+        # ------------------------------------------------------------------
+    # Autonomous entry point (D34.3)
+    # ------------------------------------------------------------------
+
+    def build_autonomous_context(self, objective: str) -> AgentContext:
+        """Construit un contexte pour :class:`AutonomousLoop` (D34.3-01).
+
+        Le contexte autonome est plus simple que le contexte ReAct :
+        pas de tools à charger, pas de mémoire court-terme. Juste
+        l'objectif et un état vide.
+
+        Args:
+            objective: L'objectif utilisateur, verbatim.
+
+        Returns:
+            Un :class:`AgentContext` minimal consommable par
+            :func:`autonomous_bridge.run_autonomous_iteration` via
+            ``ctx.user_input``.
+        """
+        return AgentContext(
+            user_input=objective,
+            history=[],
+            workspace_root=self.config.workspace_root,
+            metadata={},
+        )
+
+    async def run_autonomous(
+        self,
+        objective: str,
+        workspace: Path,
+        budget: Any = None,
+    ) -> Any:
+        """Point d'entrée public pour :class:`AutonomousLoop` (D34.3-02).
+
+        Exécute la boucle agent complète (plan → act → evaluate × N).
+        Instancie le loop avec la config courante, exécute, retourne
+        le résultat immuable.
+
+        Args:
+            objective: L'objectif utilisateur, verbatim.
+            workspace: Racine du projet.
+            budget: Limites anti-boucle-infinie (``Budget``). ``None``
+                → ``Budget()`` par défaut (10 iter, 600 s, 100k tokens).
+
+        Returns:
+            Un :class:`LoopResult` immuable.
+
+        Raises:
+            ValueError: si ``objective`` est vide ou ``workspace``
+                n'est pas un répertoire.
+        """
+        from forgecode.core.agent.autonomous_loop import (
+            AutonomousLoop,
+            Budget,
+        )
+        from forgecode.core.planning.autonomous_planner import (
+            AutonomousPlanner,
+        )
+
+        if not objective or not objective.strip():
+            raise ValueError("objective must be a non-empty string")
+        if not workspace.is_dir():
+            raise ValueError(f"workspace is not a directory: {workspace}")
+
+        planner = AutonomousPlanner(
+            llm=self.config.llm,
+            memory=self.components.procedural_memory,
+            recall_k=3,
+        )
+
+        loop = AutonomousLoop(
+            planner=planner,
+            evaluator=None,  # type: ignore[arg-type]  # D34.1-01
+            memory=self.components.procedural_memory,
+            orchestrator=self,
+            budget=budget or Budget(),
+        )
+
+        return await loop.run(objective, workspace)
 
     # ------------------------------------------------------------------
     # PROPRIÉTÉS (façade vers les composants)
