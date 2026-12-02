@@ -8,6 +8,92 @@
 
 ## Décisions prises en cours de route
 
+## Décisions 34.2
+
+### D34.2-01 — `SIMILAR_PLANS_BLOCK` tout-ou-rien
+
+**Contexte** : le brief 34.2 disait `prompts/planning/AUTONOMOUS_PLAN.md`
+et `{SIMILAR_PLANS}`.
+
+**Correction** : chemin réel `src/forgecode/prompts/planning/AUTONOMOUS_PLAN.md`,
+placeholder `{{SIMILAR_PLANS_BLOCK}}` (double accolades, cohérent avec
+`{{OBJECTIVE}}`/`{{MAX_STEPS}}`/`{{SCHEMA}}`).
+
+**Décision** : placeholder unique portant l'en-tête + les entrées.
+Si `records == []`, bloc = `""` → section absente du prompt.
+Test statique `test_autonomous_plan_template_has_similar_plans_placeholder`
+garde le template et le code Python synchronisés.
+
+### D34.2-02 — `recall(..., *, outcome=None)`
+
+**Contexte** : brief disait `outcome=None` optionnel ; journal D30 dit
+`Outcome = Literal["success", "failure"]` (pas `"satisfied"`).
+
+**Décision** : `async def recall(self, objective, k=3, *, outcome:
+Outcome | None = None)`. `k` reste positionnel (rétrocompat). Filtre
+**après** tri de similarité, **avant** troncature à `k` (sinon `k`
+imprévisible). `over_fetch = k` si `outcome=None` (rétrocompat 34.1),
+`k*3` sinon. Test `test_recall_outcome_none_preserves_legacy_query_size`
+prouve que `n_results=k` quand `outcome=None`.
+
+### D34.2-03 — Composition root, pas singleton
+
+**Contexte** : `ProceduralMemory` n'est instanciée nulle part en prod.
+`orch.memory` = `ShortTermMemory` (bloc 4). Le bridge n'a aucun `memory`
+dans son scope.
+
+**Options étudiées** :
+1. Statu quo (`memory=None` partout) → 34.2 code mort en prod. Rejeté.
+2. Singleton lazy dans le bridge → état global mutable, chargement SBERT
+   dans le chemin critique, non-testable proprement. Rejeté.
+3. **Composition root (`components.py`) + opt-in explicite**. Retenu.
+
+**Décision** : `OrchestratorConfig.procedural_memory` (injection) +
+`enable_procedural_memory=False` (opt-in, SBERT ~400 MB) +
+`_build_procedural_memory()` dans `components.py` +
+`build_default_procedural_memory()` factory dans `procedural.py` +
+`autonomous_bridge` lit `orch.procedural_memory`.
+
+**Rationale** : scoping par orchestrateur (pas de fuite entre workspaces),
+bootstrap au démarrage (pas dans la boucle agent), testable par injection
+config, rétrocompat 100 % (flag off par défaut).
+
+### D34.2-04 — Dégradation silencieuse dans le planner
+
+**Décision** : `except Exception` + `logger.warning`, `records = []` dans
+`_build_similar_plans_block`. Le bridge ne catch pas : `orch.procedural_memory`
+est déjà `None` si la factory a échoué (commit 2).
+
+### D34.2-05 — Tests
+
+**Décision** : Fake `ProceduralMemory` (async `recall`) + `FakeLLM`
+(capture `build_request` arg). 4 tests recall + 2 tests factory +
+4 tests components + 7 tests planner + 1 E2E bridge (adapté en `**_kw`).
+Pas de LLM réel.
+
+### D34.2-06 — Keyword-only, rétrocompat
+
+**Décision** : `memory` + `recall_k` keyword-only dans
+`AutonomousPlanner.__init__`. 7 sites d'appel existants (tous
+positionnels à 1 arg) inchangés. Alias `memory` conservé sur
+`components` (D28-bis).
+
+### D34.2-07 — Fix latent : `VectorStore.search` (pas `.query`)
+
+**Contexte** : le code de `recall` (bloc 33) appelait
+`self._store.query(...)`. Or `VectorStore` (bloc 7) expose `search`,
+pas `query`. Le bug n'était pas détecté car les fakes de test exposaient
+`query` (duck typing non vérifié par Pylance).
+
+**Décision** : remplacer `self._store.query(vectors[0], n_results=k)`
+par `self._store.search(vectors[0], top_k=over_fetch)`. Les 17 tests
+bloc 33 passent sans modification (le vrai `VectorStore.search` est
+exercé).
+
+**Leçon** : les fakes doivent mimer **exactement** l'API réelle
+(`search`, pas `query`). Pylance ne détecte pas ces divergences sans
+`Protocol` ou `TypeAlias` explicite.
+
 ### D34.1-01 — `AutonomousLoop` = point d'entrée parallèle à `flow.py`
 
 **Contexte** : `flow.py` fait déjà une boucle externe (`MAX_ITERATIONS=3`),
@@ -83,3 +169,14 @@ avec ses propres compteurs. `flow.py` reste inchangé.
 | LOC ajoutées | ~700 (2 sources + 1 test + patch bridge) |
 | Tests ajoutés | 11 (5 unitaires + 6 E2E) |
 | Commits | 1 (34.1) |
+
+## Métriques 34.2
+
+| Métrique | Valeur |
+|----------|--------|
+| Commits | 5 (memory / orchestrator / planning / bridge / docs) |
+| Fichiers sources modifiés | 6 |
+| Fichiers sources créés | 0 |
+| Tests ajoutés | 17 (4 recall + 2 factory + 4 components + 7 planner) |
+| Tests legacy adaptés | 2 (`test_integration_orchestrator.py`, `**_kw`) |
+| LOC ajoutées (approx.) | ~800 (sources + tests) |

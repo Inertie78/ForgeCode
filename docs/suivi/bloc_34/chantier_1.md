@@ -1,6 +1,6 @@
 # Bloc 34 — Chantier 1 : `AutonomousLoop` + `Budget` + `LoopResult`
 
-**Statut** : à démarrer
+**Statut** : ✅ terminé
 **Durée estimée** : 25h
 **Dépendances** : blocs 31, 32, 33
 
