@@ -192,7 +192,7 @@ async def test_escalation_after_three_revisions(
     monkeypatch.setattr(
         bridge_mod,
         "AutonomousPlanner",
-        lambda _llm: fake_planner,
+        lambda _llm, **_kw: fake_planner,
     )
 
     # Gate the semantic evaluator too: FakePlanner already drives the
@@ -276,7 +276,7 @@ async def test_rollback_on_failed_revision(
     monkeypatch.setattr(
         bridge_mod,
         "AutonomousPlanner",
-        lambda _llm: fake_planner,
+        lambda _llm, **_kw: fake_planner,
     )
 
     # Gate the semantic evaluator too: FakePlanner already drives

@@ -92,7 +92,13 @@ async def run_autonomous_iteration(
             - ``("return", (result, meta))`` (terminal)
             - ``("retry", None)`` (loop should continue)
     """
-    planner = AutonomousPlanner(orch.llm)
+
+    planner = AutonomousPlanner(
+        orch.llm,
+        memory=getattr(orch, "procedural_memory", None),
+        recall_k=3,
+    )
+
     evaluator = SemanticEvaluator(orch.llm)  # D25: one instance
     workspace = Path(orch.config.workspace_root)  # D24: computed once
     objective = getattr(ctx, "user_input", "") or ""
