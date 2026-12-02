@@ -94,6 +94,23 @@ exercé).
 (`search`, pas `query`). Pylance ne détecte pas ces divergences sans
 `Protocol` ou `TypeAlias` explicite.
 
+### D34.2-08 — Stub SBERT dans tests/memory/
+
+**Contexte** : `SentenceEmbedder.embed()` fait
+`if not is_sentence_transformers_installed(): raise` **avant**
+`_ensure_model()`. Le `model_factory` injecté ne contourne donc pas
+le check. En CI minimale (sans `[semantic]`), 14 tests mémoire
+échouaient.
+
+**Décision** : fixture `_patch_sbert_available` (autouse) dans
+`tests/memory/conftest.py` qui patche `is_sentence_transformers_installed`
+→ `True`. Scopé à `tests/memory/`, pas à `tests/core/test_embedding.py`
+(qui teste le vrai comportement).
+
+**Leçon** : un fake injecté ne contourne pas les gardes de sécurité
+**au-dessus** de son point d'injection. Vérifier l'ordre des checks
+dans la méthode qui utilise le fake (D28-quater réappliquée).
+
 ### D34.1-01 — `AutonomousLoop` = point d'entrée parallèle à `flow.py`
 
 **Contexte** : `flow.py` fait déjà une boucle externe (`MAX_ITERATIONS=3`),
