@@ -39,6 +39,8 @@ INPUTS
 **PROJECT SUMMARY** (produced by the indexer — authoritative)
 {{PROJECT_SUMMARY}}
 
+{{SIMILAR_PLANS_BLOCK}}
+
 **MAX STEPS**: {{MAX_STEPS}}
 
 ═══════════════════════════════════════════════════════════════

@@ -42,6 +42,9 @@ from forgecode.models.core.base import BaseLLM
 from forgecode.prompts import get_prompt_path
 from forgecode.utils.prompts.manager import PromptManager
 
+from forgecode.memory.plan_record import PlanRecord
+from forgecode.memory.procedural import ProceduralMemory
+
 
 logger = LoggerManager.get_logger(__name__)
 
@@ -91,7 +94,28 @@ class AutonomousPlanner:
             test doubles).
     """
 
-    def __init__(self, llm: BaseLLM) -> None:
+    def __init__(
+        self,
+        llm: BaseLLM,
+        *,
+        memory: ProceduralMemory | None = None,
+        recall_k: int = 3,
+    ) -> None:
+        """Initialise le planner.
+
+        Args:
+            llm: Le LLM utilisé pour produire les plans.
+            memory: Mémoire procédurale optionnelle (D34.2-03). Si
+                ``None``, le planner se comporte comme en 34.1 (pas
+                de section ``SIMILAR PLANS`` dans le prompt).
+            recall_k: Nombre de plans similaires à injecter (D34.2-03).
+                ``0`` désactive le recall sans changer la signature.
+
+        Raises:
+            ValueError: si ``recall_k < 0``.
+        """
+        if recall_k < 0:
+            raise ValueError(f"recall_k must be >= 0, got {recall_k!r}")
         self._llm = llm
         # ``PromptManager`` honors ``base_path`` for both ``load()``
         # and ``render()`` (fix 0457c5b in bloc 31). See
@@ -99,6 +123,9 @@ class AutonomousPlanner:
         self._prompt_manager = PromptManager(
             base_path=str(get_prompt_path("planning"))
         )
+
+        self._memory = memory
+        self._recall_k = recall_k
 
     # ------------------------------------------------------------------
     # Public API
@@ -126,7 +153,7 @@ class AutonomousPlanner:
             raise PlanError("objective must be a non-empty string")
 
         summary = await build_project_summary_async(str(workspace))
-        prompt = self._build_prompt(objective, summary)
+        prompt = await self._build_prompt(objective, summary)
 
         request = self._llm.build_request(
             system_prompt="",
@@ -196,6 +223,12 @@ class AutonomousPlanner:
                 JSON, or if the revision prompt template is
                 missing.
             PlanError: if the LLM's JSON is structurally invalid.
+
+        Note:
+            D34.2-01 : ``SIMILAR_PLANS`` n'est injecté que dans
+            :meth:`plan` (création initiale). La révision opère
+            sur un plan + échec concrets, sans recall.
+
         """
         if revision_number > _MAX_REVISIONS:
             logger.warning(
@@ -241,6 +274,47 @@ class AutonomousPlanner:
         )
         return revised
 
+    def _render_similar_plans(self, records: list[PlanRecord]) -> str:
+        """Rend le bloc ``SIMILAR PLANS`` — D34.2-01.
+
+        Bloc tout-ou-rien : si ``records`` est vide, retourne ``""``
+        (l'en-tête ``**SIMILAR PLANS**`` disparaît aussi du prompt).
+        """
+        if not records:
+            return ""
+        lines: list[str] = [
+            "**SIMILAR PLANS** (from past successful executions — "
+            "use as hints, not as truth)"
+        ]
+        for record in records:
+            steps = "; ".join(
+                f"{i + 1}) {step.description}"
+                for i, step in enumerate(record.plan.steps)
+            )
+            lines.append(
+                f'- Objective: "{record.objective}" '
+                f"(outcome: {record.outcome}) — Steps: {steps}"
+            )
+        return "\n".join(lines)
+
+    async def _build_similar_plans_block(self, objective: str) -> str:
+        """Construit le bloc ``SIMILAR PLANS`` via ``recall`` — D34.2-04.
+
+        Dégradation silencieuse : toute exception de ``recall`` est
+        logguée en warning et le bloc devient vide.
+        """
+        if self._memory is None or self._recall_k == 0:
+            return ""
+        try:
+            records = await self._memory.recall(objective, k=self._recall_k)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning(
+                "procedural recall failed, continuing without similar plans: %s",
+                exc,
+            )
+            return ""
+        return self._render_similar_plans(records)
+
     def _build_revision_prompt(
         self,
         plan: Plan,
@@ -276,7 +350,7 @@ class AutonomousPlanner:
     # Prompt construction
     # ------------------------------------------------------------------
 
-    def _build_prompt(
+    async def _build_prompt(
         self, objective: str, summary: ProjectSummary
     ) -> str:
         """Render the planning prompt for ``objective``.
@@ -286,17 +360,21 @@ class AutonomousPlanner:
                 deployment bug, not an LLM failure, but LLMError
                 keeps the failure at the same boundary.
         """
+        similar_plans_block = await self._build_similar_plans_block(objective)
+
         rendered = self._prompt_manager.render(
             _PROMPT_NAME,
             OBJECTIVE=objective,
             PROJECT_SUMMARY=render_markdown(summary),
             MAX_STEPS=str(MAX_PLAN_STEPS),
             SCHEMA=_PLAN_SCHEMA,
+            SIMILAR_PLANS_BLOCK=similar_plans_block,
         )
         if rendered.startswith("[TEMPLATE NOT FOUND:"):
             raise LLMError(
                 f"Planning prompt '{_PROMPT_NAME}' is missing: {rendered}"
             )
+
         return rendered
 
     # ------------------------------------------------------------------
