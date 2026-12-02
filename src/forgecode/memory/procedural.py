@@ -54,7 +54,7 @@ import hashlib
 import json
 import logging
 from pathlib import Path
-from typing import Literal
+from typing import Literal, Any
 
 from forgecode.core.embedding import SentenceEmbedder
 from forgecode.memory.plan_record import (
@@ -277,40 +277,48 @@ class ProceduralMemory:
             ne retient aucun record.
 
         Raises:
-            ValueError: si ``k < 1``.
+            ValueError: si ``objective`` est vide ou ``k < 1``.
             ProceduralMemoryError: si l'embedding ou la recherche échoue.
         """
+        self._validate_recall_args(objective, k)
+        vector = self._embed_recall_query(objective)
+        over_fetch = k if outcome is None else k * 3
+        records = self._search_and_rebuild(vector, over_fetch)
+        return self._filter_and_truncate(records, outcome, k)
 
+    @staticmethod
+    def _validate_recall_args(objective: str, k: int) -> None:
+        """Valide les arguments de ``recall`` (D34.2-02)."""
         if not objective or not objective.strip():
             raise ValueError("objective must be non-empty")
-
         if k < 1:
             raise ValueError(f"k must be >= 1, got {k!r}")
 
+    def _embed_recall_query(self, objective: str) -> Any:
+        """Embed l'objectif de requête (D3). Lève ``ProceduralMemoryError``."""
         try:
             vectors = self._embedder.embed([objective])
         except Exception as exc:
             raise ProceduralMemoryError(
                 f"failed to embed recall query: {exc}"
             ) from exc
-
         if vectors.shape[0] != 1:
             raise ProceduralMemoryError(
-                f"embedder returned {vectors.shape[0]} vectors, "
-                f"expected 1"
+                f"embedder returned {vectors.shape[0]} vectors, expected 1"
             )
+        return vectors[0]
 
-        # D34.2-02 : sur-échantillonne **uniquement** si un filtre est
-        # actif (sinon `top_k=k` strictement, rétrocompat 34.1). Absorbe
-        # aussi les records corrompus (D41).
-        over_fetch = k if outcome is None else k * 3
+    def _search_and_rebuild(
+        self, vector: Any, over_fetch: int
+    ) -> list[PlanRecord]:
+        """Cherche ``over_fetch`` hits et reconstruit les ``PlanRecord``.
 
-        # D34.2-07 : `VectorStore` expose `search`, pas `query` — la
-        # version précédente (`self._store.query`) levait `AttributeError`
-        # en prod ; les tests passaient car le fake du bloc 7 expose
-        # `query` (duck typing non vérifié par Pylance).
+        Skip les records corrompus (D41) et incrémente
+        ``_corrupted_count``. D34.2-07 : utilise ``VectorStore.search``
+        (pas ``.query``).
+        """
         try:
-            hits = self._store.search(vectors[0], top_k=over_fetch)
+            hits = self._store.search(vector, top_k=over_fetch)
         except Exception as exc:
             raise ProceduralMemoryError(
                 f"failed to search procedural store: {exc}"
@@ -319,7 +327,9 @@ class ProceduralMemory:
         records: list[PlanRecord] = []
         for hit in hits:
             try:
-                record = self._record_from_metadata(hit.id, hit.metadata)
+                records.append(
+                    self._record_from_metadata(hit.id, hit.metadata)
+                )
             except PlanRecordError as exc:
                 self._corrupted_count += 1
                 _logger.warning(
@@ -327,13 +337,21 @@ class ProceduralMemory:
                     hit.id,
                     exc,
                 )
-                continue
-            records.append(record)
+        return records
 
-        # D34.2-02 : filtre `outcome` après reconstruction, avant troncature.
+    @staticmethod
+    def _filter_and_truncate(
+        records: list[PlanRecord],
+        outcome: Outcome | None,
+        k: int,
+    ) -> list[PlanRecord]:
+        """Applique le filtre ``outcome`` puis tronque à ``k``.
+
+        D34.2-02 : filtre **après** reconstruction, **avant** troncature
+        (sinon ``k`` serait imprévisible).
+        """
         if outcome is not None:
             records = [r for r in records if r.outcome == outcome]
-
         return records[:k]
 
     async def get(self, record_id: str) -> PlanRecord | None:

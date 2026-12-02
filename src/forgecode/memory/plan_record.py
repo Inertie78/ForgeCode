@@ -85,17 +85,26 @@ class PlanRecord:
     failure_reason: str = ""
 
     def __post_init__(self) -> None:
+        """Valide les invariants (D30, D32, D34, D38, D41)."""
         if not self.objective or not self.objective.strip():
             raise PlanRecordError("objective must be non-empty")
+        self._validate_text_field("project_fingerprint", self.project_fingerprint)
+        self._validate_text_field("timestamp", self.timestamp)
         if self.outcome not in ("success", "failure"):
             raise PlanRecordError(
-                f"outcome must be 'success' or 'failure', "
-                f"got {self.outcome!r}"
+                f"outcome must be 'success' or 'failure', got {self.outcome!r}"
             )
-        if not self.project_fingerprint:
-            raise PlanRecordError("project_fingerprint must be non-empty")
-        if not self.timestamp:
-            raise PlanRecordError("timestamp must be non-empty")
+        self._validate_outcome_consistency()
+        self._validate_files_touched()
+
+    @staticmethod
+    def _validate_text_field(name: str, value: str) -> None:
+        """Valide qu'un champ texte est non-vide."""
+        if not value:
+            raise PlanRecordError(f"{name} must be non-empty")
+
+    def _validate_outcome_consistency(self) -> None:
+        """Valide la cohérence ``outcome`` ↔ ``failure_reason`` (D30)."""
         if self.outcome == "failure" and not self.failure_reason:
             raise PlanRecordError(
                 "failure_reason must be non-empty when outcome='failure'"
@@ -104,12 +113,14 @@ class PlanRecord:
             raise PlanRecordError(
                 "failure_reason must be empty when outcome='success'"
             )
+
+    def _validate_files_touched(self) -> None:
+        """Valide chaque chemin de ``files_touched`` (D38)."""
         for i, path in enumerate(self.files_touched):
             if not isinstance(path, str) or not path:
                 raise PlanRecordError(
                     f"files_touched[{i}] must be a non-empty string"
                 )
-
     @property
     def record_id(self) -> str:
         """Identifiant déterministe (D35), dérivé du contenu."""

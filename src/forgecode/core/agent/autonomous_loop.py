@@ -196,71 +196,60 @@ class AutonomousLoop:
             indique si l'objectif a été atteint ; ``escalation_reason``
             indique pourquoi sinon.
         """
-        if not objective or not objective.strip():
-            raise ValueError("objective must be a non-empty string")
-        if not workspace.is_dir():
-            raise ValueError(f"workspace is not a directory: {workspace}")
-
+        self._validate_run_args(objective, workspace)
         logger.info(
             "🤖 [AutonomousLoop] start objective=%r budget=%s",
             objective[:80],
             self._budget,
         )
+        ctx = self._orchestrator.build_autonomous_context(objective)
+        return await self._loop_body(objective, workspace, ctx)
 
+    @staticmethod
+    def _validate_run_args(objective: str, workspace: Path) -> None:
+        """Valide les arguments de ``run``."""
+        if not objective or not objective.strip():
+            raise ValueError("objective must be a non-empty string")
+        if not workspace.is_dir():
+            raise ValueError(f"workspace is not a directory: {workspace}")
+
+    async def _loop_body(
+        self,
+        objective: str,
+        workspace: Path,
+        ctx: Any,
+    ) -> LoopResult:
+        """Corps de la boucle, isolé pour réduire la complexité de ``run``."""
         start = time.monotonic()
         plan_history: list[Plan] = []
         evaluation_history: list[EvaluationResult] = []
         tokens_used = 0
         final_satisfied = False
         escalation_reason = ""
-
-        ctx = self._orchestrator.build_autonomous_context(objective)
+        iteration = 0
 
         for iteration in range(1, self._budget.max_iterations + 1):
             meta = new_meta()
-
-            logger.debug(
-                "🤖 [AutonomousLoop] iteration=%d/%d",
-                iteration,
-                self._budget.max_iterations,
+            plan, evaluation = await self._run_single_iteration(
+                ctx, iteration, meta
             )
-
-            # 1. UN essai de plan (bridge-level, contrat stable)
-            status, _value = await run_iteration(
-                self._orchestrator, ctx, iteration, meta
+            plan_history, evaluation_history = self._append_history(
+                plan, evaluation, plan_history, evaluation_history
             )
-            logger.debug("🔀 [AutonomousLoop] bridge status=%s", status)
-
-            # 2. Extraire plan + évaluation (D34.1-02)
-            plan = meta.get("plan")
-            evaluation = meta.get("evaluation")
-            if isinstance(plan, Plan):
-                plan_history.append(plan)
-            if isinstance(evaluation, EvaluationResult):
-                evaluation_history.append(evaluation)
-
-            # 3. Compter les tokens (D34.1-03)
             tokens_used += self._count_tokens(meta)
 
-            # 4. Escalade plan-level → objective-level (D34.1-07)
             bridge_escalation = meta.get("escalation")
             if bridge_escalation:
-                escalation_reason = (
-                    bridge_escalation.get("reason") or "bridge_escalation"
-                )
-                logger.warning(
-                    "🚨 [AutonomousLoop] bridge escalated: %s",
-                    escalation_reason,
+                escalation_reason = self._bridge_escalation_reason(
+                    bridge_escalation
                 )
                 break
 
-            # 5. Succès sémantique → mémoriser (D34.1-06)
             if evaluation is not None and evaluation.satisfied:
                 final_satisfied = True
-                if plan is not None:
-                    await self._remember_success(
-                        objective, plan, evaluation, workspace
-                    )
+                await self._maybe_remember(
+                    objective, plan, evaluation, workspace
+                )
                 logger.info(
                     "✅ [AutonomousLoop] satisfied at iteration=%d "
                     "(confidence=%.2f)",
@@ -269,22 +258,9 @@ class AutonomousLoop:
                 )
                 break
 
-            # 6. Budget (D34.1-05)
-            elapsed = time.monotonic() - start
-            if not self._should_continue(
-                iteration=iteration,
-                elapsed_seconds=elapsed,
-                tokens_used=tokens_used,
-            ):
-                escalation_reason = self._budget_reason(
-                    iteration=iteration,
-                    elapsed_seconds=elapsed,
-                    tokens_used=tokens_used,
-                )
-                logger.warning(
-                    "⏱️ [AutonomousLoop] budget exhausted: %s",
-                    escalation_reason,
-                )
+            reason = self._check_budget(iteration, start, tokens_used)
+            if reason is not None:
+                escalation_reason = reason
                 break
 
         return LoopResult(
@@ -295,6 +271,86 @@ class AutonomousLoop:
             evaluation_history=tuple(evaluation_history),
             escalation_reason=escalation_reason,
         )
+
+    async def _run_single_iteration(
+        self, ctx: Any, iteration: int, meta: dict[str, Any]
+    ) -> tuple[Plan | None, EvaluationResult | None]:
+        """Exécute une itération bridge-level et extrait plan/évaluation (D34.1-02)."""
+        logger.debug(
+            "🤖 [AutonomousLoop] iteration=%d/%d",
+            iteration,
+            self._budget.max_iterations,
+        )
+        status, _value = await run_iteration(
+            self._orchestrator, ctx, iteration, meta
+        )
+        logger.debug("🔀 [AutonomousLoop] bridge status=%s", status)
+        plan = meta.get("plan")
+        evaluation = meta.get("evaluation")
+        return (
+            plan if isinstance(plan, Plan) else None,
+            evaluation if isinstance(evaluation, EvaluationResult) else None,
+        )
+
+    @staticmethod
+    def _append_history(
+        plan: Plan | None,
+        evaluation: EvaluationResult | None,
+        plan_history: list[Plan],
+        evaluation_history: list[EvaluationResult],
+    ) -> tuple[list[Plan], list[EvaluationResult]]:
+        """Ajoute plan/évaluation aux historiques si présents."""
+        if plan is not None:
+            plan_history.append(plan)
+        if evaluation is not None:
+            evaluation_history.append(evaluation)
+        return plan_history, evaluation_history
+
+    @staticmethod
+    def _bridge_escalation_reason(bridge_escalation: dict[str, Any]) -> str:
+        """Extrait la raison d'escalade du bridge (D34.1-07)."""
+        reason = bridge_escalation.get("reason") or "bridge_escalation"
+        logger.warning(
+            "🚨 [AutonomousLoop] bridge escalated: %s", reason
+        )
+        return reason
+
+    async def _maybe_remember(
+        self,
+        objective: str,
+        plan: Plan | None,
+        evaluation: EvaluationResult,
+        workspace: Path,
+    ) -> None:
+        """Mémorise le succès si un plan est présent (D34.1-06)."""
+        if plan is not None:
+            await self._remember_success(
+                objective, plan, evaluation, workspace
+            )
+
+    def _check_budget(
+        self,
+        iteration: int,
+        start: float,
+        tokens_used: int,
+    ) -> str | None:
+        """Retourne la raison d'escalade si budget épuisé, ``None`` sinon."""
+        elapsed = time.monotonic() - start
+        if self._should_continue(
+            iteration=iteration,
+            elapsed_seconds=elapsed,
+            tokens_used=tokens_used,
+        ):
+            return None
+        reason = self._budget_reason(
+            iteration=iteration,
+            elapsed_seconds=elapsed,
+            tokens_used=tokens_used,
+        )
+        logger.warning(
+            "⏱️ [AutonomousLoop] budget exhausted: %s", reason
+        )
+        return reason
 
     # ------------------------------------------------------------------
     # Budget guard (pure, testable)
