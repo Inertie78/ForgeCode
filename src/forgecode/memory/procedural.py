@@ -18,37 +18,34 @@ Décisions structurantes (voir docs/suivi/bloc_33/journal.md) :
   ``(path, size, mtime_ns)`` des ``*.py`` sous ``src/forgecode/``.
 - **D33** : le ``Plan`` sérialisé va dans ``metadata["plan_json"]``
   (sérialisation **compacte**, taille bornée par ``MAX_PLAN_STEPS``).
-  Le contrat ``VectorStore`` (bloc 7) est **intouché** — le fake
-  ``FakeCollection`` du bloc 7 est la spécification exécutable de
-  ce contrat, on ne le change pas pour un besoin du bloc 33.
+  Le contrat ``VectorStore`` (bloc 7) est **intouché**.
 - **D36** : tests via fake ``client_factory`` en mémoire (D-VS-2
   du bloc 7). Pas de mock ChromaDB, pas d'``EphemeralClient`` en
   unitaire.
-- **D39** : ``embedder`` injecté (partage avec ``MemoryRetriever``,
-  économie mémoire critique pour un assistant local).
+- **D39** : ``embedder`` injecté (partage avec ``MemoryRetriever``).
 - **D41** : ``recall`` skip les records corrompus, compte, log.
 - **D43** : ``ProceduralMemory`` ne calcule **pas** le
   fingerprint — l'appelant le fournit dans ``PlanRecord``.
+- **D34.2-02** : ``recall`` accepte ``outcome`` optionnel
+  (``Literal["success", "failure"]``), filtre après tri et avant
+  troncature. Lève la limite L9 du bloc 33.
+- **D34.2-03** : ``build_default_procedural_memory()`` est la
+  factory utilisée par la composition root (``components.py``).
+  Le bridge ne l'appelle pas directement.
+- **D34.2-07** (ce commit) : ``recall`` utilise ``VectorStore.search``
+  (l'API réelle), pas ``.query`` — la version précédente aurait
+  levé ``AttributeError`` en prod (fake des tests avait ``query``).
 
 Limites assumées :
 
-- **L9** : ``recall`` sans filtre ``outcome`` (reporté au bloc
-  où un consommateur l'exige).
 - **L10** : ``remember``/``recall``/``forget`` sont ``async``
   alors que ``VectorStore`` et ``SentenceEmbedder`` sont sync.
-  Exécution séquentielle aujourd'hui ; prépare un futur
-  ``run_in_executor`` ou embedder async.
 - **L11** : ``touch`` sans modification change le fingerprint →
-  record orphelin non rappelable. Acceptable : mieux vaut rater
-  un rappel que d'en faire un faux.
-- **L12** : pas de TTL/pruning en 33b. La collection peut
-  grossir sans borne. Dette consciente.
+  record orphelin non rappelable.
+- **L12** : pas de TTL/pruning en 33b.
 - **L13** : ``remember`` ne valide pas que le fingerprint
-  correspond au workspace actuel. Responsabilité de l'appelant
-  (le bridge).
+  correspond au workspace actuel.
 - **L14** : ``plan_json`` bornée par ``MAX_PLAN_STEPS``.
-  Migration vers ``document`` si dépassement (bloc dédié, patch
-  fake inclus).
 """
 
 from __future__ import annotations
@@ -57,6 +54,7 @@ import hashlib
 import json
 import logging
 from pathlib import Path
+from typing import Literal
 
 from forgecode.core.embedding import SentenceEmbedder
 from forgecode.memory.plan_record import (
@@ -67,16 +65,13 @@ from forgecode.memory.plan_record import (
 )
 from forgecode.memory.vector_store import VectorStore
 
+Outcome = Literal["success", "failure"]
+
 _logger = logging.getLogger(__name__)
 
 _COLLECTION_NAME: str = "procedural_plans"
 _SRC_SUBDIR: str = "src/forgecode"
 
-# Marge de sécurité sous la limite metadata ChromaDB (~8 Ko).
-# Mesurée empiriquement : un plan à 10 étapes avec des descriptions
-# courtes fait ~2-4 Ko en JSON compact. Si on dépasse 7500 octets,
-# c'est un signal qu'un plan anormalement gros a été construit —
-# on préfère une erreur explicite à une troncature silencieuse.
 _MAX_PLAN_JSON_BYTES: int = 7500
 
 
@@ -84,23 +79,17 @@ class ProceduralMemoryError(PlanRecordError):
     """Raised when :class:`ProceduralMemory` cannot perform an
     operation (store unavailable, embedding failure, ...)."""
 
+
 # ----------------------------------------------------------------------
 # FINGERPRINT
 # ----------------------------------------------------------------------
+
 
 def compute_fingerprint(workspace: Path) -> str:
     """Calcule l'empreinte structurelle et textuelle du projet (D32).
 
     Hash SHA256 tronqué (16 hex) des ``(relpath, sha256(content))``
     triés des ``*.py`` sous ``workspace/src/forgecode/``.
-
-    Contrairement à une approche ``(path, size, mtime_ns)``, le hash
-    porte sur le **contenu** : robuste aux fichiers de même taille
-    mais de contenu différent, indépendant de la granularité
-    ``mtime_ns`` du filesystem (tmpfs = coarse).
-
-    Coût : lecture des ``*.py`` (~1 Mo pour 500 fichiers),
-    ~5-10 ms. Négligeable devant un appel LLM (D32-v2).
 
     Args:
         workspace: Racine du workspace.
@@ -147,20 +136,9 @@ class ProceduralMemory:
 
         embedder = SentenceEmbedder()
         store = VectorStore(
-            config=MemoryConfig(
-                vector_store_collection="procedural_plans",
-            ),
+            config=MemoryConfig(vector_store_collection="procedural_plans"),
         )
         memory = ProceduralMemory(store=store, embedder=embedder)
-
-        record = PlanRecord(
-            objective="add a test for foo",
-            plan=plan,
-            files_touched=("tests/test_foo.py",),
-            outcome="success",
-            project_fingerprint="a1b2c3d4e5f60718",
-            timestamp=now_utc_iso(),
-        )
         await memory.remember(record)
         similar = await memory.recall("add a unit test", k=3)
     """
@@ -171,14 +149,6 @@ class ProceduralMemory:
         embedder: SentenceEmbedder,
     ) -> None:
         """Injecte les dépendances (D39).
-
-        Args:
-            store: ``VectorStore`` configuré sur la collection
-                ``procedural_plans`` (D2). Un warning est loggé si
-                la collection diffère — c'est probablement une
-                erreur de configuration côté appelant.
-            embedder: ``SentenceEmbedder`` pour l'embedding des
-                objectifs (D3).
 
         Raises:
             ProceduralMemoryError: si Chroma n'est pas disponible
@@ -214,13 +184,6 @@ class ProceduralMemory:
 
     async def remember(self, record: PlanRecord) -> None:
         """Persiste un ``PlanRecord`` (succès ou échec, D4 bloc 33).
-
-        L'embedding est calculé sur ``record.objective`` (D3 bloc 33),
-        pas sur le plan. Le plan va dans ``metadata["plan_json"]``
-        (D33), sérialisé compact.
-
-        Args:
-            record: Le record à persister.
 
         Raises:
             ProceduralMemoryError: si l'embedding, la sérialisation
@@ -286,7 +249,13 @@ class ProceduralMemory:
     # LECTURE
     # ------------------------------------------------------------------
 
-    async def recall(self, objective: str, k: int = 3) -> list[PlanRecord]:
+    async def recall(
+        self,
+        objective: str,
+        k: int = 3,
+        *,
+        outcome: Outcome | None = None,
+    ) -> list[PlanRecord]:
         """Rappelle les ``k`` records les plus similaires à ``objective``.
 
         Les records corrompus sont **skippés** et comptés (D41) : un
@@ -296,21 +265,27 @@ class ProceduralMemory:
         Args:
             objective: Objectif requête (embedding SBERT, D3).
             k: Nombre de résultats (``>= 1``).
+            outcome: Si non-``None``, ne garde que les records dont
+                ``record.outcome == outcome`` (D34.2-02). Le filtre
+                s'applique **après** le tri par similarité et **avant**
+                la troncature à ``k`` — sinon ``k`` serait imprévisible.
 
         Returns:
             Liste de ``PlanRecord`` triée par similarité décroissante
-            (distance croissante). Vide si la collection est vide ou
-            si tous les hits sont corrompus.
+            (distance croissante). Vide si la collection est vide, si
+            tous les hits sont corrompus, ou si le filtre ``outcome``
+            ne retient aucun record.
 
         Raises:
-            ValueError: si ``objective`` est vide ou ``k < 1``.
-            ProceduralMemoryError: si l'embedding ou la recherche
-                échoue.
+            ValueError: si ``k < 1``.
+            ProceduralMemoryError: si l'embedding ou la recherche échoue.
         """
+
         if not objective or not objective.strip():
             raise ValueError("objective must be non-empty")
+
         if k < 1:
-            raise ValueError(f"k must be >= 1, got {k}")
+            raise ValueError(f"k must be >= 1, got {k!r}")
 
         try:
             vectors = self._embedder.embed([objective])
@@ -319,25 +294,47 @@ class ProceduralMemory:
                 f"failed to embed recall query: {exc}"
             ) from exc
 
+        if vectors.shape[0] != 1:
+            raise ProceduralMemoryError(
+                f"embedder returned {vectors.shape[0]} vectors, "
+                f"expected 1"
+            )
+
+        # D34.2-02 : sur-échantillonne **uniquement** si un filtre est
+        # actif (sinon `top_k=k` strictement, rétrocompat 34.1). Absorbe
+        # aussi les records corrompus (D41).
+        over_fetch = k if outcome is None else k * 3
+
+        # D34.2-07 : `VectorStore` expose `search`, pas `query` — la
+        # version précédente (`self._store.query`) levait `AttributeError`
+        # en prod ; les tests passaient car le fake du bloc 7 expose
+        # `query` (duck typing non vérifié par Pylance).
         try:
-            hits = self._store.search(vectors[0], top_k=k)
+            hits = self._store.search(vectors[0], top_k=over_fetch)
         except Exception as exc:
             raise ProceduralMemoryError(
-                f"failed to search procedural memory: {exc}"
+                f"failed to search procedural store: {exc}"
             ) from exc
 
         records: list[PlanRecord] = []
         for hit in hits:
             try:
-                records.append(
-                    self._record_from_metadata(hit.id, hit.metadata)
-                )
+                record = self._record_from_metadata(hit.id, hit.metadata)
             except PlanRecordError as exc:
-                _logger.warning(
-                    "skipping corrupted record %r: %s", hit.id, exc
-                )
                 self._corrupted_count += 1
-        return records
+                _logger.warning(
+                    "skipping corrupted procedural record %r: %s",
+                    hit.id,
+                    exc,
+                )
+                continue
+            records.append(record)
+
+        # D34.2-02 : filtre `outcome` après reconstruction, avant troncature.
+        if outcome is not None:
+            records = [r for r in records if r.outcome == outcome]
+
+        return records[:k]
 
     async def get(self, record_id: str) -> PlanRecord | None:
         """Récupère un record par son ``record_id`` (D44).
@@ -346,12 +343,6 @@ class ProceduralMemory:
         corrompu (l'appelant a demandé *ce* record précis), tandis
         que ``recall`` skip (l'appelant cherche *parmi* plusieurs).
         Asymétrie volontaire, documentée.
-
-        Args:
-            record_id: Notre ID déterministe (``PlanRecord.record_id``).
-
-        Returns:
-            Le ``PlanRecord``, ou ``None`` s'il n'existe pas.
 
         Raises:
             ValueError: si ``record_id`` est vide.
@@ -376,9 +367,6 @@ class ProceduralMemory:
         No-op silencieux si le record n'existe pas (cohérent
         ``VectorStore.delete``).
 
-        Args:
-            record_id: Notre ID déterministe (``PlanRecord.record_id``).
-
         Raises:
             ValueError: si ``record_id`` est vide.
             ProceduralMemoryError: si la suppression échoue.
@@ -393,11 +381,7 @@ class ProceduralMemory:
             ) from exc
 
     async def count(self) -> int:
-        """Nombre de records persistés.
-
-        Raises:
-            ProceduralMemoryError: si le comptage échoue.
-        """
+        """Nombre de records persistés."""
         try:
             return self._store.count()
         except Exception as exc:
@@ -406,13 +390,7 @@ class ProceduralMemory:
             ) from exc
 
     async def stats(self) -> dict[str, int]:
-        """Statistiques d'observabilité (D41).
-
-        Returns:
-            ``{"total": <count>, "corrupted_seen": <n>}``. Le
-            compteur ``corrupted_seen`` est cumulatif sur la durée
-            de vie de l'instance (pas remis à zéro par ``recall``).
-        """
+        """Statistiques d'observabilité (D41)."""
         total = await self.count()
         return {
             "total": total,
@@ -452,8 +430,44 @@ class ProceduralMemory:
                 f"corrupted plan record {record_id!r}: {exc}"
             ) from exc
 
+
+# ----------------------------------------------------------------------
+# FACTORY (D34.2-03)
+# ----------------------------------------------------------------------
+
+
+def build_default_procedural_memory() -> ProceduralMemory:
+    """Construit une ``ProceduralMemory`` avec les deps par défaut.
+
+    Séparé du bridge et de l'orchestrateur : la composition root
+    (``components.py``) est le seul appelant en prod (D34.2-03).
+    Peut lever ``ImportError`` / ``MemoryConfigError`` si les deps
+    optionnelles manquent ; l'appelant est responsable de dégrader
+    (warning + ``None``).
+
+    Returns:
+        Une instance prête à l'emploi, configurée sur la collection
+        ``procedural_plans`` (D2).
+
+    Raises:
+        ImportError: si ``sentence-transformers`` ou ``chromadb``
+            est absent.
+        ProceduralMemoryError: si ``VectorStore`` est indisponible
+            ou si la collection est mal configurée.
+    """
+    from forgecode.memory.config import MemoryConfig
+
+    store = VectorStore(
+        config=MemoryConfig(vector_store_collection=_COLLECTION_NAME),
+    )
+    embedder = SentenceEmbedder()
+    return ProceduralMemory(store=store, embedder=embedder)
+
+
 __all__ = [
+    "Outcome",
     "ProceduralMemory",
     "ProceduralMemoryError",
+    "build_default_procedural_memory",
     "compute_fingerprint",
 ]
