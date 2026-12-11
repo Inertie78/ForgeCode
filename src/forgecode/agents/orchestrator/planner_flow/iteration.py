@@ -31,6 +31,12 @@ from .read_injection import inject_reads_before_edits
 from .review_injection import ensure_review_step, plan_has_analysis_step
 from .logging import log_template as _log
 
+from forgecode.core.events.payloads import (
+    PatchProposed,
+    StepCompleted,
+    StepStarted,
+)
+from forgecode.core.events.typed import emit_typed
 
 # Type alias for the ``(status, result)`` pair returned by
 # ``run_iteration`` and produced by the helpers below.
@@ -165,13 +171,43 @@ async def _execute_iteration(
     plan: dict[str, Any],
     meta: dict[str, Any],
 ) -> tuple[str, Any]:
-    """Execute the prepared plan and return ``(status, result)``.
+    """Execute the prepared plan and return ``(status, result)``."""
+    # Émission StepStarted pour chaque step du plan (granularité plan-level).
+    # Pour une granularité par-step réelle, il faudrait instrumenter
+    # execute_plan lui-même (Phase A.2).
+    for idx, step in enumerate(plan.get("steps", []) or []):
+        await emit_typed(
+            StepStarted(
+                step_id=idx,
+                step_type=str(step.get("type", "")),
+                tool=str(step.get("tool", "")),
+                description=str(step.get("description", "")),
+            ),
+            getattr(orch, "event_bus", None),
+        )
 
-    ``status`` is ``"return"`` or ``"retry"`` (as produced by
-    :func:`handle_execution_result`); ``result`` is meaningful only
-    when ``status == "return"``.
-    """
     result, meta_exec = await _execute_and_merge(orch, ctx, plan, meta)
+
+    success = bool(meta_exec.get("approved") or meta_exec.get("success"))
+    await emit_typed(
+        StepCompleted(
+            step_id=-1,
+            success=success,
+            output_summary=str(meta_exec.get("summary", ""))[:500],
+        ),
+        getattr(orch, "event_bus", None),
+    )
+
+    patch = meta_exec.get("patch") or meta_exec.get("diff")
+    if isinstance(patch, dict):
+        await emit_typed(
+            PatchProposed(
+                path=str(patch.get("path", "")),
+                diff_summary=str(patch.get("summary", ""))[:500],
+            ),
+            getattr(orch, "event_bus", None),
+        )
+
     return handle_execution_result(result, meta_exec, ctx, meta)
 
 

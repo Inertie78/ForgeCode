@@ -1,18 +1,21 @@
 # core/agent/__init__.py
+"""Core agent — AutonomousLoop, Budget, LoopResult."""
 
-"""Agent loop package — boucle agent complète (bloc 34).
+from __future__ import annotations
 
-Ce module expose les composants de la boucle agent de haut niveau :
-``AutonomousLoop`` (orchestrateur objective-level), ``Budget`` (limites
-anti-boucle-infinie) et ``LoopResult`` (résultat immuable).
+from typing import TYPE_CHECKING
 
-Voir : ``docs/suivi/bloc_34/chantier_1.md``
-"""
+from forgecode.core.agent.types import Budget, LoopResult
 
-from forgecode.core.agent.autonomous_loop import (
-    AutonomousLoop,
-    Budget,
-    LoopResult,
-)
+if TYPE_CHECKING:
+    from forgecode.core.agent.autonomous_loop import AutonomousLoop
 
 __all__ = ["AutonomousLoop", "Budget", "LoopResult"]
+
+
+def __getattr__(name: str):
+    """Lazy import d'AutonomousLoop pour casser l'import circulaire."""
+    if name == "AutonomousLoop":
+        from forgecode.core.agent.autonomous_loop import AutonomousLoop
+        return AutonomousLoop
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

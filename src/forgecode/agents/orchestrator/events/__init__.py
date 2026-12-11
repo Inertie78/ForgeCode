@@ -1,7 +1,10 @@
 # agents/orchestrator/events/__init__.py
 
-"""Package events — bus d'événements de l'orchestrateur."""
+from forgecode.agents.orchestrator.events.bus import (
+    AgentEvent,
+    AgentEventBus,
+    LoopListener,
+    StringListener,
+)
 
-from .bus import AgentEvent, AgentEventBus, EventKind
-
-__all__ = ["AgentEvent", "AgentEventBus", "EventKind"]
+__all__ = ["AgentEvent", "AgentEventBus", "StringListener", "LoopListener"]

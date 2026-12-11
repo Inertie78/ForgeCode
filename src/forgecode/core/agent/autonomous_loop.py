@@ -14,9 +14,11 @@ via ``run_iteration``, et n'ajoute que ce qui manque à ce dernier :
 4. une **escalade objective-level** distincte de l'escalade
    plan-level du bridge.
 
-Cette séparation préserve la rétrocompatibilité stricte : ``flow.py``
-reste l'entrée de l'ancien chemin, ``AutonomousLoop`` est l'entrée du
-nouveau. Les deux consomment ``run_iteration`` (contrat stable).
+Les types ``Budget`` et ``LoopResult`` vivent dans
+``core/agent/types.py`` (feuille) pour casser un import circulaire
+avec ``core/events/payloads.py``. Ils sont réexportés ici pour
+rétrocompatibilité (``from forgecode.core.agent.autonomous_loop
+import Budget`` continue de fonctionner).
 
 Voir D34.1-01..10 dans ``docs/suivi/bloc_34/journal.md``.
 """
@@ -24,12 +26,21 @@ Voir D34.1-01..10 dans ``docs/suivi/bloc_34/journal.md``.
 from __future__ import annotations
 
 import time
-from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 from forgecode.agents.orchestrator.metadata import new_meta
 from forgecode.agents.orchestrator.planner_flow.iteration import run_iteration
+from forgecode.core.agent.types import Budget, LoopResult
+from forgecode.core.events.payloads import (
+    EvaluationCompleted,
+    LoopCompleted,
+    LoopEscalated,
+    LoopStarted,
+    MemoryRemembered,
+    PlanGenerated,
+)
+from forgecode.core.events.typed import emit_typed
 from forgecode.core.logger import LoggerManager
 from forgecode.core.planning.autonomous_planner import AutonomousPlanner
 from forgecode.core.planning.evaluation import EvaluationResult
@@ -58,85 +69,6 @@ logger = LoggerManager.get_logger(__name__)
 # C'est une estimation standard (~±20 % de précision), suffisante pour
 # un budget anti-boucle-infinie.
 _CHARS_PER_TOKEN = 4
-
-
-# ---------------------------------------------------------------------------
-# Budget
-# ---------------------------------------------------------------------------
-
-
-@dataclass(frozen=True)
-class Budget:
-    """Limites anti-boucle-infinie pour :class:`AutonomousLoop`.
-
-    Les trois limites sont **conjointes** : la première atteinte
-    arrête la boucle. Ce sont des **bornes supérieures**, pas des
-    objectifs — la boucle peut terminer avant.
-
-    Attributes:
-        max_iterations: Nombre maximum d'itérations objective-level.
-            Une itération = un essai de plan complet (avec ses
-            révisions internes gérées par le bridge).
-        max_seconds: Durée maximale en secondes (horloge murale,
-            mesurée via ``time.monotonic``).
-        max_tokens: Nombre maximum de tokens LLM consommés. Compté
-            exactement si le bridge expose ``usage``, estimé sinon
-            (D34.1-03).
-    """
-
-    max_iterations: int = 10
-    max_seconds: int = 600
-    max_tokens: int = 100_000
-
-    def __post_init__(self) -> None:
-        """Valide les invariants du budget."""
-        if self.max_iterations < 1:
-            raise ValueError(
-                f"max_iterations must be >= 1, got {self.max_iterations}"
-            )
-        if self.max_seconds < 1:
-            raise ValueError(
-                f"max_seconds must be >= 1, got {self.max_seconds}"
-            )
-        if self.max_tokens < 1:
-            raise ValueError(
-                f"max_tokens must be >= 1, got {self.max_tokens}"
-            )
-
-
-# ---------------------------------------------------------------------------
-# LoopResult
-# ---------------------------------------------------------------------------
-
-
-@dataclass(frozen=True)
-class LoopResult:
-    """Résultat immuable d'une exécution d':class:`AutonomousLoop`.
-
-    Attributes:
-        objective: L'objectif initial, verbatim.
-        iterations: Nombre d'itérations réellement effectuées
-            (peut être < ``budget.max_iterations`` si la boucle
-            a terminé plus tôt).
-        final_satisfied: ``True`` si une itération a produit un
-            verdict ``satisfied=True``, ``False`` sinon.
-        plan_history: Plans produits, dans l'ordre. Tuple pour
-            l'immuabilité (D34.1-04).
-        evaluation_history: Verdicts produits, dans l'ordre. Même
-            longueur que ``plan_history`` sauf si une itération
-            a échoué avant l'évaluation.
-        escalation_reason: Raison de l'escalade si
-            ``final_satisfied=False``. Chaîne vide si satisfait.
-    """
-
-    objective: str
-    iterations: int
-    final_satisfied: bool
-    plan_history: tuple[Plan, ...] = field(default_factory=tuple)
-    evaluation_history: tuple[EvaluationResult, ...] = field(
-        default_factory=tuple
-    )
-    escalation_reason: str = ""
 
 
 # ---------------------------------------------------------------------------
@@ -228,6 +160,11 @@ class AutonomousLoop:
         escalation_reason = ""
         iteration = 0
 
+        await emit_typed(
+            LoopStarted(objective=objective, budget=self._budget),
+            getattr(self._orchestrator, "event_bus", None),
+        )
+
         for iteration in range(1, self._budget.max_iterations + 1):
             meta = new_meta()
             plan, evaluation = await self._run_single_iteration(
@@ -261,9 +198,13 @@ class AutonomousLoop:
             reason = self._check_budget(iteration, start, tokens_used)
             if reason is not None:
                 escalation_reason = reason
+                await emit_typed(
+                    LoopEscalated(reason=reason, iterations=iteration),
+                    getattr(self._orchestrator, "event_bus", None),
+                )
                 break
 
-        return LoopResult(
+        result = LoopResult(
             objective=objective,
             iterations=iteration,
             final_satisfied=final_satisfied,
@@ -271,6 +212,11 @@ class AutonomousLoop:
             evaluation_history=tuple(evaluation_history),
             escalation_reason=escalation_reason,
         )
+        await emit_typed(
+            LoopCompleted(result=result),
+            getattr(self._orchestrator, "event_bus", None),
+        )
+        return result
 
     async def _run_single_iteration(
         self, ctx: Any, iteration: int, meta: dict[str, Any]
@@ -287,10 +233,23 @@ class AutonomousLoop:
         logger.debug("🔀 [AutonomousLoop] bridge status=%s", status)
         plan = meta.get("plan")
         evaluation = meta.get("evaluation")
-        return (
-            plan if isinstance(plan, Plan) else None,
-            evaluation if isinstance(evaluation, EvaluationResult) else None,
-        )
+        plan_ok = plan if isinstance(plan, Plan) else None
+        eval_ok = evaluation if isinstance(evaluation, EvaluationResult) else None
+        if plan_ok is not None:
+            await emit_typed(
+                PlanGenerated(plan=plan_ok, iteration=iteration),
+                getattr(self._orchestrator, "event_bus", None),
+            )
+        if eval_ok is not None:
+            await emit_typed(
+                EvaluationCompleted(
+                    satisfied=eval_ok.satisfied,
+                    reason=getattr(eval_ok, "reason", "") or "",
+                    confidence=eval_ok.confidence,
+                ),
+                getattr(self._orchestrator, "event_bus", None),
+            )
+        return plan_ok, eval_ok
 
     @staticmethod
     def _append_history(
@@ -458,17 +417,6 @@ class AutonomousLoop:
         (D34.1-06). Mémoriser un échec polluerait ``recall`` (D40)
         avec des plans qui ne marchent pas.
 
-        Construit un :class:`PlanRecord` complet (D34.1-08) :
-        - ``objective`` : verbatim
-        - ``plan`` : le plan exécuté
-        - ``files_touched`` : tous les fichiers touchés par les
-          steps (union dédupliquée, ordre stable)
-        - ``outcome`` : ``"success"`` (D34.1-06 : succès uniquement)
-        - ``project_fingerprint`` : calculé via
-          ``compute_fingerprint(workspace)`` (D43 : l'appelant
-          calcule, pas ``ProceduralMemory``)
-        - ``timestamp`` : ISO 8601 UTC via ``now_utc_iso()`` (D34)
-
         Les erreurs de mémoire sont **absorbées** : un échec de
         ``remember`` ne doit **jamais** faire échouer la boucle.
         """
@@ -495,26 +443,23 @@ class AutonomousLoop:
                 objective[:60],
                 fingerprint,
             )
+            await emit_typed(
+                MemoryRemembered(
+                    record_id=record.record_id, objective=objective
+                ),
+                getattr(self._orchestrator, "event_bus", None),
+            )
         except ProceduralMemoryError as exc:
-            # Erreur métier attendue (fingerprint impossible,
-            # plan_json trop gros, store indisponible...).
-            # Non-fatal : la boucle a réussi, on ne la casse pas.
             logger.warning(
                 "🧠 [AutonomousLoop] memory.remember failed "
                 "(non-fatal): %s",
                 exc,
             )
         except PlanRecordError as exc:
-            # Erreur de construction du PlanRecord (timestamp
-            # invalide, etc.). C'est un bug — on loggue en
-            # exception pour le voir dans les tests.
             logger.exception(
                 "🧠 [AutonomousLoop] invalid PlanRecord (bug?): %s", exc
             )
         except Exception as exc:  # noqa: BLE001
-            # Défense en profondeur : aucune exception mémoire ne
-            # doit remonter. Si la signature de ``remember`` change,
-            # on veut le voir dans les logs, pas dans la boucle.
             logger.exception(
                 "🧠 [AutonomousLoop] unexpected memory error: %s", exc
             )
