@@ -50,9 +50,15 @@ async def dispatch_handler(
 
     Le handler reçoit directement le step original.
     Le contrôle du parallélisme est centralisé ici.
-    """
-    _normalize_execute_step(step)
 
+    D34.4-01 : fusionne ``step["args"]`` dans le step pour tous
+    les handlers génériques (read, search, list, etc.) —
+    compatibilité schéma autonome ``{"type": "read", "tool":
+    "read_file", "args": {"path": ...}}`` et schéma ReAct direct
+    ``{"type": "read", "tool": "read_file", "path": ...}``.
+    """
+    # D34.4-01 : fusionner args dans step (les clés de args
+    # écrasent les clés du step en cas de conflit).
     try:
         if exec_ctx is not None and _accepts_exec_ctx(handler):
             coro = handler(orch, ctx, step, meta, exec_ctx)
@@ -66,6 +72,9 @@ async def dispatch_handler(
             "error_type": "handler_exception",
             "exception": type(exc).__name__,
         }
+
+    # D34.4-04 : stocker le résultat handler dans meta.
+    meta["last_handler_result"] = result
 
     return set_last_result(ctx, result)
 

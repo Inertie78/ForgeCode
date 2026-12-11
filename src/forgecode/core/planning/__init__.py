@@ -8,10 +8,13 @@ Public API:
 - ``PlanError``: raised when a plan is structurally invalid.
 - ``MAX_PLAN_STEPS``: hard cap on plan size.
 - ``validate_plan``: structural validation of a plan.
-- ``AutonomousPlanner``: transforms an objective into a ``Plan``.
+
+Note D34.3 : ``AutonomousPlanner`` n'est **pas** ré-exporté ici pour
+éviter un import circulaire (``autonomous_planner`` → ``plan_record``
+→ ``planning.plan`` → ``planning/__init__``). Importer directement
+depuis ``forgecode.core.planning.autonomous_planner``.
 """
 
-from forgecode.core.planning.autonomous_planner import AutonomousPlanner
 from forgecode.core.planning.plan import (
     MAX_PLAN_STEPS,
     Plan,
@@ -21,7 +24,6 @@ from forgecode.core.planning.plan import (
 )
 
 __all__ = [
-    "AutonomousPlanner",
     "MAX_PLAN_STEPS",
     "Plan",
     "PlanError",

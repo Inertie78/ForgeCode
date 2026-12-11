@@ -70,16 +70,20 @@ _PLAN_SCHEMA = """\
   "steps": [
     {
       "id": <unique integer>,
+      "type": "analysis | edit | read | search | list | ast_edit | test | review | command | execute | finish",
+      "tool": "<nom exact du tool : write_file, edit_file, read_file, run_tests, apply_patch, etc.>",
       "description": "<one imperative sentence>",
       "files": ["<workspace-relative path>", ...],
       "symbols": ["<function or class name>", ...],
       "depends_on": [<step id>, ...],
-      "success_criteria": "<how a human would verify success>"
+      "success_criteria": "<how a human would verify success>",
+      "<tool_arg_1>": "<value>",
+      "<tool_arg_2>": "<value>",
+      ...
     }
   ]
 }
 """
-
 
 class AutonomousPlanner:
     """Produce a :class:`Plan` from an objective using an LLM.
@@ -100,6 +104,7 @@ class AutonomousPlanner:
         *,
         memory: ProceduralMemory | None = None,
         recall_k: int = 3,
+        allow_unknown_files: bool = False,  # D34.3-08
     ) -> None:
         """Initialise le planner.
 
@@ -126,6 +131,7 @@ class AutonomousPlanner:
 
         self._memory = memory
         self._recall_k = recall_k
+        self._allow_unknown_files = allow_unknown_files
 
     # ------------------------------------------------------------------
     # Public API
@@ -165,9 +171,16 @@ class AutonomousPlanner:
             raise LLMError("LLM returned an empty response")
 
         plan = self._parse_llm_response(response.text)
-        plan = self._target_files(plan, summary)
-        # validate_plan est déjà appelé dans plan_from_dict ; on
-        # revalide ici car _target_files peut modifier les steps.
+        # D34.4-01 : _target_files filtre les fichiers inconnus de
+        # l'indexeur, sauf si allow_unknown_files=True (objectifs
+        # hors workspace, ex: /tmp/hello.txt).
+        if not self._allow_unknown_files:
+            plan = self._target_files(plan, summary)
+        else:
+            logger.info(
+                "AutonomousPlanner: _target_files skipped "
+                "(allow_unknown_files=True)"
+            )
         validate_plan(plan)
 
         logger.debug(
@@ -390,6 +403,8 @@ class AutonomousPlanner:
                 if it has the right shape but violates plan
                 invariants (missing required fields, invalid types).
         """
+        import pathlib
+        pathlib.Path("/tmp/forgecode_llm_raw.txt").write_text(raw, encoding="utf-8")
         try:
             data = json.loads(raw)
         except json.JSONDecodeError as exc:
@@ -541,32 +556,11 @@ class AutonomousPlanner:
     def _target_files(plan: Plan, summary: ProjectSummary) -> Plan:
         """Filter step ``files`` against the project's known files.
 
-        The planner does **not** do semantic matching (symbol →
-        file). ``ProjectSummary`` does not expose per-file symbols,
-        so any symbol-to-file mapping would be guesswork. Instead
-        we do a defensive filter: drop files the LLM proposed that
-        are not present in the internal dependency graph. This
-        catches hallucinations without inventing a targeting
-        algorithm.
-
-        If **every** step ends up with an empty ``files`` list and
-        the plan claims ``is_complete=True``, the plan is downgraded
-        to ``is_complete=False`` — the LLM hallucinated all paths
-        and we refuse to execute.
-
-        Args:
-            plan: The plan produced by the LLM.
-            summary: The project summary used for the prompt.
-
-        Returns:
-            A new :class:`Plan` with filtered ``files`` and, if
-            needed, ``is_complete`` downgraded.
+        D34.4-01 : préserve ``type``, ``tool``, ``args`` lors de la
+        reconstruction des ``PlanStep`` (contrat planner → executor).
         """
         known_files = _known_files_from_summary(summary)
         if not known_files:
-            # No graph at all (e.g. empty workspace). Do not
-            # downgrade — the LLM had nothing to anchor to and
-            # we cannot validate anything either way.
             return plan
 
         filtered_steps: list[PlanStep] = []
@@ -578,6 +572,9 @@ class AutonomousPlanner:
             filtered_steps.append(
                 PlanStep(
                     id=step.id,
+                    type=step.type,
+                    tool=step.tool,
+                    args=step.args,
                     description=step.description,
                     files=kept,
                     symbols=step.symbols,

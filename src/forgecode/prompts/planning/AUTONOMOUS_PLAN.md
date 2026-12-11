@@ -115,37 +115,32 @@ HARD CONSTRAINTS — ANY violation = invalid plan:
 FEW-SHOT EXAMPLES
 ═══════════════════════════════════════════════════════════════
 
-### Example 1 — Simple, complete plan
+### Example 1 — Simple, complete plan (write_file)
 
-OBJECTIVE: "Add a `--verbose` flag to the `forgecode doctor`
-command."
+OBJECTIVE: "Create a file /tmp/hello.txt with content 'hello world'."
 
-PROJECT SUMMARY (excerpt): `src/forgecode/cli/commands/doctor.py`,
-function `doctor`.
+PROJECT SUMMARY (excerpt): empty workspace.
 
 Output:
-{"objective": "Add a `--verbose` flag to the `forgecode doctor` command.", "rationale": "Single-file change: add the flag to the command declaration and use it to gate extra output.", "is_complete": true, "steps": [{"id": 0, "description": "Add `--verbose` option to the `doctor` command and use it to print extra diagnostic info.", "files": ["src/forgecode/cli/commands/doctor.py"], "symbols": ["doctor"], "depends_on": [], "success_criteria": "`forgecode doctor --verbose` shows extra lines; `forgecode doctor` output is unchanged."}]}
+{"objective": "Create a file /tmp/hello.txt with content 'hello world'.", "rationale": "Single atomic step: write the file.", "is_complete": true, "steps": [{"id": 0, "type": "edit", "tool": "write_file", "args": {"path": "/tmp/hello.txt", "content": "hello world"}, "description": "Create the file /tmp/hello.txt with content 'hello world'.", "files": ["/tmp/hello.txt"], "symbols": [], "depends_on": [], "success_criteria": "The file /tmp/hello.txt exists and contains 'hello world'."}]}
 
-### Example 2 — Multi-step, dependency DAG
+### Example 2 — Multi-step with tests (write_file + run_tests)
 
-OBJECTIVE: "Add an `export` subcommand that writes the current
-project summary to a JSON file."
+OBJECTIVE: "Add a `--verbose` flag to the `doctor` command, with tests."
 
-PROJECT SUMMARY (excerpt): `src/forgecode/cli/app.py`,
-`src/forgecode/cli/commands/summary.py`, function
-`build_project_summary`.
+PROJECT SUMMARY (excerpt): `src/forgecode/cli/commands/doctor.py`, function `doctor`.
 
 Output:
-{"objective": "Add an `export` subcommand that writes the current project summary to a JSON file.", "rationale": "Three steps: (a) a pure serialization helper, (b) the CLI command wiring, (c) the tests. Step (b) depends on (a), step (c) depends on (b).", "is_complete": true, "steps": [{"id": 0, "description": "Add a `summary_to_json(summary: ProjectSummary) -> str` helper in `cli/commands/summary.py`.", "files": ["src/forgecode/cli/commands/summary.py"], "symbols": ["summary_to_json"], "depends_on": [], "success_criteria": "The helper exists and returns deterministic JSON for a given summary."}, {"id": 1, "description": "Register a new `export` subcommand in `cli/app.py` that calls the helper and writes the result to `--output` (default stdout).", "files": ["src/forgecode/cli/app.py"], "symbols": ["app"], "depends_on": [0], "success_criteria": "`forgecode export --output out.json` creates a valid JSON file."}, {"id": 2, "description": "Add tests for the new subcommand and the helper.", "files": ["tests/cli/commands/test_summary.py"], "symbols": [], "depends_on": [0, 1], "success_criteria": "`pytest tests/cli/commands/test_summary.py` passes and covers both the helper and the CLI wiring."}]}
+{"objective": "Add a `--verbose` flag to the `doctor` command, with tests.", "rationale": "Two steps: (a) modify the doctor command, (b) run the tests.", "is_complete": true, "steps": [{"id": 0, "type": "edit", "tool": "write_file", "args": {"path": "src/forgecode/cli/commands/doctor.py", "content": "<full file content with --verbose added>"}, "description": "Add `--verbose` option to the `doctor` command.", "files": ["src/forgecode/cli/commands/doctor.py"], "symbols": ["doctor"], "depends_on": [], "success_criteria": "`forgecode doctor --verbose` shows extra lines."}, {"id": 1, "type": "test", "tool": "run_tests", "args": {"pattern": "tests/cli/commands/test_doctor.py"}, "description": "Run the doctor command tests.", "files": ["tests/cli/commands/test_doctor.py"], "symbols": [], "depends_on": [0], "success_criteria": "`pytest tests/cli/commands/test_doctor.py` passes."}]}
 
-### Example 3 — Objective is ambiguous → is_complete=false
+### Example 3 — ast_edit (rename symbol)
 
-OBJECTIVE: "Make the code faster."
+OBJECTIVE: "Rename function foo to bar in sample.py."
 
-PROJECT SUMMARY (excerpt): a large, mixed Python project.
+PROJECT SUMMARY (excerpt): `sample.py`.
 
 Output:
-{"objective": "Make the code faster.", "rationale": "The objective is ambiguous: no file, no function, no performance metric is named. Any plan would be a guess. Escalating to a human is safer than picking a random hotspot.", "is_complete": false, "steps": [{"id": 0, "description": "Ask the user to identify a specific module and a measurable performance target (e.g. `build_project_summary` must run in <200ms on the ForgeCode repo).", "files": [], "symbols": [], "depends_on": [], "success_criteria": "A concrete module and a numeric target are provided by the user."}]}
+{"objective": "Rename function foo to bar in sample.py.", "rationale": "Single AST edit.", "is_complete": true, "steps": [{"id": 0, "type": "ast_edit", "tool": "ast_edit", "args": {"path": "sample.py", "language": "python", "operation": "rename_symbol", "target": {"symbol": "foo", "new_name": "bar"}}, "description": "Rename function foo to bar.", "files": ["sample.py"], "symbols": ["foo"], "depends_on": [], "success_criteria": "`sample.py` contains `def bar(`."}]}
 
 ═══════════════════════════════════════════════════════════════
 FINAL REMINDER

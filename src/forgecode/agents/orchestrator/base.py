@@ -132,9 +132,9 @@ class AgentOrchestrator:
     ) -> Any:
         """Point d'entrée public pour :class:`AutonomousLoop` (D34.3-02).
 
-        Exécute la boucle agent complète (plan → act → evaluate × N).
-        Instancie le loop avec la config courante, exécute, retourne
-        le résultat immuable.
+        D34.3-05 : le LLM est résolu par le bridge (via
+        ``_resolve_planner_llm``), pas ici. Le planner passé à
+        ``AutonomousLoop`` est un legacy (D34.1-01 : non utilisé).
 
         Args:
             objective: L'objectif utilisateur, verbatim.
@@ -162,6 +162,7 @@ class AgentOrchestrator:
         if not workspace.is_dir():
             raise ValueError(f"workspace is not a directory: {workspace}")
 
+        # Planner legacy (non utilisé par le bridge, D34.1-01)
         planner = AutonomousPlanner(
             llm=self.config.llm,
             memory=self.components.procedural_memory,
@@ -170,7 +171,7 @@ class AgentOrchestrator:
 
         loop = AutonomousLoop(
             planner=planner,
-            evaluator=None,  # type: ignore[arg-type]  # D34.1-01
+            evaluator=None,  # type: ignore[arg-type]
             memory=self.components.procedural_memory,
             orchestrator=self,
             budget=budget or Budget(),

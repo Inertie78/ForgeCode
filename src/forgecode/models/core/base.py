@@ -56,8 +56,10 @@ class LLMConfig(BaseModel):
     n_batch: Optional[int] = None
     n_gpu_layers: Optional[int] = None
 
+    # 🆕 D34.3-07 : fenêtre de contexte (propagée à Ollama via options.num_ctx)
+    num_ctx: Optional[int] = None
+
     # 🆕 Format de réponse (JSON mode Ollama)
-    # Valeurs possibles : None (défaut) ou "json"
     response_format: Optional[str] = None
 
     # Extra

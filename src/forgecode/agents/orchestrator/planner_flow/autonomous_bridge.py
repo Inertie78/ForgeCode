@@ -31,8 +31,10 @@ Flow:
 
 from __future__ import annotations
 
+import json
+
 from pathlib import Path
-from typing import Any
+from typing import Any, TypeGuard
 
 from forgecode.core.exceptions import LLMError
 from forgecode.core.logger import LoggerManager
@@ -94,12 +96,13 @@ async def run_autonomous_iteration(
     """
 
     planner = AutonomousPlanner(
-        orch.llm,
+        _resolve_planner_llm(orch),
         memory=getattr(orch, "procedural_memory", None),
         recall_k=3,
+        allow_unknown_files=getattr(orch.config, "allow_unknown_files", False),
     )
 
-    evaluator = SemanticEvaluator(orch.llm)  # D25: one instance
+    evaluator = SemanticEvaluator(_resolve_planner_llm(orch)) # D25: one instance
     workspace = Path(orch.config.workspace_root)  # D24: computed once
     objective = getattr(ctx, "user_input", "") or ""
 
@@ -278,13 +281,15 @@ async def _semantic_gate(
 ) -> tuple[str | None, Any | None]:
     """Run the semantic evaluator on an ``approved`` execution.
 
-    Args:
-        evaluator: The (single) evaluator instance.
-        objective: The user's original request.
-        meta_exec: Execution metadata (``diff`` / ``patch`` read here).
-        workspace: Directory used to run extracted examples.
-        ctx: Agent context (for escalation message).
-        meta: Planner metadata (mutated on escalation).
+    D34.4-02 : si ``write_file`` a réussi (``last_result["success"]
+    == True`` avec un ``path``), on considère satisfait **sans**
+    appeler l'évaluateur. ``write_file`` ne produit pas de diff
+    (contrairement à ``edit_file``) — le diff vide est normal et
+    l'évaluateur le rejetterait à tort.
+
+    D34.4-05 : dans ce cas, on pose une ``EvaluationResult``
+    synthétique dans ``meta["evaluation"]`` pour qu'``AutonomousLoop``
+    s'arrête (il attend ``meta["evaluation"].satisfied == True``).
 
     Returns:
         ``(failure, escalation)``:
@@ -296,6 +301,30 @@ async def _semantic_gate(
           caller returns terminal escalation.
     """
     diff = extract_diff(meta_exec)
+
+    # D34.4-02/04/05 : write_file réussi = satisfait (pas de diff).
+    last_result = _extract_last_result(meta_exec, ctx, meta)
+    if _is_write_file_success(last_result):
+        written_path = last_result.get("path", "?")
+        logger.info(
+            "🤖 [AutonomousBridge] semantic gate: satisfied via "
+            "write_file success (path=%s)",
+            written_path,
+        )
+        # D34.4-05 : poser une évaluation synthétique pour
+        # AutonomousLoop (qui attend meta["evaluation"].satisfied
+        # pour s'arrêter). Sans ça, AutonomousLoop reboucle 8 fois.
+        from forgecode.core.planning.evaluation import EvaluationResult
+        meta["evaluation"] = EvaluationResult(
+            satisfied=True,
+            reasons=(
+                f"write_file succeeded: {written_path}",
+            ),
+            confidence=1.0,
+            examples_run=(),
+        )
+        return None, None
+
     try:
         verdict = await evaluator.evaluate(
             objective=objective,
@@ -336,6 +365,65 @@ async def _semantic_gate(
     return f"semantic evaluation rejected the plan: {reasons}", None
 
 
+def _extract_last_result(
+    meta_exec: dict[str, Any], ctx: Any, meta: dict[str, Any] | None = None
+) -> dict[str, Any] | None:
+    """Extrait le dernier résultat d'exécution (write_file / handler).
+
+    D34.4-04 : cherche dans ``meta_exec["last_edit_result"]`` (posé
+    par ``dispatch_edit``) puis ``meta_exec["last_handler_result"]``
+    (posé par ``dispatch_handler``), puis ``meta`` (si différent).
+    """
+    # 1. meta_exec (le dict que dispatch_edit a muté)
+    for source in (meta_exec, meta):
+        if source is None:
+            continue
+        for key in ("last_edit_result", "last_handler_result"):
+            raw = source.get(key)
+            if raw is not None:
+                parsed = _coerce_json_result(raw)
+                if parsed is not None:
+                    return parsed
+
+    # 2. Fallback : ctx.last_result
+    raw = getattr(ctx, "last_result", None)
+    return _coerce_json_result(raw)
+
+def _coerce_json_result(raw: Any) -> dict[str, Any] | None:
+    """Normalise un résultat (dict ou string JSON) en dict."""
+    if raw is None:
+        return None
+    if isinstance(raw, str):
+        try:
+            parsed = json.loads(raw)
+        except (json.JSONDecodeError, TypeError):
+            return None
+        return parsed if isinstance(parsed, dict) else None
+    if isinstance(raw, dict):
+        return raw
+    return None
+
+def _is_write_file_success(
+    last_result: dict[str, Any] | None,
+) -> TypeGuard[dict[str, Any]]:
+    """``True`` si ``last_result`` est un ``write_file`` réussi.
+
+    D34.4-02 : ``write_file`` ne produit pas de diff, mais
+    ``last_result["success"] == True`` avec un ``path`` valide
+    prouve que le fichier a été écrit.
+
+    D34.4-03 : ``TypeGuard`` permet à Pylance de savoir que
+    ``last_result`` est ``dict[str, Any]`` (non-None) dans le bloc
+    ``if _is_write_file_success(last_result):``, ce qui évite
+    l'erreur « get n'est pas un attribut connu de None ».
+    """
+    if not isinstance(last_result, dict):
+        return False
+    if last_result.get("success") is not True:
+        return False
+    path = last_result.get("path")
+    return isinstance(path, str) and bool(path)
+
 # ----------------------------------------------------------------------
 # Escalation helpers
 # ----------------------------------------------------------------------
@@ -374,3 +462,48 @@ def _invalid_meta(meta: dict[str, Any]) -> dict[str, Any]:
 def _short(value: Any, max_chars: int = 300) -> str:
     s = repr(value)
     return s if len(s) <= max_chars else f"{s[:max_chars]}…"
+
+
+def _resolve_planner_llm(orch: Any) -> Any:
+    """Résout le LLM pour le planner (D34.3-05).
+
+    Priorité :
+    1. ``orch.config.llm`` (explicite).
+    2. ``orch.config.model_manager`` → LazyLLM pour le rôle ``coding``.
+    3. ``orch.llm`` (legacy).
+
+    Raises:
+        ValueError: si aucun LLM ne peut être résolu.
+    """
+    config = getattr(orch, "config", None)
+    llm = getattr(config, "llm", None) if config is not None else None
+    if llm is not None:
+        return llm
+
+    model_manager = (
+        getattr(config, "model_manager", None) if config is not None else None
+    )
+
+    if model_manager is not None:
+        from forgecode.models.core.lazy_llm import LazyLLM
+
+        try:
+            role_config = model_manager.get_config_for_role("planner")
+            return LazyLLM(
+                role="planner",
+                manager=model_manager,
+                config=role_config,
+            )
+        except Exception as exc:  # noqa: BLE001
+            logger.warning(
+                "could not resolve LazyLLM for role 'planner': %s", exc
+            )
+
+    legacy = getattr(orch, "llm", None)
+    if legacy is not None:
+        return legacy
+
+    raise ValueError(
+        "autonomous_bridge cannot resolve LLM: "
+        "config.llm, config.model_manager, and orch.llm are all unavailable"
+    )

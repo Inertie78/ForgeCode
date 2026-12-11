@@ -472,6 +472,12 @@ class AutonomousLoop:
         Les erreurs de mémoire sont **absorbées** : un échec de
         ``remember`` ne doit **jamais** faire échouer la boucle.
         """
+        if self._memory is None:
+            logger.debug(
+                "🧠 [AutonomousLoop] no procedural memory, "
+                "skipping remember (D34.5-01)"
+            )
+            return
         try:
             fingerprint = compute_fingerprint(workspace)
             record = PlanRecord(

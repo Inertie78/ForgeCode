@@ -228,3 +228,20 @@ async def test_e2e_real_llm_semantic_gate() -> None:
     journal, D27 + L3).
     """
     pytest.skip("L3 e2e real-LLM gate — awaiting real-LLM pytest fixture")
+
+async def test_bridge_resolves_lazy_llm_from_model_manager(monkeypatch) -> None:
+    """D34.3-05 : bridge résout LazyLLM si config.llm=None."""
+    from forgecode.agents.orchestrator.planner_flow import autonomous_bridge as bridge_mod
+
+    fake_manager = MagicMock()
+    fake_manager.get_config_for_role.return_value = MagicMock()
+
+
+    with patch("forgecode.models.core.lazy_llm.LazyLLM") as lazy_cls:
+        lazy_cls.return_value = MagicMock()
+        llm = bridge_mod._resolve_planner_llm(
+            MagicMock(config=MagicMock(llm=None, model_manager=fake_manager))
+        )
+    assert llm is lazy_cls.return_value
+    # D34.4-01 : le bridge résout le rôle 'planner' (pas 'coding')
+    fake_manager.get_config_for_role.assert_called_once_with("planner")

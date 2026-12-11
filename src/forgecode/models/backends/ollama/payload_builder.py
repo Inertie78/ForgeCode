@@ -68,12 +68,21 @@ class OllamaPayloadBuilder:
 
     @staticmethod
     def _build_options(cfg: Any) -> dict[str, Any]:
-        """Construit le dict 'options' de base."""
-        return {
-            "temperature": cfg.temperature,
-            "num_predict": cfg.max_tokens,
-            "top_p": cfg.top_p,
+        """Construit le dict 'options' de base.
+
+        D34.3-07 : ``num_ctx`` est propagé s'il est défini dans la
+        config (Ollama a un défaut de 8192, souvent trop petit pour
+        les prompts ForgeCode à 17k+ tokens).
+        """
+        options: dict[str, Any] = {
+            "temperature": getattr(cfg, "temperature", 0.0),
+            "num_predict": getattr(cfg, "max_tokens", 2048),
+            "top_p": getattr(cfg, "top_p", 0.95),
         }
+        num_ctx = getattr(cfg, "num_ctx", None)
+        if num_ctx is not None:
+            options["num_ctx"] = int(num_ctx)
+        return options
 
     # ------------------------------------------------------------------
     # STOP TOKENS

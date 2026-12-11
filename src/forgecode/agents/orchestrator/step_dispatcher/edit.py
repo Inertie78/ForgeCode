@@ -31,8 +31,24 @@ async def dispatch_edit(
     qui ne doivent PAS rappeler `orch.run_controlled()`. Le
     sémaphore est déjà acquis ici (niveau dispatcher).
 
+    D34.4-01 : les arguments du tool (``path``, ``content``, etc.)
+    sont attendus **au niveau du step** par ``write_file``,
+    ``edit_file``, etc. Si le LLM a produit un sous-dict ``args``
+    (schéma autonome), on le fusionne au niveau racine pour
+    compatibilité. Les clés de ``args`` écrasent les clés du step
+    en cas de conflit.
+
     Voir la docstring de `StepDispatcher` pour la règle complète.
     """
+    # D34.4-01 : fusionner args dans step (compatibilité schéma
+    # autonome ``{"type": "edit", "tool": "write_file",
+    # "args": {"path": ...}}`` et schéma ReAct direct
+    # ``{"type": "edit", "tool": "write_file", "path": ...}``).
+    if isinstance(step.get("args"), dict):
+        merged = {**step, **step["args"]}
+        merged.pop("args", None)
+        step = merged
+
     # ------------------------------------------------------------------
     # EDIT
     # ------------------------------------------------------------------
@@ -48,6 +64,11 @@ async def dispatch_edit(
             "error_type": "edit_handler_exception",
             "exception": type(exc).__name__,
         }
+
+    # D34.4-04 : stocker le résultat EDIT dans meta (pas ctx, qui
+    # est écrasé par les steps suivants). _semantic_gate lit
+    # meta["last_edit_result"] pour détecter write_file réussi.
+    meta["last_edit_result"] = edit_result
 
     set_last_result(ctx, edit_result)
 

@@ -6,6 +6,9 @@ Commande ``forge chat`` — chat interactif ForgeCode.
 D34.3-03 : ajout des flags ``--autonomous`` (AutonomousLoop) et
 ``--recall`` (mémoire procédurale). Les deux sont opt-in, rétrocompat
 stricte avec l'existant.
+
+D34.4-01 : ajout du flag ``--allow-unknown-files`` (objectifs hors
+workspace, ex: ``/tmp/hello.txt``).
 """
 
 from __future__ import annotations
@@ -20,6 +23,9 @@ from forgecode.agents.orchestrator.config import OrchestratorConfig
 from forgecode.chat.runtime.chat_loop import interactive_chat
 from forgecode.core.config import get_settings
 from forgecode.core.logger import LoggerManager
+from forgecode.chat.runtime.chat_loop import _resolve_models_config
+from forgecode.memory.manager import MemoryManager
+from forgecode.models.core.bootstrap import load_models_from_config
 
 
 def _run_async(coro):
@@ -37,19 +43,38 @@ def _run_autonomous_once(
     objective: str,
     workspace: Path,
     enable_recall: bool,
+    allow_unknown_files: bool = False,
 ) -> None:
-    """Exécute `run_autonomous` en mode one-shot (D34.3-03)."""
+    """Exécute `run_autonomous` en mode one-shot (D34.3-03).
+
+    D34.4-01 : ``allow_unknown_files`` permet les objectifs ciblant
+    des fichiers hors workspace (ex: ``/tmp/hello.txt``).
+    """
     logger = LoggerManager.get_logger("forgecode.cli.chat")
     logger.info(
-        "🤖 [cli] autonomous run objective=%r recall=%s",
+        "🤖 [cli] autonomous run objective=%r recall=%s "
+        "allow_unknown_files=%s",
         objective[:80],
         enable_recall,
+        allow_unknown_files,
     )
 
+    # D34.3-05 : construire model_manager comme interactive_chat
+    models_config_path = _resolve_models_config()
+    logger.info("🔍 Loading models from %s", models_config_path)
+    model_manager = load_models_from_config(str(models_config_path))
+
+    # Memory manager (court-terme)
+    memory = MemoryManager().get_memory()
+
     config = OrchestratorConfig(
+        llm=None,  # D34.3-05 : LazyLLM par rôle via model_manager
+        model_manager=model_manager,
+        memory=memory,
         workspace_root=str(workspace),
         use_autonomous_planner=True,
         enable_procedural_memory=enable_recall,
+        allow_unknown_files=allow_unknown_files,
     )
     orch = AgentOrchestrator(config=config)
 
@@ -81,6 +106,14 @@ def chat(
         "--recall",
         help="Active le recall procédural (SBERT ~400 MB) — D34.3-03",
     ),
+    allow_unknown_files: bool = typer.Option(
+        False,
+        "--allow-unknown-files",
+        help=(
+            "Autorise les objectifs ciblant des fichiers hors workspace "
+            "(ex: /tmp/hello.txt) — D34.4-01"
+        ),
+    ),
     objective: str | None = typer.Option(
         None,
         "-p",
@@ -99,7 +132,12 @@ def chat(
         if resolved_objective is None:
             resolved_objective = typer.prompt("Objective")
         assert resolved_objective is not None  # narrowing pour Pylance
-        _run_autonomous_once(resolved_objective, Path.cwd(), recall)
+        _run_autonomous_once(
+            resolved_objective,
+            Path.cwd(),
+            recall,
+            allow_unknown_files=allow_unknown_files,
+        )
         return
 
     # Chemin ReAct existant (rétrocompat stricte)

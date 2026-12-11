@@ -52,6 +52,11 @@ class ModelLoader:
         if config.use_gpu is None:
             config.use_gpu = settings.get("use_gpu")
 
+        # D34.3-07 : défaut de contexte si non fourni par le JSON.
+        # 8192 = défaut Ollama (souvent trop petit pour ForgeCode).
+        if config.num_ctx is None:
+            config.num_ctx = settings.get("num_ctx", 8192)
+
     def _apply_backend_overrides(self, backend: str, config):
         if backend == "llama_cpp":
             self._apply_llama_cpp_overrides(config)

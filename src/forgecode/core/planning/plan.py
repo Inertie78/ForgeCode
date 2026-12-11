@@ -15,7 +15,7 @@ still mutable through that list.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from forgecode.core.exceptions import ForgeCodeError
@@ -49,6 +49,10 @@ class PlanStep:
     symbols: tuple[str, ...] = ()
     depends_on: tuple[int, ...] = ()
     success_criteria: str = ""
+    # D34.4-01 : champs exécutables (produits par le LLM)
+    type: str = "unknown"
+    tool: str | None = None
+    args: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -93,7 +97,6 @@ def validate_plan(plan: Plan) -> None:
     _check_unique_ids(plan)
     _check_dependencies(plan)
     _check_no_cycle(plan)
-
 
 # ----------------------------------------------------------------------
 # Individual checks
@@ -199,10 +202,14 @@ def _step_to_dict(step: PlanStep) -> dict[str, Any]:
     """Serialize a :class:`PlanStep` to a JSON-compatible ``dict``.
 
     Converts tuples to lists (JSON-compatible, D30-bis). ``depends_on``
-    (``tuple[int, ...]``) devient ``list[int]``.
+    (``tuple[int, ...]``) devient ``list[int]``. D34.4-01 : inclut
+    ``type``, ``tool``, ``args`` (contrat planner → executor).
     """
     return {
         "id": step.id,
+        "type": step.type,
+        "tool": step.tool,
+        "args": dict(step.args),
         "description": step.description,
         "files": list(step.files),
         "symbols": list(step.symbols),
@@ -307,11 +314,8 @@ def plan_from_dict(data: dict[str, Any]) -> Plan:
 def _step_from_dict(item: Any, idx: int) -> PlanStep:
     """Build a :class:`PlanStep` from a dict, validating types.
 
-    Private helper for :func:`plan_from_dict`. Kept module-level
-    (not a method) so that it can be imported by
-    :class:`AutonomousPlanner` without a circular dependency —
-    though in practice the planner should just call
-    :func:`plan_from_dict`.
+    Private helper for :func:`plan_from_dict`. D34.4-01 : parse
+    ``type``, ``tool``, ``args`` (contrat planner → executor).
     """
     if not isinstance(item, dict):
         raise PlanError(
@@ -333,8 +337,32 @@ def _step_from_dict(item: Any, idx: int) -> PlanStep:
             f"got {type(description).__name__}"
         )
 
+    raw_type = item.get("type", "unknown")
+    if not isinstance(raw_type, str) or not raw_type.strip():
+        raise PlanError(
+            f"plan.steps[{idx}].type must be a non-empty string, "
+            f"got {type(raw_type).__name__}"
+        )
+
+    raw_tool = item.get("tool")
+    if raw_tool is not None and not isinstance(raw_tool, str):
+        raise PlanError(
+            f"plan.steps[{idx}].tool must be a string or null, "
+            f"got {type(raw_tool).__name__}"
+        )
+
+    raw_args = item.get("args", {})
+    if not isinstance(raw_args, dict):
+        raise PlanError(
+            f"plan.steps[{idx}].args must be an object, "
+            f"got {type(raw_args).__name__}"
+        )
+
     return PlanStep(
         id=raw_id,
+        type=raw_type,
+        tool=raw_tool,
+        args=raw_args,
         description=description,
         files=_coerce_str_tuple(
             item.get("files", ()), f"plan.steps[{idx}].files"

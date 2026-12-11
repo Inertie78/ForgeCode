@@ -61,6 +61,10 @@ def build_models(data: dict[str, Any]) -> ModelManager:
             model_name=model_name,
             temperature=model_data.get("temperature", 0.2),
             max_tokens=model_data.get("max_tokens", 512),
+            # D34.3-07 : fenêtre de contexte (Ollama options.num_ctx).
+            # Priorité au JSON (models.json), sinon défaut via
+            # ModelLoader._apply_ollama_overrides (settings.json).
+            num_ctx=model_data.get("num_ctx"),
             # Champs llama.cpp : priorité à extra (models.json),
             # fallback settings.json appliqué plus tard par ModelLoader.
             n_threads=extra.get("n_threads"),

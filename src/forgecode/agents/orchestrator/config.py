@@ -41,6 +41,11 @@ class OrchestratorConfig:
     # True : run_iteration délègue à autonomous_bridge.
     use_autonomous_planner: bool = False
 
+    # D34.3-08 : autorise les objectifs ciblant des fichiers hors
+    # workspace (ex: `/tmp/hello.txt`, tests externes). False par
+    # défaut — garde-fou anti-hallucination actif.
+    allow_unknown_files: bool = False
+
     def as_dict(self) -> dict[str, Any]:
         """Expose la config sous forme de dict (pour tests)."""
         return {
