@@ -53,7 +53,7 @@ DEFAULT_THRESHOLD = 0.7
 # Modèles communs aux deux backends (même modèle, même quantization)
 OLLAMA_MODEL_NAME = "llama3.1:8b"
 LLAMA_CPP_MODEL_PATH = (
-    "/home/inertie/models/gguf/Llama-3.1-8B-Instruct-Q4_K_M.gguf"
+    "/media/inertie/weights/models/gguf/Llama-3.1-8B-Instruct-Q4_K_M.gguf"
 )
 
 # Variantes n_gpu_layers pour llama.cpp

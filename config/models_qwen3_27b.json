@@ -103,7 +103,7 @@
             "max_tokens": 512,
             "extra": {
                 "description": "Llama 3.1 8B GGUF — reviewer GPU, contexte 32K.",
-                "model_path": "/home/inertie/models/gguf/Llama-3.1-8B-Instruct-Q4_K_M.gguf",
+                "model_path": "/media/inertie/weights/models/gguf/Llama-3.1-8B-Instruct-Q4_K_M.gguf",
                 "n_ctx": 8192,
                 "n_threads": 12,
                 "n_gpu_layers": -1,

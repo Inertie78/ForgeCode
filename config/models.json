@@ -3,18 +3,19 @@
     {
       "name": "planner_model",
       "backend": "ollama",
-      "model_name": "qwen2.5-coder:14b-instruct-q4_K_M",
+      "model_name": "qwen2.5-coder:7b-instruct",
       "role": "planner",
-      "tier": "heavy",
+      "tier": "core",
       "temperature": 0.0,
-      "max_tokens": 2048,
+      "num_ctx": 32768,
+      "max_tokens": 4096,
       "extra": {
-        "description": "Planner JSON — Qwen 2.5 Coder 14B",
+        "description": "Planner JSON — Qwen 2.5 Coder 7B (contexte 32k pour le prompt 17k).",
         "api_url": "http://localhost:11434",
         "response_format": "json",
         "tags": ["planner", "json"],
-        "heavy": true,
-        "notes": "Partagé avec coding_qwen14b et architect_qwen14b (dette technique assumée Phase 1)"
+        "heavy": false,
+        "notes": "D34.3-07 : 7B planner (contexte 32k). 32B reste pour le coding."
       }
     },
 
@@ -25,13 +26,14 @@
       "role": "coding",
       "tier": "heavy",
       "temperature": 0.0,
+      "num_ctx": 8192,
       "max_tokens": 8192,
       "extra": {
         "description": "Qwen 2.5 Coder 32B — modèle codeur principal (patches complets, fichiers longs, qualité pylint).",
         "api_url": "http://localhost:11434",
         "tags": ["coding", "reasoning"],
         "heavy": true,
-        "notes": "Upgradé de 14B à 32B (max_tokens 4096→8192) pour éviter les fragments et améliorer la qualité pylint. VRAM: ~19 GB."
+        "notes": "D34.3-07 : num_ctx 8192 (32k = OOM sur 24 GB VRAM). Le planner utilise le 7B (32k). VRAM: ~19 GB."
       }
     },
 
@@ -42,6 +44,7 @@
       "role": "reasoning",
       "tier": "heavy",
       "temperature": 0.2,
+      "num_ctx": 8192,
       "max_tokens": 2048,
       "extra": {
         "description": "DeepSeek R1 14B — meilleur modèle reasoning. Actif en scoring/fallback, non ciblé directement par un agent.",
@@ -59,6 +62,7 @@
       "role": "reasoning_light",
       "tier": "core",
       "temperature": 0.2,
+      "num_ctx": 8192,
       "max_tokens": 1024,
       "extra": {
         "description": "DeepSeek R1 7B — reasoning léger. Actif en scoring/fallback, non ciblé directement par un agent.",
@@ -76,6 +80,7 @@
       "role": "debugger",
       "tier": "heavy",
       "temperature": 0.2,
+      "num_ctx": 8192,
       "max_tokens": 2048,
       "extra": {
         "description": "DeepSeek R1 14B — debugger reasoning. Modèle dédié au DebuggerAgent.",
@@ -93,6 +98,7 @@
       "role": "analysis",
       "tier": "heavy",
       "temperature": 0.2,
+      "num_ctx": 8192,
       "max_tokens": 2048,
       "extra": {
         "description": "DeepSeek R1 14B — analyse de code et exploration de projet.",
@@ -112,9 +118,9 @@
       "temperature": 0.2,
       "max_tokens": 512,
       "extra": {
-        "description": "Llama 3.1 8B GGUF — reviewer GPU, contexte 32K. Partagé avec reviewer_strict.",
-        "model_path": "/home/inertie/models/gguf/Llama-3.1-8B-Instruct-Q4_K_M.gguf",
-        "n_ctx": 8192,
+        "description": "Llama 3.1 8B GGUF — reviewer GPU, contexte 16K. Partagé avec reviewer_strict.",
+        "model_path": "/media/inertie/weights/models/gguf/Llama-3.1-8B-Instruct-Q4_K_M.gguf",
+        "n_ctx": 16384,
         "n_threads": 12,
         "n_gpu_layers": -1,
         "tags": ["review", "analysis", "review_strict"],
@@ -129,6 +135,7 @@
       "role": "architect",
       "tier": "heavy",
       "temperature": 0.2,
+      "num_ctx": 16384,
       "max_tokens": 2048,
       "extra": {
         "description": "Qwen 2.5 Coder 14B — modèle optimal pour l'analyse de projet et l'architecture logicielle.",
@@ -145,6 +152,7 @@
       "role": "fallback",
       "tier": "ephemeral",
       "temperature": 0.1,
+      "num_ctx": 8192,
       "max_tokens": 256,
       "extra": {
         "description": "Qwen 3.5 9B — fallback léger et rapide.",

@@ -53,7 +53,7 @@ ollama pull nomic-embed-text           # ~300 Mo (embeddings)
 **Note** : le reviewer tourne en **llama.cpp** (pas Ollama) avec le GGUF :
 
 ```
-/home/inertie/models/gguf/Llama-3.1-8B-Instruct-Q4_K_M.gguf
+/media/inertie/weights/models/gguf/Llama-3.1-8B-Instruct-Q4_K_M.gguf
 ```
 
 ### Politique mono-instance

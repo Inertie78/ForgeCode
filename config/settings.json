@@ -22,6 +22,7 @@
   "ollama": {
     "host": "http://localhost:11434",
     "use_gpu": true,
+    "num_ctx": 8192,
 
     "timeouts": {
       "connect_s": 5.0,

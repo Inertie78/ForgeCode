@@ -26,7 +26,7 @@
       "max_tokens": 2048,
       "extra": {
         "description": "Qwen 2.5 Coder 7B GGUF — même modèle que models_7b.json",
-        "model_path": "/home/inertie/models/gguf/qwen2.5-coder-7b-instruct-q4_k_m.gguf",
+        "model_path": "/media/inertie/weights/models/gguf/qwen2.5-coder-7b-instruct-q4_k_m.gguf",
         "n_ctx": 8192,
         "n_threads": 12,
         "n_gpu_layers": -1,
@@ -104,7 +104,7 @@
       "max_tokens": 512,
       "extra": {
         "description": "Llama 3.1 8B GGUF — reviewer GPU",
-        "model_path": "/home/inertie/models/gguf/Llama-3.1-8B-Instruct-Q4_K_M.gguf",
+        "model_path": "/media/inertie/weights/models/gguf/Llama-3.1-8B-Instruct-Q4_K_M.gguf",
         "n_ctx": 8192,
         "n_threads": 12,
         "n_gpu_layers": -1,

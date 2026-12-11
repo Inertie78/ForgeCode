@@ -121,7 +121,7 @@ else
 fi
 
 # GGUF llama.cpp
-GGUF="/home/inertie/models/gguf/Llama-3.1-8B-Instruct-Q4_K_M.gguf"
+GGUF="/media/inertie/weights/models/gguf/Llama-3.1-8B-Instruct-Q4_K_M.gguf"
 if [[ -f "$GGUF" ]]; then
     log_ok "GGUF présent : $GGUF"
 else

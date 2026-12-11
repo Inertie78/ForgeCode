@@ -108,7 +108,7 @@ ollama pull phi3:medium             # ~7 Go    (fallback)
 ollama pull nomic-embed-text        # ~300 Mo
 
 # Le reviewer tourne en llama.cpp (pas Ollama) :
-# GGUF déjà présent : /home/inertie/models/gguf/Llama-3.1-8B-Instruct-Q4_K_M.gguf
+# GGUF déjà présent : /media/inertie/weights/models/gguf/Llama-3.1-8B-Instruct-Q4_K_M.gguf
 ```
 
 ### Vérification
