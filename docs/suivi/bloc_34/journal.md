@@ -240,3 +240,50 @@ avec ses propres compteurs. `flow.py` reste inchangé.
 | Tests ajoutés | 17 (4 recall + 2 factory + 4 components + 7 planner) |
 | Tests legacy adaptés | 2 (`test_integration_orchestrator.py`, `**_kw`) |
 | LOC ajoutées (approx.) | ~800 (sources + tests) |
+
+## Décisions 34.4
+
+### D34.4-01 — Steps exécutables dans `PlanStep`
+
+**Décision** : `PlanStep` gagne `type: str`, `tool: str | None`, `args: dict[str, Any]`.
+`_step_from_dict` et `_step_to_dict` parsent et sérialisent ces champs.
+`_PLAN_SCHEMA` expose `type` (dispatcher) + `tool` (ForgeCode) + `args`.
+
+### D34.4-02 — `write_file` réussi = satisfait
+
+**Décision** : dans `_semantic_gate`, si `last_result["success"] == True`
+avec un `path`, on considère satisfait **sans** appeler l'évaluateur
+(le diff vide est normal pour `write_file`).
+
+### D34.4-03 — `TypeGuard` sur `_is_write_file_success`
+
+**Décision** : `TypeGuard[dict[str, Any]]` pour que Pylance sache que
+`last_result` est non-None après le check.
+
+### D34.4-04 — `meta["last_edit_result"]` / `meta["last_handler_result"]`
+
+**Décision** : `dispatch_edit` et `dispatch_handler` stockent le résultat
+dans `meta` (stable), pas seulement dans `ctx.last_result` (écrasé).
+
+### D34.4-05 — `EvaluationResult` synthétique
+
+**Décision** : dans `_semantic_gate`, poser `meta["evaluation"]` avec
+`EvaluationResult(satisfied=True, ...)` pour qu'`AutonomousLoop` s'arrête.
+
+## Décisions 34.5
+
+### D34.5-01 — `_remember_success` gère `memory=None`
+
+**Décision** : `_remember_success` retourne silencieusement (DEBUG) si
+`self._memory is None`, au lieu de `AttributeError`.
+
+## Métriques 34.4 + 34.5
+
+| Métrique | Valeur |
+|----------|--------|
+| Commits | 2 (`427011a`, `72c1e82`) |
+| Fichiers modifiés | 40 (+481/−127) |
+| Tests | 3386 passed, 1 skipped |
+| Pre-commit | 7/7 |
+| Xenon | 0 bloc C |
+| Smoke test | `forge chat --autonomous --allow-unknown-files` → 1 itération, `final_satisfied=True` |
