@@ -75,6 +75,14 @@ memory = [
     "chromadb>=0.5",
 ]
 
+# --- TUI (prompt_toolkit) ---
+# Utilisé par forgecode/chat/tui/ (composer, Application, etc.).
+# Isolé dans un extra pour que les utilisateurs headless/CI qui ne
+# lancent pas la TUI n'aient pas à l'installer. ATTENTION : la CI
+# doit installer cet extra (voir workflow) sinon la collecte des
+# tests tests/chat/tui/ échoue avec ModuleNotFoundError.
+tui = ["prompt_toolkit>=3.0"]
+
 # --- Développement (tests, lint, type-check, build, coverage) ---
 #
 # pytest-forked n'est PAS une dépendance : --forked n'est utilisé
@@ -85,6 +93,10 @@ memory = [
 # pytest-gc-steward : force un gc.collect() tous les N tests
 # (voir --gc-every dans addopts). Voir commentaire détaillé dans
 # la section [tool.pytest.ini_options] ci-dessous.
+#
+# `prompt-toolkit` est répété ici (déjà dans l'extra [tui]) pour que
+# `pip install -e ".[dev]"` suffise à la CI, sans avoir à se souvenir
+# d'ajouter `[tui]`. La duplication est bénigne (pip dédoublonne).
 dev = [
     "pytest>=8",
     "pytest-asyncio",
@@ -99,6 +111,7 @@ dev = [
     "build",
     "twine",
     "pyright>=1.1",
+    "prompt-toolkit>=3.0",
 ]
 
 # --- Union de tous les extras (sauf dev) ---
@@ -113,6 +126,7 @@ all = [
     "nvidia-ml-py>=12.0.0",
     "sentence-transformers>=2.0",
     "rank-bm25>=0.2",
+    "prompt-toolkit>=3.0",
 ]
 
 # --- Entry points ---
