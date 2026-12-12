@@ -53,6 +53,14 @@ class FileCommands:
         if not objective:
             self.tui.append_rendered(render_system("usage: /run <objective>"))
             return
+        # Vérifie le mode courant
+        mode = self.tui.state.mode
+        if mode != "autonomous":
+            self.tui.append_rendered(render_system(
+                f"⚠️ /run n'est disponible qu'en mode autonomous "
+                f"(mode actuel : {mode}). Utilisez /mode autonomous."
+            ))
+            return
         if self._on_run is None:
             self.tui.append_rendered(render_system(
                 "run indisponible (callback non configuré)"

@@ -1,18 +1,6 @@
 # chat/tui/app.py
 
-"""Application TUI ForgeCode.
-
-Lance une interface prompt_toolkit scrollable, avec :
-  - transcript (panneau de messages)
-  - status bar (mode, budget, mémoire, follow)
-  - composer (saisie + slash-commands)
-  - banner fixe en haut
-
-Modes :
-  - ``tui_chat(workspace, mock=False)`` : point d'entrée prod
-  - ``python -m forgecode.chat.tui.app [--mock]`` : standalone
-"""
-
+"""Application TUI ForgeCode."""
 from __future__ import annotations
 
 import argparse
@@ -106,10 +94,6 @@ class ChatTUI:
 
         return kb
 
-    # ------------------------------------------------------------------
-    # Scroll / follow
-    # ------------------------------------------------------------------
-
     def _total_lines(self) -> int:
         return self.transcript.buffer.text.count("\n") + 1
 
@@ -141,10 +125,6 @@ class ChatTUI:
     def _scroll_to_bottom(self) -> None:
         self.transcript.window.vertical_scroll = self._max_scroll()
 
-    # ------------------------------------------------------------------
-    # Messages
-    # ------------------------------------------------------------------
-
     def append_rendered(self, ft: Any) -> None:
         if not self._first_block:
             self.transcript.append_ft(_separator())
@@ -157,11 +137,9 @@ class ChatTUI:
         self.app.invalidate()
 
     def _handle_submit(self, text: str) -> None:
-        """Key binding sync → crée une tâche async."""
         asyncio.create_task(self._process_input(text))
 
     async def _process_input(self, text: str) -> None:
-        """Traite l'entrée (async — peut await)."""
         if text.startswith("/"):
             await self.dispatcher.handle(text)
         else:
@@ -174,7 +152,6 @@ class ChatTUI:
             self.app.invalidate()
 
     async def _run_objective(self, objective: str) -> None:
-        """Lance un AutonomousLoop réel sur l'objective demandé."""
         if self._bus is None:
             self.append_rendered(render_system(
                 "(bus non initialisé — lancez via forge chat)"
@@ -186,10 +163,6 @@ class ChatTUI:
         except Exception as exc:  # noqa: BLE001
             self.append_rendered(render_system(f"run failed: {exc}"))
 
-
-# =============================================================================
-# tui_chat — point d'entrée réel
-# =============================================================================
 
 async def tui_chat(
     workspace_root: str = "workspace",
@@ -295,10 +268,6 @@ async def _run_real_loop(
         )
         return None
 
-
-# =============================================================================
-# Standalone main (dev)
-# =============================================================================
 
 def main() -> None:
     """Lance la TUI en standalone (développement)."""

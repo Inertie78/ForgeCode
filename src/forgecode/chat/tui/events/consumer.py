@@ -3,6 +3,7 @@
 """LoopConsumer — branche un AgentEventBus sur la TUI."""
 from __future__ import annotations
 
+import time
 from dataclasses import dataclass
 from typing import Any
 
@@ -47,6 +48,8 @@ class LoopConsumer:
         bus.subscribe_loop(LoopEventType.LOOP_COMPLETED, self._on_completed)
 
     def _on_started(self, data: dict) -> None:
+        self.tui.state.running = True
+        self.tui.state.run_started_at = time.monotonic()
         self.tui.append_rendered(render_system(
             f"🤖 run démarré : {data.get('objective', '')}"
         ))
@@ -96,6 +99,7 @@ class LoopConsumer:
         self.tui.append_rendered(render_memory(data.get("record_id", "?")))
 
     def _on_escalated(self, data: dict) -> None:
+        self.tui.state.running = False
         self.tui.append_rendered(render_escalated(
             data.get("reason", "?"),
             data.get("iterations", 0),
@@ -105,6 +109,8 @@ class LoopConsumer:
         from forgecode.core.agent.types import LoopResult
         from forgecode.core.planning.plan import plan_from_dict
         from forgecode.core.planning.evaluation import evaluation_from_dict
+
+        self.tui.state.running = False
 
         result_dict = data.get("result", {})
         try:

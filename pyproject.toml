@@ -259,7 +259,7 @@ disable = [
 # Pyright
 # ============================================================
 [tool.pyright]
-include = ["src"]
+include = ["src", "tests"]
 exclude = [
     "**/__pycache__",
     ".venv",

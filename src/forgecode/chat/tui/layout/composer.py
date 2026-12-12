@@ -1,6 +1,6 @@
 # chat/tui/layout/composer.py
 
-"""Panneau de saisie utilisateur."""
+"""Panneau de saisie utilisateur (avec autocomplétion)."""
 from __future__ import annotations
 
 from typing import Callable
@@ -10,12 +10,18 @@ from prompt_toolkit.layout import VSplit, Window
 from prompt_toolkit.layout.controls import BufferControl, FormattedTextControl
 from prompt_toolkit.layout.dimension import Dimension
 
+from forgecode.chat.tui.completion import SlashCompleter
+
 
 class ComposerWindow:
     """Panneau de saisie : « > » + Buffer + callback de soumission."""
 
     def __init__(self, on_submit: Callable[[str], None]) -> None:
-        self.buffer = Buffer(multiline=False)
+        self.buffer = Buffer(
+            multiline=False,
+            completer=SlashCompleter(),
+            complete_while_typing=True,
+        )
         self.control = BufferControl(buffer=self.buffer)
         self.prompt_window = Window(
             FormattedTextControl([("class:hint", "> ")]),
