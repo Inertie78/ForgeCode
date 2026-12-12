@@ -45,7 +45,7 @@ from forgecode.core.logger import LoggerManager
 from forgecode.core.planning.autonomous_planner import AutonomousPlanner
 from forgecode.core.planning.evaluation import EvaluationResult
 from forgecode.core.planning.plan import Plan
-from forgecode.core.planning.semantic_evaluator import SemanticEvaluator
+from forgecode.core.planning.evaluators import Evaluator
 from forgecode.memory.plan_record import (
     PlanRecord,
     PlanRecordError,
@@ -100,7 +100,7 @@ class AutonomousLoop:
     def __init__(
         self,
         planner: AutonomousPlanner,
-        evaluator: SemanticEvaluator,
+        evaluator: Evaluator,
         memory: ProceduralMemory,
         orchestrator: Any,
         budget: Budget,

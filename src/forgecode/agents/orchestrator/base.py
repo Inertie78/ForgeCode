@@ -194,6 +194,64 @@ class AgentOrchestrator:
 
         return await loop.run(objective, workspace)
 
+    async def run_auto(
+        self,
+        objective: str,
+        workspace: Path,
+        budget: Any = None,
+    ) -> Any:
+        """Boucle autonome SANS évaluateur sémantique (mode auto).
+
+        Diffère de :meth:`run_autonomous` par :
+        - pas de ``SemanticEvaluator`` (donc pas de révision sur verdict)
+        - s'arrête dès que l'exécution est approuvée
+
+        Utilise :class:`AutonomousLoop` avec un :class:`NullEvaluator`
+        (no-op) pour que le bridge s'exécute sans gate sémantique.
+
+        Args:
+            objective: L'objectif utilisateur, verbatim.
+            workspace: Racine du projet.
+            budget: Limites anti-boucle-infinie (``Budget``). ``None``
+                → ``Budget()`` par défaut.
+
+        Returns:
+            Un :class:`LoopResult` immuable.
+
+        Raises:
+            ValueError: si ``objective`` est vide ou ``workspace``
+                n'est pas un répertoire.
+        """
+        from forgecode.core.agent.autonomous_loop import (
+            AutonomousLoop,
+            Budget,
+        )
+        from forgecode.core.planning.autonomous_planner import (
+            AutonomousPlanner,
+        )
+        from forgecode.core.planning.evaluators import NullEvaluator
+
+        if not objective or not objective.strip():
+            raise ValueError("objective must be a non-empty string")
+        if not workspace.is_dir():
+            raise ValueError(f"workspace is not a directory: {workspace}")
+
+        planner = AutonomousPlanner(
+            llm=self.config.llm,
+            memory=self.components.procedural_memory,
+            recall_k=3,
+        )
+
+        loop = AutonomousLoop(
+            planner=planner,
+            evaluator=NullEvaluator(),  # ← pas d'évaluation sémantique
+            memory=self.components.procedural_memory,
+            orchestrator=self,
+            budget=budget or Budget(),
+        )
+
+        return await loop.run(objective, workspace)
+
     # ------------------------------------------------------------------
     # PROPRIÉTÉS (façade vers les composants)
     # ------------------------------------------------------------------
