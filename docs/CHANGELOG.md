@@ -15,6 +15,45 @@ et le projet adhère au [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [0.9.2] — 2026-12-12 — B.5.4 : `/run` multi-modes
+
+### Ajouté
+
+- **`/run` modes `react` et `auto`** :
+  - `run_react` : boucle ReAct headless avec budget et émission d'événements
+  - `run_auto` : boucle autonome sans gate sémantique (via `NullEvaluator`)
+  - `run_autonomous` : comportement historique (inchangé)
+  - Dispatch automatique dans `FileCommands.cmd_run` selon `tui.state.mode`
+
+- **`Evaluator` (Protocol)** : protocole commun aux évaluateurs
+  (`SemanticEvaluator` et `NullEvaluator`).
+- **`NullEvaluator`** : évaluateur no-op, retourne toujours `satisfied=True`.
+
+### Modifié
+
+- **`AgentOrchestrator`** :
+  - `react_loop` → `react_loop_events` (générateur) + wrapper rétrocompatible
+  - `AutonomousLoop.__init__` accepte `Evaluator` (au lieu de `SemanticEvaluator`)
+- **`FileCommands.cmd_run`** :
+  - Signature `on_run(objective)` → `on_run(objective, mode)`
+  - Suppression du garde-fou `mode != "autonomous"`
+- **`ChatTUI._run_objective`** :
+  - Signature `(objective)` → `(objective, mode="autonomous")`
+- **`_run_real_loop`** : dispatch selon `mode` (react/auto/autonomous)
+
+### Tests
+
+- **+4 tests** `test_run_react.py` (boucle ReAct, émission d'événements, budget)
+- **+10 tests** `test_file_cmds.py` (dispatch multi-modes)
+- **Rétrocompat** : 3482 → 3485+ tests, 0 régression
+
+### Dette fermée
+
+- **#36** : B.5.4 (`/run` modes `react` / `auto`) — ✅ résolue.
+
+---
+
+
 ## [0.9.1] — 2026-12-12 — Phase TUI
 
 ### Ajouté

@@ -11,7 +11,6 @@ Documentation des bugs connus et de la dette technique restante.
 | # | Description | Priorité | Effort |
 |---|---|---|---|
 | #34 | `async_conversion` échoue sur le 7b (limite modèle) | 🟢 | — |
-| #36 | B.5.4 : `/run` modes `react` / `auto` (seul `autonomous` supporté) | 🟡 | 5-9h |
 
 **Convention** : les dettes sont numérotées `#N`. Les extensions `-bis`, `-ter` désignent des sous-dettes non résolues lors du fix initial de `#N`.
 
@@ -27,6 +26,7 @@ Documentation des bugs connus et de la dette technique restante.
 | — | Tests commandes manquants (`model`, `file`, `memory`, `sandbox`) | ✅ Résolu | `a6c6d29` |
 | — | Contrat JSON non verrouillé (`to_dict`/`to_json`) | ✅ Résolu | `2ad4f97` |
 | — | `docs/TUI.md` absent | ✅ Résolu | `1ca18b6` |
+| #36 | B.5.4 : `/run` modes `react` / `auto` (seul `autonomous` supporté) | ✅ Résolu | `e5c1264` |
 
 **Détail** :
 - **CI `prompt_toolkit`** : extra `[tui]` ajouté à `pyproject.toml`, inclus
@@ -1243,16 +1243,10 @@ benchmarks/agentic/report/
 
 | Effort | Priorité | Dettes |
 |---|---|---|
-| 5-9h | 🟡 | **#36** (B.5.4 : `/run` react/auto) |
 | — | 🟢 | #34 (limite modèle async_conversion) |
 
-**Recommandation** :
-- **#36** (B.5.4) est la seule dette **fonctionnelle** ouverte. À planifier
-  dans une session dédiée (5-9h).
-- **#34** reste non bloquant (limite du modèle 7b sur `async_conversion`,
-  décision après bench multi-modèles).
-- Toutes les autres dettes benchmark (#3, #8, #9, #20, #21, #22, #24-33, #35)
-  sont fermées.
+**Recommandation** : la phase TUI (0.9.x) est clôturée. Aucune dette fonctionnelle
+ouverte. Les dettes restantes (#34) sont non bloquantes (limite modèle).
 
 ---
 

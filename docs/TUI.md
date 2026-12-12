@@ -137,7 +137,7 @@ Mise à jour en temps réel via `UIState`.
 | `/status` | Affiche l'état (mode, budget, follow) |
 | `/mode react\|auto\|autonomous` | Change le mode courant |
 | `/budget <n>` | Définit le budget max d'itérations |
-| `/run <objective>` | Lance un run (mode `autonomous` uniquement, voir B.5.4) |
+| `/run <objective>` | Lance un run dans le mode courant (`react` / `auto` / `autonomous`) |
 | `/model list` | Liste les modèles disponibles |
 | `/model current` | Affiche le modèle courant |
 | `/model use <name>` | Change le modèle courant |
@@ -186,7 +186,7 @@ Planificateur + steps exécutables, sans évaluateur.
 - **Budget** : consommé à chaque step
 - **Sortie** : plan + exécution, sans évaluation
 
-> **Note** : `/run` en mode `auto` n'est pas encore implémenté (B.5.4).
+> **Note** : `/run` supporte les 3 modes depuis la v0.9.2.
 
 ### `autonomous`
 
@@ -444,7 +444,6 @@ forge config
 
 ### Fonctionnalités manquantes
 
-- **`/run` en mode `react` / `auto`** : seul `autonomous` est supporté (B.5.4)
 - **Headless ReAct** : `forge chat -p "..."` sans `--autonomous` renvoie une erreur
 - **Persistance de session** : pas de `forge --resume`
 - **Multi-sessions** : une seule TUI à la fois
@@ -470,7 +469,7 @@ forge config
 
 ### Court terme
 
-- [ ] **B.5.4** : `/run` modes `react` / `auto`
+- [x] **B.5.4** : `/run` modes `react` / `auto` (v0.9.2)
 - [ ] **Tests commandes** : compléter `test_model_cmds.py`, `test_file_cmds.py`, `test_memory_cmds.py`, `test_sandbox_cmds.py`
 - [ ] **`docs/BUGS.md`** : mise à jour (dette #35 résolue)
 
