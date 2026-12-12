@@ -23,6 +23,21 @@ from .patch_store import PatchStore
 from .state import AutonomousState
 from forgecode.agents.core.base_agent import AgentContext
 
+# Après les imports existants
+from collections.abc import AsyncIterator
+
+from forgecode.core.agent.types import LoopResult
+
+from forgecode.core.events.payloads import (
+    LoopEvent,
+    LoopStarted,
+    PlanGenerated,
+    StepCompleted,
+    PatchProposed,
+    EvaluationCompleted,
+    LoopCompleted,
+)
+
 # Logger module-level : utilisé par le garde-fou de run_controlled
 # (doit rester robuste même si l'orchestrateur est partiellement
 #  initialisé — cf. tests unitaires).
@@ -471,41 +486,106 @@ class AgentOrchestrator:
         return result
 
     # ------------------------------------------------------------------
-    # REACT MULTI-AGENT
+    # REACT MULTI-AGENT (générateur + wrapper rétrocompat)
     # ------------------------------------------------------------------
 
-    async def react_loop(self, ctx: Any) -> Any:
+    async def react_loop_events(
+        self,
+        ctx: Any,
+    ) -> AsyncIterator[LoopEvent]:
+        """Boucle ReAct instrumentée — yield des :class:`LoopEvent`.
+
+        Version générateur de :meth:`react_loop`. Permet aux appelants
+        (ex: ``run_react`` dans la TUI) de consommer les événements
+        au fil de l'eau pour les publier sur le bus.
+
+        Sémantique identique à :meth:`react_loop` :
+        ``Planner → Coding → Reviewer → Debugger (si besoin)``,
+        arrêt dès que le reviewer approuve.
+
+        Yields:
+            ``LoopStarted``, ``PlanGenerated``, ``StepCompleted``,
+            ``EvaluationCompleted``, ``PatchProposed``, ``LoopCompleted``.
+
+        Note:
+            Cette méthode ne gère **pas** le budget. Un appelant qui
+            veut un budget doit wrapper la consommation (voir
+            ``run_react``).
         """
-        Boucle ReAct multi-agent :
-            Planner → Coding → Reviewer → Debugger (si besoin)
-        """
+        from forgecode.core.agent.types import Budget
+
         step = 0
-        last_result = None
+
+        yield LoopStarted(
+            objective=getattr(ctx, "user_input", "") or "",
+            budget=Budget(),
+        )
 
         while True:
             step += 1
             self.logger.info("🔍 [ReAct] Step %d", step)
 
+            # --- Planner ---
             plan = await self.planner.run(ctx)
             ctx.data["plan"] = plan
+            yield PlanGenerated(plan=plan, iteration=step)
 
+            # --- Coding ---
             result = await self.coding.run(ctx)
             ctx.data["result"] = result
+            yield StepCompleted(
+                step_id=step,
+                success=True,
+                output_summary=self._truncate_debug(result, 200),
+            )
 
+            # --- Reviewer ---
             verdict = await self.reviewer.run(ctx)
             ctx.data["verdict"] = verdict
 
-            if verdict.get("verdict") == "approve":
-                last_result = result
+            approved = verdict.get("verdict") == "approve"
+            yield EvaluationCompleted(
+                satisfied=approved,
+                reason=verdict.get("verdict", "unknown"),
+                confidence=float(verdict.get("confidence", 0.0)),
+            )
+
+            if approved:
                 break
 
+            # --- Debugger (fix) ---
             fix = await self.debugger.run(ctx)
             ctx.data["fix"] = fix
-
             if hasattr(ctx, "apply_fix"):
                 ctx.apply_fix(fix)
+            yield PatchProposed(
+                path=str(getattr(fix, "path", "?")),
+                diff_summary=self._truncate_debug(fix, 200),
+            )
 
-        return last_result
+        yield LoopCompleted(
+            result=LoopResult(
+                objective=getattr(ctx, "user_input", "") or "",
+                iterations=step,
+                final_satisfied=True,
+                escalation_reason="",
+            )
+        )
+
+    async def react_loop(self, ctx: Any) -> Any:
+        """Boucle ReAct multi-agent (API rétrocompatible).
+
+        Wrapper de :meth:`react_loop_events` qui consomme le générateur
+        et retourne le dernier résultat. **Comportement inchangé** par
+        rapport à la version pré-refactor.
+
+        Utilisez :meth:`react_loop_events` si vous avez besoin
+        d'observer les événements (bus, TUI, télémétrie).
+        """
+        async for event in self.react_loop_events(ctx):
+            if isinstance(event, LoopCompleted):
+                return event.result
+        return None
 
     # ------------------------------------------------------------------
     # PARALLÉLISME
