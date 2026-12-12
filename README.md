@@ -77,6 +77,31 @@ Voir docs/QUICKSTART.md — ForgeCode en 5 minutes.
 
 ## 🎯 Utilisation
 
+### TUI (interface principale)
+
+```/bash
+forge                                # TUI interactive (mode autonome)
+forge chat --mock-llm                # TUI avec LLM factice (dev/CI)
+```
+
+La TUI est l'interface principale de ForgeCode :
+
+- **transcript scrollable** (PgUp/PgDn/molette, auto-follow)
+- **status bar** (mode, budget, mémoire, follow, spinner)
+- **composer** avec autocomplétion (`/h` → `/help`)
+
+**Slash-commands disponibles** : `/help`, `/status`, `/mode`, `/budget`,
+`/run`, `/model list|current|use`, `/files`, `/memory stats|forget|show`,
+`/sandbox`, `/quit`, `/exit`.
+
+**Mode headless** (pour scripts/CI) :
+
+```/bash
+forge chat --autonomous -p "Add a --verbose flag"
+```
+
+---
+
 ### Chat interactif
 
 ```bash

@@ -1,5 +1,54 @@
 # CLI `forge` — Référence
 
+## `forge` (sans argument) — TUI
+
+Lance la TUI ForgeCode (interface prompt_toolkit scrollable).
+
+```bash
+forge
+```
+
+C'est l'interface principale de ForgeCode :
+- **transcript** scrollable (PgUp/PgDn/molette)
+- **status bar** (mode, budget, mémoire, follow, spinner)
+- **composer** avec autocomplétion des slash-commands
+
+### Slash-commands
+
+| Commande | Effet |
+|---|---|
+| `/help` | Liste des commandes |
+| `/status` | État actuel (mode, budget, follow) |
+| `/mode react\|auto\|autonomous` | Change le mode |
+| `/budget <n>` | Budget max d'itérations |
+| `/run <objective>` | Lance un `AutonomousLoop.run()` |
+| `/model list` | Liste les modèles |
+| `/model current` | Modèle courant |
+| `/model use <name>` | Change de modèle |
+| `/files` | Liste les fichiers du workspace |
+| `/memory stats` | Stats mémoire procédurale |
+| `/memory forget <id>` | Supprime un record |
+| `/memory show <id>` | Détail d'un record |
+| `/sandbox` | Permissions sandbox |
+| `/quit` / `/exit` | Quitte la TUI |
+
+### Mode mock (dev sans Ollama)
+
+```bash
+forge chat --mock-llm
+```
+
+Lance la TUI avec un LLM factice (réponses canned). Utile pour tester
+l'interface sans dépendre d'Ollama.
+
+### Logs
+
+Pendant que la TUI tourne, les logs sont redirigés vers
+`forgecode_tui.log` (sinon ils casseraient l'affichage).
+Consultez-les avec `tail -f forgecode_tui.log` dans un autre terminal.
+
+---
+
 Le CLI unifié `forge` regroupe toutes les commandes de ForgeCode.
 
 ## Vue d'ensemble
