@@ -7,6 +7,7 @@ import shutil
 import tempfile
 
 from typing import Dict
+from types import TracebackType
 
 from forgecode.core.logger import LoggerManager
 
@@ -330,8 +331,8 @@ class FileBackupManager:
 
     def __exit__(
         self,
-        exc_type,
-        exc_value,
-        traceback,
+        exc_type: type[BaseException] | None,
+        exc_value: BaseException | None,
+        traceback: TracebackType | None,
     ) -> None:
         self.cleanup()

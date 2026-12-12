@@ -54,6 +54,7 @@ from forgecode.core.logger import LoggerManager
 import threading
 from dataclasses import dataclass
 from typing import Optional
+from types import TracebackType
 
 try:
     import psutil
@@ -306,7 +307,12 @@ class VramSampler:
         self.start()
         return self
 
-    def __exit__(self, exc_type, exc, tb) -> None:
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        tb: TracebackType | None,
+    ) -> None:
         self.stop()
 
 

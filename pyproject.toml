@@ -312,3 +312,10 @@ reportUnusedVariable = "warning"
 # Coût de la vérification : "basic" ne descend pas dans les libs
 # externes (numpy, torch) → plus rapide et moins de faux positifs.
 useLibraryCodeForTypes = true
+
+[tool.vulture]
+min_confidence = 80
+ignore_names = [
+    "__exit__",
+    "__enter__",
+]

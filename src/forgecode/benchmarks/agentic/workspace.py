@@ -63,7 +63,7 @@ class WorkspaceManager:
         self.clear()
         return self
 
-    def __exit__(
+    def __exit__( # noqa: ARG002 — protocole context manager
         self,
         exc_type: Optional[type[BaseException]],
         exc_val: Optional[BaseException],

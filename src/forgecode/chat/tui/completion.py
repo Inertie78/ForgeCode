@@ -35,7 +35,7 @@ class SlashCompleter(Completer):
         "/exit",
     )
 
-    def get_completions(self, document, complete_event):  # noqa: ARG002
+    def get_completions(self, document, complete_event):  # noqa: ARG002 — protocole Completer
         """Yield les complétions pour le texte avant curseur."""
         text = document.text_before_cursor
         if not text.startswith("/"):

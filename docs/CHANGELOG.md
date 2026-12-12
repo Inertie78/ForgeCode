@@ -53,7 +53,6 @@ et le projet adhère au [Semantic Versioning](https://semver.org/).
 
 ---
 
-
 ## [0.9.1] — 2026-12-12 — Phase TUI
 
 ### Ajouté
