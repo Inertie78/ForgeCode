@@ -397,7 +397,7 @@ forge chat --mock-llm
 
 ### Logs
 
-Pendant la TUI, les logs sont **redirigés** vers `forgecode_tui.log` (pas visibles dans le terminal, pour ne pas casser l'affichage).
+Pendant la TUI, les logs sont **redirigés** vers `logs/forgecode_tui.log` (pas visibles dans le terminal, pour ne pas casser l'affichage).
 
 ```bash
 tail -f forgecode_tui.log
