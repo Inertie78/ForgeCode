@@ -21,11 +21,7 @@ from __future__ import annotations
 
 import importlib
 import importlib.util
-import sys
 from pathlib import Path
-
-import pytest
-
 
 # Keep this minimal — only paths that pytest might otherwise collect
 # but that are not test packages.
