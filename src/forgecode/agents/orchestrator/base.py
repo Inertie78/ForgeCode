@@ -280,16 +280,49 @@ class AgentOrchestrator:
         """
         from forgecode.core.agent.types import Budget
 
-        if not objective or not objective.strip():
-            raise ValueError("objective must be a non-empty string")
-        if not workspace.is_dir():
-            raise ValueError(f"workspace is not a directory: {workspace}")
-
+        self._validate_react_args(objective, workspace)
         budget = budget or Budget()
         ctx = self.build_autonomous_context(objective)
         # AgentContext.workspace_root est typé str (pas Path)
         ctx.workspace_root = str(workspace)
 
+        iterations, final_satisfied, escalation_reason = (
+            await self._consume_react_events(ctx, budget)
+        )
+
+        if not final_satisfied:
+            await self._emit_react_escalation(
+                objective, iterations, escalation_reason,
+            )
+
+        return LoopResult(
+            objective=objective,
+            iterations=iterations,
+            final_satisfied=final_satisfied,
+            escalation_reason=escalation_reason,
+        )
+
+    @staticmethod
+    def _validate_react_args(
+        objective: str,
+        workspace: Path,
+    ) -> None:
+        """Valide les arguments de :meth:`run_react`."""
+        if not objective or not objective.strip():
+            raise ValueError("objective must be a non-empty string")
+        if not workspace.is_dir():
+            raise ValueError(f"workspace is not a directory: {workspace}")
+
+    async def _consume_react_events(
+        self,
+        ctx: AgentContext,
+        budget: Any,
+    ) -> tuple[int, bool, str]:
+        """Consomme les événements ReAct et retourne l'état final.
+
+        Returns:
+            ``(iterations, final_satisfied, escalation_reason)``
+        """
         iterations = 0
         final_satisfied = False
         escalation_reason = ""
@@ -299,37 +332,38 @@ class AgentOrchestrator:
                 await self.event_bus.emit_loop(event)
 
                 if isinstance(event, LoopCompleted):
-                    final_satisfied = event.result.final_satisfied
-                    iterations = event.result.iterations
-                    break
+                    return (
+                        event.result.iterations,
+                        event.result.final_satisfied,
+                        event.result.escalation_reason,
+                    )
 
-                # Sécurité : budget max
                 if isinstance(event, PlanGenerated):
                     iterations = event.iteration
                     if iterations >= budget.max_iterations:
-                        escalation_reason = "max_iterations"
-                        break
+                        return iterations, False, "max_iterations"
         except Exception as exc:  # noqa: BLE001
-            escalation_reason = f"exception: {exc}"
             self.logger.exception("run_react failed")
-        finally:
-            if not final_satisfied:
-                await self.event_bus.emit_loop(
-                    LoopCompleted(
-                        result=LoopResult(
-                            objective=objective,
-                            iterations=iterations,
-                            final_satisfied=False,
-                            escalation_reason=escalation_reason or "max_iterations",
-                        )
-                    )
-                )
+            return iterations, False, f"exception: {exc}"
 
-        return LoopResult(
-            objective=objective,
-            iterations=iterations,
-            final_satisfied=final_satisfied,
-            escalation_reason=escalation_reason,
+        return iterations, final_satisfied, escalation_reason
+
+    async def _emit_react_escalation(
+        self,
+        objective: str,
+        iterations: int,
+        escalation_reason: str,
+    ) -> None:
+        """Émet un ``LoopCompleted`` d'escalade si le run a échoué."""
+        await self.event_bus.emit_loop(
+            LoopCompleted(
+                result=LoopResult(
+                    objective=objective,
+                    iterations=iterations,
+                    final_satisfied=False,
+                    escalation_reason=escalation_reason or "max_iterations",
+                )
+            )
         )
 
     # ------------------------------------------------------------------
