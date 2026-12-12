@@ -2,7 +2,130 @@
 
 Toutes les modifications notables du projet.
 
-Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
+Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/)
+et le projet adhère au [Semantic Versioning](https://semver.org/).
+
+## [Unreleased]
+
+### À venir
+- B.5.4 : `/run` modes `react` / `auto`
+- Persistance de session (`forge --resume`)
+- Multi-sessions dans la TUI
+- Prompt streaming (token par token dans le transcript)
+
+---
+
+## [0.9.1] — 2026-12-12 — Phase TUI
+
+### Ajouté
+
+#### TUI (Interface utilisateur)
+- **TUI complète** (`forge` sans argument) avec trois zones :
+  transcript, composer, status bar.
+- **14 slash-commands** : `/help`, `/status`, `/mode`, `/budget`,
+  `/run`, `/model list|current|use`, `/files`, `/memory stats|forget|show`,
+  `/sandbox`, `/quit`, `/exit`.
+- **Auto-complétion** des slash-commands (tabulation).
+- **Mode `--mock-llm`** : TUI avec LLM factice, pas besoin d'Ollama.
+- **3 modes** : `react`, `auto`, `autonomous`.
+
+#### Architecture TUI (`chat/tui/`)
+- Modularisation complète : `layout/`, `events/`, `commands/`.
+- `TranscriptWindow`, `ComposerWindow`, `StatusBar` + `UIState`.
+- `LoopConsumer` : consomme les 10 `LoopEventType`.
+- 10 formatters (`render_*`) pour l'affichage.
+- `SlashDispatcher` : routage async des slash-commands.
+
+#### Bus d'événements typé
+- `LoopEventType` (enum, 10 valeurs) + 10 dataclasses `LoopEvent`.
+- `to_dict` / `to_json` : sérialisation JSON (contrat public verrouillé).
+- `emit_loop` / `subscribe_loop` : API typée (async).
+- `publish_nowait` / `subscribe` : API legacy (sync) préservée.
+- `to_legacy_events` : compatibilité UI.
+
+#### Boucle autonome (chantiers 31-34)
+- `AutonomousPlanner` (chantier 31).
+- `SemanticEvaluator` (chantier 32).
+- `ProceduralMemory` (chantier 33).
+- `AutonomousLoop` + `run_autonomous` (chantier 34.3).
+- `recall` dans le planner (chantier 34.2).
+- Steps exécutables (chantier 34.4).
+
+#### Outils et modèles
+- `reviewer_llama` (GGUF via `llama_cpp`) — backend validé.
+- `forge` : TUI (CLI unifié).
+- Extra `[tui]` dans `pyproject.toml` (`prompt-toolkit>=3.0`).
+
+### Corrigé (session CI)
+
+- **CI `prompt_toolkit`** : `ModuleNotFoundError: No module named 'prompt_toolkit'`
+  bloquait la collecte de ~494 tests (39 TUI + ~450 transitifs via
+  `forgecode.chat.tui`). Ajout de l'extra `[tui]` et de `prompt-toolkit`
+  dans `[dev]` et `[all]` (`pyproject.toml`). Commit `0615e11`.
+- **`conftest.py`** : `pytest.importorskip("prompt_toolkit")` était placé
+  **après** `from tests.chat.tui._fakes import ...`, donc le
+  `ModuleNotFoundError` se déclenchait avant le skip. Déplacé en premier,
+  avec `disable=wrong-import-position` au niveau fichier. Commit `07ad21c`.
+- **`serialization.py`** : `to_dict` avait une complexité cyclomatique
+  de rank C (xenon). Refactor en registry (`_SERIALIZERS`), complexité
+  passée à rank A. Format JSON préservé. Commit `0615e11`.
+
+### Ajouté (session CI)
+
+- **`tests/core/events/test_serialization.py`** (19 tests) : verrouille le
+  contrat JSON public de `to_dict`/`to_json` (golden dict par type,
+  exhaustivité des `LoopEventType`, fail-fast sur type inconnu, unicode).
+  Commit `2ad4f97`.
+- **`docs/TUI.md`** (501 lignes, français) : guide utilisateur et
+  développeur (démarrage rapide, interface, slash-commands, modes,
+  architecture, bus d'événements, tests, debug, limitations, roadmap).
+  Commit `1ca18b6`.
+- **`docs/screenshots/`** : placeholder (`.gitkeep`) pour futures captures
+  d'écran de la TUI. Commit `bae61a2`.
+- **Tests commandes** : 4 fichiers, 40 tests (`test_model_cmds.py`,
+  `test_file_cmds.py`, `test_memory_cmds.py`, `test_sandbox_cmds.py`).
+  Couvre `/model list|current|use`, `/files`, `/run` (garde-fou mode),
+  `/memory stats|forget|show`, `/sandbox`. Commit `a6c6d29`.
+
+### Tests
+
+- **3426 → 3485 tests** (estimation, à confirmer sur la CI finale) :
+  - **+40 tests commandes** : `test_model_cmds.py`, `test_file_cmds.py`,
+    `test_memory_cmds.py`, `test_sandbox_cmds.py` (commit `a6c6d29`).
+  - **+19 tests sérialisation** : `test_serialization.py` (commit `2ad4f97`).
+  - **+1 skip** : `prompt_toolkit` (garde-fou `importorskip`).
+- **Détail des 40 tests commandes** :
+  - `test_model_cmds.py` (11) : dispatch, list/current/use, erreurs
+  - `test_file_cmds.py` (14) : /files (workspace/hidden/vide) + /run (garde-fou mode)
+  - `test_memory_cmds.py` (9) : stats/forget/show
+  - `test_sandbox_cmds.py` (3) : liste permissions, hint config, import error
+- **Détail des 19 tests sérialisation** :
+  - 10 tests golden (un par type d'événement)
+  - 1 test exhaustivité (`every_event_type_has_serializer`)
+  - 1 test fail-fast (`unknown_type_raises_type_error`)
+  - 3 tests `to_json` (validité, unicode, idempotence)
+- **pyright** : 0 errors.
+- **pylint** : 10.00/10 (`src/` et `tests/chat/tui/`).
+- **xenon** : passe (plus de rank C).
+- **pre-commit / pre-push** : verts.
+
+### Documentation
+
+- **`docs/TUI.md`** : guide complet (501 lignes, français).
+  - Démarrage rapide, interface, slash-commands, modes.
+  - Architecture, bus d'événements, tests, debug.
+  - Limitations et roadmap.
+- **`docs/screenshots/`** : placeholder (`.gitkeep`).
+
+### Dette restante
+
+- B.5.4 : `/run` modes `react` / `auto` (seul `autonomous` supporté).
+- Persistance de session (pas de `forge --resume`).
+- Multi-sessions (une seule TUI à la fois).
+- Prompt streaming (réponse affichée en bloc).
+- Copie presse-papier (`Ctrl+Y`).
+- Historique des commandes (`↑`/`↓` dans le composer).
+
 
 ---
 
@@ -32,7 +155,7 @@ Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
 - Bench 5 configs × 13 tâches : `qwen2.5-coder:7b-instruct` recommandé (0.881, 13/13, 18.1 Wh) — 5× plus rapide que le 32b pour le même score.
 
-## [Unreleased]
+## [0.8.7] — 2026-10-14 — Context-ranking + bench 5 configs
 
 ### Added
 - **context-ranking** : benchmark de ranking de fichiers (lexical/bm25/sbert/hybrid).

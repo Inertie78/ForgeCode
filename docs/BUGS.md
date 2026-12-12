@@ -2,7 +2,7 @@
 
 Documentation des bugs connus et de la dette technique restante.
 
-**Dernière mise à jour** : 13 octobre 2026 (post-#35).
+**Dernière mise à jour** : 12 décembre 2026 (post-v0.9.1).
 
 ---
 
@@ -11,8 +11,36 @@ Documentation des bugs connus et de la dette technique restante.
 | # | Description | Priorité | Effort |
 |---|---|---|---|
 | #34 | `async_conversion` échoue sur le 7b (limite modèle) | 🟢 | — |
+| #36 | B.5.4 : `/run` modes `react` / `auto` (seul `autonomous` supporté) | 🟡 | 5-9h |
 
 **Convention** : les dettes sont numérotées `#N`. Les extensions `-bis`, `-ter` désignent des sous-dettes non résolues lors du fix initial de `#N`.
+
+---
+
+## Dettes résolues (v0.9.1, 2026-12-12)
+
+| # | Dette | Statut | Commit |
+|---|---|---|---|
+| — | CI `prompt_toolkit` manquant (`ModuleNotFoundError`, ~494 tests non collectés) | ✅ Résolu | `0615e11` |
+| — | `conftest.py` `importorskip` mal placé (après `_fakes`) | ✅ Résolu | `07ad21c` |
+| — | `serialization.py::to_dict` rank C (xenon) | ✅ Résolu | `0615e11` |
+| — | Tests commandes manquants (`model`, `file`, `memory`, `sandbox`) | ✅ Résolu | `a6c6d29` |
+| — | Contrat JSON non verrouillé (`to_dict`/`to_json`) | ✅ Résolu | `2ad4f97` |
+| — | `docs/TUI.md` absent | ✅ Résolu | `1ca18b6` |
+
+**Détail** :
+- **CI `prompt_toolkit`** : extra `[tui]` ajouté à `pyproject.toml`, inclus
+  dans `[dev]` et `[all]`. Débloque ~494 tests (39 TUI + ~450 transitifs
+  via `forgecode.chat.tui`).
+- **`conftest.py`** : `pytest.importorskip("prompt_toolkit")` déplacé avant
+  l'import de `_fakes`, avec `# pylint: disable=wrong-import-position`.
+- **`serialization.py`** : `to_dict` refactoré en registry (`_SERIALIZERS`),
+  complexité C → A. 10 handlers individuels, testables isolément.
+- **Tests commandes** : 40 tests (4 fichiers), utilisent `FakeTUI`/`FakeBus`,
+  mockent les managers (pas d'appel Ollama/Chroma).
+- **Contrat JSON** : 19 tests golden, exhaustivité, fail-fast, unicode.
+- **`docs/TUI.md`** : guide complet (501 lignes, français), screenshots
+  en placeholder.
 
 ---
 
@@ -1215,18 +1243,30 @@ benchmarks/agentic/report/
 
 | Effort | Priorité | Dettes |
 |---|---|---|
+| 5-9h | 🟡 | **#36** (B.5.4 : `/run` react/auto) |
 | — | 🟢 | #34 (limite modèle async_conversion) |
 
-**Recommandation** : toutes les dettes benchmark (#3, #8, #9, #20, #21),
-la dette Xenon (#35), #10, #32-bis, #31-bis et #29-ter sont fermées.
-Reste :
-- **#34** — limite modèle sur `async_conversion` (non bloquant,
-  décision après bench)
+**Recommandation** :
+- **#36** (B.5.4) est la seule dette **fonctionnelle** ouverte. À planifier
+  dans une session dédiée (5-9h).
+- **#34** reste non bloquant (limite du modèle 7b sur `async_conversion`,
+  décision après bench multi-modèles).
+- Toutes les autres dettes benchmark (#3, #8, #9, #20, #21, #22, #24-33, #35)
+  sont fermées.
 
 ---
 
 ## Historique
 
+- **2026-12-12** : **v0.9.1 — Phase TUI clôturée**.
+  - CI `prompt_toolkit` corrigée (extra `[tui]`, commits `0615e11`, `07ad21c`).
+  - `serialization.py` rank C → A (registry, commit `0615e11`).
+  - `test_serialization.py` (19 tests, commit `2ad4f97`).
+  - `docs/TUI.md` (501 lignes, commit `1ca18b6`).
+  - `docs/screenshots/` placeholder (commit `bae61a2`).
+  - Tests commandes (40 tests, commit `a6c6d29`).
+  - **Dette #36** ajoutée : B.5.4 (`/run` react/auto, 5-9h).
+  - **3485 tests** (estimation), pyright 0, pylint 10/10, xenon OK.
 - **2026-10-13** : **#29-ter résolu** — setups partagés passés en
   paramètres dans `auto_refactor`. Zéro duplication entre helpers.
   `splitter.py` (590 LOC) splitté en package (`common`, `classic`,
