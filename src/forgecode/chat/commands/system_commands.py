@@ -80,12 +80,12 @@ class SystemCommands:
                 "/logpageup\n"
                 "/logpagedown\n"
             )
-
             self.ctx.console.print(text)
             return
 
         if arg == "model":
-            return await self.help_model()
+            await self.help_model()
+            return
 
         self.ctx.console.error("Usage: /help [model]")
 
