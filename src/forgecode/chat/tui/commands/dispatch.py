@@ -1,64 +1,65 @@
 # chat/tui/commands/dispatch.py
 
-"""Dispatch des slash-commands vers les handlers TUI."""
+"""Dispatch des slash-commands vers les handlers."""
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 
+from forgecode.chat.tui.commands.file_cmds import FileCommands
+from forgecode.chat.tui.commands.memory_cmds import MemoryCommands
+from forgecode.chat.tui.commands.model_cmds import ModelCommands
+from forgecode.chat.tui.commands.sandbox_cmds import SandboxCommands
+from forgecode.chat.tui.commands.system import SystemCommands
 from forgecode.chat.tui.events.formatters import render_system
 
 
 class SlashDispatcher:
     """Route les entrées « /cmd args » vers les handlers.
 
-    Pour l'instant, gère les commandes locales (/help, /status, /mode,
-    /budget). Les commandes mémoire/sandbox viendront en B.3.
-
-    Args:
-        tui: l'instance ChatTUI (accès à state, append_rendered, app).
+    Tous les handlers sont async. `handle()` await le résultat si
+    c'est une coroutine, sinon l'exécute directement.
     """
 
     def __init__(self, tui: Any) -> None:
         self.tui = tui
+        self.system = SystemCommands(tui)
+        self.model = ModelCommands(tui)
+        on_run = getattr(tui, "_run_objective", None)
+        self.files = FileCommands(tui, on_run=on_run)
+        self.memory = MemoryCommands(tui)
+        self.sandbox = SandboxCommands(tui)
 
-    def handle(self, text: str) -> None:
+        self._routes: dict[str, Any] = {
+            "help":     self.system.cmd_help,
+            "status":   self.system.cmd_status,
+            "mode":     self.system.cmd_mode,
+            "budget":   self.system.cmd_budget,
+            "quit":     self.system.cmd_quit,
+            "exit":     self.system.cmd_exit,
+            "model":    self.model.cmd_model,
+            "files":    self.files.cmd_files,
+            "run":      self.files.cmd_run,
+            "memory":   self.memory.cmd_memory,
+            "sandbox":  self.sandbox.cmd_sandbox,
+        }
+
+    async def handle(self, text: str) -> None:
         parts = text[1:].split(maxsplit=1)
         cmd = parts[0]
         arg = parts[1] if len(parts) > 1 else ""
 
-        handler = getattr(self, f"_cmd_{cmd}", None)
+        handler = self._routes.get(cmd)
         if handler is None:
-            self.tui.append_rendered(render_system(f"commande inconnue : /{cmd}"))
+            self.tui.append_rendered(render_system(
+                f"commande inconnue : /{cmd} (tapez /help)"
+            ))
             self.tui.app.invalidate()
             return
-        handler(arg)
+        try:
+            result = handler(arg)
+            if asyncio.iscoroutine(result):
+                await result
+        except Exception as exc:  # noqa: BLE001
+            self.tui.append_rendered(render_system(f"erreur: {exc}"))
         self.tui.app.invalidate()
-
-    def _cmd_help(self, _arg: str) -> None:
-        self.tui.append_rendered(render_system(
-            "Commandes : /help · /status · /mode react|auto|autonomous · /budget <n>"
-        ))
-
-    def _cmd_status(self, _arg: str) -> None:
-        s = self.tui.state
-        self.tui.append_rendered(render_system(
-            f"mode={s.mode} budget={s.budget_used}/{s.budget_max} "
-            f"mémoire={'on' if s.memory_on else 'off'} "
-            f"follow={'ON' if s.follow_on else 'OFF'}"
-        ))
-
-    def _cmd_mode(self, arg: str) -> None:
-        if arg in ("react", "auto", "autonomous"):
-            self.tui.state.mode = arg
-            self.tui.append_rendered(render_system(f"mode → {arg}"))
-        else:
-            self.tui.append_rendered(render_system(
-                "usage: /mode react|auto|autonomous"
-            ))
-
-    def _cmd_budget(self, arg: str) -> None:
-        if arg.isdigit():
-            self.tui.state.budget_max = int(arg)
-            self.tui.append_rendered(render_system(f"budget max → {arg}"))
-        else:
-            self.tui.append_rendered(render_system("usage: /budget <n>"))

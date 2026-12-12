@@ -12,6 +12,7 @@ Modes :
   - ``tui_chat(workspace, mock=False)`` : point d'entrée prod
   - ``python -m forgecode.chat.tui.app [--mock]`` : standalone
 """
+
 from __future__ import annotations
 
 import argparse
@@ -29,6 +30,7 @@ from prompt_toolkit.layout.controls import FormattedTextControl
 from prompt_toolkit.layout.dimension import Dimension
 
 from forgecode.chat.tui.commands.dispatch import SlashDispatcher
+from forgecode.chat.tui.config import resolve_models_config
 from forgecode.chat.tui.events.consumer import LoopConsumer
 from forgecode.chat.tui.events.formatters import (
     render_banner,
@@ -41,25 +43,6 @@ from forgecode.chat.tui.layout.transcript import TranscriptWindow
 from forgecode.chat.tui.styles import STYLE, _separator
 
 
-def _resolve_models_config() -> Path:
-    """Résout le chemin de config/models.json (CWD puis package)."""
-    cwd_cfg = Path("config/models.json")
-    if cwd_cfg.is_file():
-        return cwd_cfg
-    try:
-        import forgecode
-        pkg_root = Path(forgecode.__file__).resolve().parent.parent
-        pkg_cfg = pkg_root / "config" / "models.json"
-        if pkg_cfg.is_file():
-            return pkg_cfg
-    except Exception:  # noqa: BLE001
-        pass
-    raise FileNotFoundError(
-        "config/models.json introuvable. Lance ForgeCode depuis la racine "
-        "du projet, ou définis FORGECODE_CONFIG pour un chemin absolu."
-    )
-
-
 class ChatTUI:
     """Application TUI principale."""
 
@@ -70,6 +53,7 @@ class ChatTUI:
         self.status = StatusBar(self.state)
         self.dispatcher = SlashDispatcher(self)
         self._first_block = True
+        self._bus: Any = None
 
         self.banner_window = Window(
             FormattedTextControl(text=render_banner),
@@ -92,10 +76,6 @@ class ChatTUI:
             mouse_support=True,
             key_bindings=self._build_keys(),
         )
-
-    # ------------------------------------------------------------------
-    # Key bindings
-    # ------------------------------------------------------------------
 
     def _build_keys(self) -> KeyBindings:
         kb = KeyBindings()
@@ -177,8 +157,13 @@ class ChatTUI:
         self.app.invalidate()
 
     def _handle_submit(self, text: str) -> None:
+        """Key binding sync → crée une tâche async."""
+        asyncio.create_task(self._process_input(text))
+
+    async def _process_input(self, text: str) -> None:
+        """Traite l'entrée (async — peut await)."""
         if text.startswith("/"):
-            self.dispatcher.handle(text)
+            await self.dispatcher.handle(text)
         else:
             self.append_rendered(render_user(text))
             self.append_rendered(render_system(
@@ -188,33 +173,23 @@ class ChatTUI:
             self.state.pending_messages = 0
             self.app.invalidate()
 
+    async def _run_objective(self, objective: str) -> None:
+        """Lance un AutonomousLoop réel sur l'objective demandé."""
+        if self._bus is None:
+            self.append_rendered(render_system(
+                "(bus non initialisé — lancez via forge chat)"
+            ))
+            return
+        workspace = Path("workspace").resolve()
+        try:
+            await _run_real_loop(self._bus, workspace, objective=objective)
+        except Exception as exc:  # noqa: BLE001
+            self.append_rendered(render_system(f"run failed: {exc}"))
+
 
 # =============================================================================
 # tui_chat — point d'entrée réel
 # =============================================================================
-
-def _detach_ui_handlers() -> list[tuple[logging.Logger, logging.Handler]]:
-    """Détache les UILogHandler de tous les loggers forgecode."""
-    from forgecode.core.logger import UILogHandler  # noqa: F401
-
-    detached: list[tuple[logging.Logger, logging.Handler]] = []
-    for name in logging.root.manager.loggerDict:
-        if not name.startswith("forgecode"):
-            continue
-        lg = logging.getLogger(name)
-        for h in list(lg.handlers):
-            if isinstance(h, UILogHandler):
-                lg.removeHandler(h)
-                detached.append((lg, h))
-    return detached
-
-
-def _reattach_ui_handlers(
-    detached: list[tuple[logging.Logger, logging.Handler]],
-) -> None:
-    for lg, h in detached:
-        lg.addHandler(h)
-
 
 async def tui_chat(
     workspace_root: str = "workspace",
@@ -225,12 +200,10 @@ async def tui_chat(
     old_handlers = list(forgecode_logger.handlers)
     old_level = forgecode_logger.level
 
-    # On coupe TOUS les logs standard
     for h in old_handlers:
         forgecode_logger.removeHandler(h)
-    forgecode_logger.setLevel(logging.CRITICAL)  # Silence absolu
+    forgecode_logger.setLevel(logging.CRITICAL)
 
-    # On prépare un objet pour avaler stdout/stderr (où Rich écrit)
     log_file = Path("forgecode_tui.log")
 
     try:
@@ -238,6 +211,7 @@ async def tui_chat(
 
         tui = ChatTUI()
         bus = AgentEventBus()
+        tui._bus = bus
         workspace = Path(workspace_root).resolve()
         workspace.mkdir(exist_ok=True)
 
@@ -250,7 +224,6 @@ async def tui_chat(
 
         bus.start()
 
-        # CRUCIAL : On redirige stdout/stderr pendant que l'orchestrateur tourne
         with open(log_file, "w", encoding="utf-8") as file_handle, \
                 redirect_stdout(file_handle), redirect_stderr(file_handle):
             try:
@@ -269,13 +242,16 @@ async def tui_chat(
             finally:
                 await bus.stop()
     finally:
-        # Restauration
         for h in old_handlers:
             forgecode_logger.addHandler(h)
         forgecode_logger.setLevel(old_level)
 
 
-async def _run_real_loop(bus: Any, workspace: Path) -> Any:
+async def _run_real_loop(
+    bus: Any,
+    workspace: Path,
+    objective: str = "create hello.txt with content 'hello world'",
+) -> Any:
     """Lance un AutonomousLoop réel sur un vrai AgentOrchestrator."""
     from forgecode.agents.orchestrator.config import OrchestratorConfig
     from forgecode.agents.orchestrator.base import AgentOrchestrator
@@ -286,7 +262,7 @@ async def _run_real_loop(bus: Any, workspace: Path) -> Any:
     from forgecode.models.core.bootstrap import load_models_from_config
 
     try:
-        models_config_path = _resolve_models_config()
+        models_config_path = resolve_models_config()
         model_manager = load_models_from_config(str(models_config_path))
         config = OrchestratorConfig(
             llm=None,
@@ -312,9 +288,7 @@ async def _run_real_loop(bus: Any, workspace: Path) -> Any:
         budget=Budget(max_iterations=10, max_seconds=600, max_tokens=100_000),
     )
     try:
-        return await loop_obj.run(
-            "create hello.txt with content 'hello world'", workspace,
-        )
+        return await loop_obj.run(objective, workspace)
     except Exception as exc:  # noqa: BLE001
         logging.getLogger("forgecode.chat.tui").exception(
             "run failed: %s", exc,

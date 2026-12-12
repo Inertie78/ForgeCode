@@ -71,3 +71,6 @@ src/forgecode/workspace/
 
 # Local backups
 *.bak
+
+# TUI logs
+forgecode_tui.log
