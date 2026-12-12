@@ -76,14 +76,6 @@ integration:
 	$(PYTEST) $(PYTEST_OPTS) -m integration
 
 # ------------------------------------------------------------
-# CI (enchaînement complet)
-# ------------------------------------------------------------
-
-ci: lint typecheck complexity check-headers test
-	@echo ""
-	@echo "✅ CI locale terminée avec succès."
-
-# ------------------------------------------------------------
 # Qualité
 # ------------------------------------------------------------
 
@@ -144,3 +136,6 @@ clean:
 	find . -type f -name "*.pyc" -delete 2>/dev/null || true
 	find . -type f -name "*.pyo" -delete 2>/dev/null || true
 	@echo "✅ nettoyage terminé."
+
+vulture:
+	vulture src/forgecode/ scripts/vulture_whitelist.py --min-confidence 80
