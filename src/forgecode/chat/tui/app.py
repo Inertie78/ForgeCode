@@ -177,7 +177,9 @@ async def tui_chat(
         forgecode_logger.removeHandler(h)
     forgecode_logger.setLevel(logging.CRITICAL)
 
-    log_file = Path("forgecode_tui.log")
+    log_dir = Path("logs")
+    log_dir.mkdir(exist_ok=True)
+    log_file = log_dir / "forgecode_tui.log"
 
     try:
         from forgecode.agents.orchestrator.events.bus import AgentEventBus

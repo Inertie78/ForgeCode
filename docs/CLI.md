@@ -44,8 +44,8 @@ l'interface sans dépendre d'Ollama.
 ### Logs
 
 Pendant que la TUI tourne, les logs sont redirigés vers
-`forgecode_tui.log` (sinon ils casseraient l'affichage).
-Consultez-les avec `tail -f forgecode_tui.log` dans un autre terminal.
+`logs/forgecode_tui.log` (sinon ils casseraient l'affichage).
+Consultez-les avec `tail -f logs/forgecode_tui.log` dans un autre terminal.
 
 ---
 
