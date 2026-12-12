@@ -56,6 +56,7 @@ STYLE = Style.from_dict({
     "result.fail":    "fg:#f48771 bold",
     "label":          "fg:#808080",
     "value":          "fg:#d4d4d4",
+    "command":        "fg:#569cd6 bold",
 })
 
 

@@ -1,7 +1,5 @@
 # chat/tui/events/formatters.py
 
-# chat/tui/events/formatters.py
-
 """Rendus FormattedText pour chaque type de bloc de la TUI.
 
 Fonctions pures : prennent les données d'un événement (dict ou modèle)
@@ -13,6 +11,8 @@ from typing import Any
 
 from prompt_toolkit.formatted_text import FormattedText
 
+from forgecode.chat.tui.layout.status_bar import UIState
+
 from forgecode.chat.tui.styles import (
     _box_bottom,
     _box_line,
@@ -21,14 +21,67 @@ from forgecode.chat.tui.styles import (
 )
 
 
-def render_banner() -> FormattedText:
+def render_banner(state: UIState | None = None) -> FormattedText:
+    """Bannière avec suggestions contextuelles.
+
+    Args:
+        state: État de la TUI. Si ``None``, bannière par défaut
+            (rétrocompat).
+    """
     title = "ForgeCode  ·  TUI"
-    sub = "tapez /help pour les commandes · Ctrl+C pour quitter"
     out: list[tuple[str, str]] = []
+
+    if state is None:
+        sub = "tapez /help pour les commandes · Ctrl+C pour quitter"
+        out.extend(_box_top(title, "", "class:border.plan"))
+        out.extend(_box_line([("class:value", sub)], "class:border.plan"))
+        out.extend(_box_bottom("class:border.plan"))
+        return _ft(out)
+
+    lines: list[list[tuple[str, str]]] = [
+        [("class:value", "tapez /help pour la liste complète.")],
+        [],
+        [("class:system", "Suggestions pour démarrer :")],
+    ]
+    for cmd, desc in _suggest_commands(state):
+        lines.append([
+            ("class:command", f"  {cmd:<24}"),
+            ("class:value", desc),
+        ])
+    lines.append([])
+    lines.append([
+        ("class:system", f"Mode : {state.mode}"),
+        ("class:value", f"    Budget : {state.budget_used}/{state.budget_max}"),
+    ])
+
     out.extend(_box_top(title, "", "class:border.plan"))
-    out.extend(_box_line([("class:value", sub)], "class:border.plan"))
+    for line in lines:
+        out.extend(_box_line(line, "class:border.plan"))
     out.extend(_box_bottom("class:border.plan"))
     return _ft(out)
+
+
+def _suggest_commands(state: UIState) -> list[tuple[str, str]]:
+    """Retourne 3-4 suggestions basées sur l'état de la TUI.
+
+    Heuristiques :
+    - ``/files`` et ``/model current`` : toujours utiles
+    - ``/run`` et ``/mode`` : selon le mode courant
+    - ``/memory stats`` : si ``memory_on`` est True
+    """
+    suggestions: list[tuple[str, str]] = [
+        ("/files", "Lister les fichiers du workspace"),
+        ("/model current", "Voir le modèle LLM actif"),
+    ]
+    if state.mode == "autonomous":
+        suggestions.append(("/run <objectif>", "Lancer un objectif"))
+        suggestions.append(("/mode react", "Basculer en mode ReAct"))
+    else:
+        suggestions.append(("/mode autonomous", "Basculer en mode autonome"))
+        suggestions.append(("/run <objectif>", "Lancer un objectif"))
+    if state.memory_on:
+        suggestions.append(("/memory stats", "Voir la mémoire procédurale"))
+    return suggestions[:4]
 
 
 def render_user(text: str) -> FormattedText:

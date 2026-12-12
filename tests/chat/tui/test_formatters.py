@@ -137,3 +137,48 @@ def test_render_escalated():
     assert "ESCALADE" in text
     assert "10" in text
     assert "max_iterations" in text
+
+def test_render_banner_with_state_contains_suggestions():
+    """La bannière enrichie contient des suggestions."""
+    from forgecode.chat.tui.layout.status_bar import UIState
+
+    state = UIState()
+    text = _text(render_banner(state))
+    assert "/files" in text
+    assert "/model current" in text
+    assert "Suggestions" in text
+
+
+def test_render_banner_with_state_shows_mode():
+    """La bannière enrichie affiche le mode courant."""
+    from forgecode.chat.tui.layout.status_bar import UIState
+
+    state = UIState(mode="react")
+    text = _text(render_banner(state))
+    assert "react" in text
+
+
+def test_render_banner_suggestions_react_mode():
+    """En mode react, la suggestion est /mode autonomous."""
+    from forgecode.chat.tui.layout.status_bar import UIState
+
+    state = UIState(mode="react")
+    text = _text(render_banner(state))
+    assert "/mode autonomous" in text
+
+
+def test_render_banner_suggestions_autonomous_mode():
+    """En mode autonomous, la suggestion est /mode react."""
+    from forgecode.chat.tui.layout.status_bar import UIState
+
+    state = UIState(mode="autonomous")
+    text = _text(render_banner(state))
+    assert "/mode react" in text
+
+
+def test_render_banner_no_state_legacy():
+    """Sans state, la bannière par défaut (rétrocompat)."""
+    text = _text(render_banner())
+    assert "ForgeCode" in text
+    assert "/help" in text
+    assert "Suggestions" not in text

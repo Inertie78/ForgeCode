@@ -44,8 +44,8 @@ class ChatTUI:
         self._bus: Any = None
 
         self.banner_window = Window(
-            FormattedTextControl(text=render_banner),
-            height=3,
+            FormattedTextControl(text=lambda: render_banner(self.state)),
+            height=14,  # ← augmenter (bannière enrichie)
             width=Dimension(weight=1),
             style="class:transcript",
         )

@@ -82,6 +82,22 @@ Screenshot : interface principale
 
 ## 2. Interface
 
+### Bannière
+
+Au démarrage, la TUI affiche une bannière avec :
+
+- Le titre et le hint `/help`.
+- **Des suggestions contextuelles** basées sur l'état :
+  - `/files` (toujours)
+  - `/model current` (toujours)
+  - `/run <objectif>` (toujours)
+  - `/mode react` ou `/mode autonomous` (selon le mode courant)
+  - `/memory stats` (si `memory_on` est True)
+- L'état courant : mode et budget.
+
+La bannière s'adapte au mode : en `react`, elle suggère de passer en
+`autonomous` (et vice-versa).
+
 La TUI se compose de trois zones :
 
 ```
