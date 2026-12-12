@@ -151,7 +151,15 @@ class ChatTUI:
             self.state.pending_messages = 0
             self.app.invalidate()
 
-    async def _run_objective(self, objective: str) -> None:
+    async def _run_objective(
+        self,
+        objective: str,
+        mode: str = "autonomous",
+    ) -> None:
+        """Dispatche /run vers le runner du mode courant.
+
+        Appelé par ``FileCommands.cmd_run`` via le callback ``on_run``.
+        """
         if self._bus is None:
             self.append_rendered(render_system(
                 "(bus non initialisé — lancez via forge chat)"
@@ -159,7 +167,12 @@ class ChatTUI:
             return
         workspace = Path("workspace").resolve()
         try:
-            await _run_real_loop(self._bus, workspace, objective=objective)
+            await _run_real_loop(
+                self._bus,
+                workspace,
+                objective=objective,
+                mode=mode,
+            )
         except Exception as exc:  # noqa: BLE001
             self.append_rendered(render_system(f"run failed: {exc}"))
 
@@ -226,14 +239,23 @@ async def _run_real_loop(
     bus: Any,
     workspace: Path,
     objective: str = "create hello.txt with content 'hello world'",
+    mode: str = "autonomous",
 ) -> Any:
-    """Lance un AutonomousLoop réel sur un vrai AgentOrchestrator."""
+    """Lance une boucle réelle sur un vrai AgentOrchestrator.
+
+    Args:
+        bus: Bus d'événements (utilisé pour l'UI).
+        workspace: Racine du workspace.
+        objective: Objectif utilisateur.
+        mode: "react", "auto", ou "autonomous".
+
+    Returns:
+        LoopResult, ou None en cas d'erreur.
+    """
     from forgecode.agents.orchestrator.config import OrchestratorConfig
     from forgecode.agents.orchestrator.base import AgentOrchestrator
-    from forgecode.core.agent.autonomous_loop import AutonomousLoop
+
     from forgecode.core.agent.types import Budget
-    from forgecode.core.planning.autonomous_planner import AutonomousPlanner
-    from forgecode.core.planning.semantic_evaluator import SemanticEvaluator
     from forgecode.models.core.bootstrap import load_models_from_config
 
     try:
@@ -251,24 +273,15 @@ async def _run_real_loop(
         )
         return None
 
-    loop_obj = AutonomousLoop(
-        planner=AutonomousPlanner(
-            llm=orch.llm,
-            memory=orch.components.procedural_memory,
-            recall_k=3,
-        ),
-        evaluator=SemanticEvaluator(llm=orch.llm),
-        memory=orch.components.procedural_memory,
-        orchestrator=orch,
-        budget=Budget(max_iterations=10, max_seconds=600, max_tokens=100_000),
-    )
-    try:
-        return await loop_obj.run(objective, workspace)
-    except Exception as exc:  # noqa: BLE001
-        logging.getLogger("forgecode.chat.tui").exception(
-            "run failed: %s", exc,
-        )
-        return None
+    budget = Budget(max_iterations=10, max_seconds=600, max_tokens=100_000)
+
+    # Dispatch selon le mode
+    if mode == "react":
+        return await orch.run_react(objective, workspace, budget=budget)
+    if mode == "auto":
+        return await orch.run_auto(objective, workspace, budget=budget)
+    # mode == "autonomous" (défaut)
+    return await orch.run_autonomous(objective, workspace, budget=budget)
 
 
 def main() -> None:

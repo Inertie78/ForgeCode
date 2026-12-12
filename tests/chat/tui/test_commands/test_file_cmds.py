@@ -63,47 +63,19 @@ class TestFiles:
         await cmds.cmd_files("")
         assert "aucun fichier" in fake_tui.rendered_text()
 
-
-# ---------------------------------------------------------------------------
-# /run — garde-fou mode
-# ---------------------------------------------------------------------------
-
-class TestRunModeGuard:
+class TestRunAllModes:
     @pytest.mark.asyncio
-    async def test_run_in_react_mode_rejected(self, fake_tui):
-        fake_tui.state.mode = "react"
-        on_run = AsyncMock()
-        cmds = FileCommands(fake_tui, on_run=on_run)
-        await cmds.cmd_run("do something")
-        assert "autonomous" in fake_tui.rendered_text()
-        on_run.assert_not_awaited()
-
-    @pytest.mark.asyncio
-    async def test_run_in_auto_mode_rejected(self, fake_tui):
-        fake_tui.state.mode = "auto"
-        on_run = AsyncMock()
-        cmds = FileCommands(fake_tui, on_run=on_run)
-        await cmds.cmd_run("x")
-        assert "autonomous" in fake_tui.rendered_text()
-        on_run.assert_not_awaited()
-
-
-# ---------------------------------------------------------------------------
-# /run — cas nominal
-# ---------------------------------------------------------------------------
-
-class TestRunNominal:
-    @pytest.mark.asyncio
-    async def test_run_in_autonomous_calls_callback(self, fake_tui):
-        fake_tui.state.mode = "autonomous"
+    @pytest.mark.parametrize("mode", ["react", "auto", "autonomous"])
+    async def test_run_dispatches_to_all_modes(self, fake_tui, mode):
+        fake_tui.state.mode = mode
         on_run = AsyncMock()
         cmds = FileCommands(fake_tui, on_run=on_run)
         await cmds.cmd_run("corriger le bug")
-        on_run.assert_awaited_once_with("corriger le bug")
-        assert "lancement du run" in fake_tui.rendered_text()
+        on_run.assert_awaited_once_with("corriger le bug", mode)
+        assert f"({mode})" in fake_tui.rendered_text()
 
     @pytest.mark.asyncio
-    async def test_empty_objective_shows_usage(self, fake_tui):
+    async def test_run_empty_objective_shows_usage(self, fake_tui):
         fake_tui.state.mode = "autonomous"
         on_run = AsyncMock()
         cmds = FileCommands(fake_tui, on_run=on_run)
@@ -112,14 +84,14 @@ class TestRunNominal:
         on_run.assert_not_awaited()
 
     @pytest.mark.asyncio
-    async def test_no_callback_shows_error(self, fake_tui):
+    async def test_run_no_callback_shows_error(self, fake_tui):
         fake_tui.state.mode = "autonomous"
         cmds = FileCommands(fake_tui, on_run=None)
         await cmds.cmd_run("x")
         assert "callback non configuré" in fake_tui.rendered_text()
 
     @pytest.mark.asyncio
-    async def test_callback_error_shown(self, fake_tui):
+    async def test_run_callback_error_shown(self, fake_tui):
         fake_tui.state.mode = "autonomous"
         on_run = AsyncMock(side_effect=RuntimeError("boom"))
         cmds = FileCommands(fake_tui, on_run=on_run)

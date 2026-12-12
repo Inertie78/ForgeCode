@@ -10,7 +10,8 @@ from typing import Any, Callable
 from forgecode.chat.tui.events.formatters import render_system
 
 
-RunCallback = Callable[[str], Coroutine[Any, Any, None]]
+# Callback : (objective, mode) -> coroutine
+RunCallback = Callable[[str, str], Coroutine[Any, Any, None]]
 
 
 class FileCommands:
@@ -53,23 +54,19 @@ class FileCommands:
         if not objective:
             self.tui.append_rendered(render_system("usage: /run <objective>"))
             return
-        # Vérifie le mode courant
+
         mode = self.tui.state.mode
-        if mode != "autonomous":
-            self.tui.append_rendered(render_system(
-                f"⚠️ /run n'est disponible qu'en mode autonomous "
-                f"(mode actuel : {mode}). Utilisez /mode autonomous."
-            ))
-            return
+
         if self._on_run is None:
             self.tui.append_rendered(render_system(
                 "run indisponible (callback non configuré)"
             ))
             return
+
         self.tui.append_rendered(render_system(
-            f"🤖 lancement du run : {objective}"
+            f"🤖 lancement du run ({mode}) : {objective}"
         ))
         try:
-            await self._on_run(objective)
+            await self._on_run(objective, mode)
         except Exception as exc:  # noqa: BLE001
             self.tui.append_rendered(render_system(f"erreur: {exc}"))

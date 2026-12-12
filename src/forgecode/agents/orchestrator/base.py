@@ -252,6 +252,86 @@ class AgentOrchestrator:
 
         return await loop.run(objective, workspace)
 
+    async def run_react(
+        self,
+        objective: str,
+        workspace: Path,
+        budget: Any = None,
+    ) -> Any:
+        """Boucle ReAct headless avec budget et émission d'événements.
+
+        Diffère de :meth:`react_loop` par :
+        - budget anti-boucle-infinie (``Budget``)
+        - retourne un :class:`LoopResult` immuable
+        - émet les :class:`LoopEvent` sur le bus
+
+        Args:
+            objective: L'objectif utilisateur, verbatim.
+            workspace: Racine du projet.
+            budget: Limites anti-boucle-infinie (``Budget``). ``None``
+                → ``Budget()`` par défaut.
+
+        Returns:
+            Un :class:`LoopResult` immuable.
+
+        Raises:
+            ValueError: si ``objective`` est vide ou ``workspace``
+                n'est pas un répertoire.
+        """
+        from forgecode.core.agent.types import Budget
+
+        if not objective or not objective.strip():
+            raise ValueError("objective must be a non-empty string")
+        if not workspace.is_dir():
+            raise ValueError(f"workspace is not a directory: {workspace}")
+
+        budget = budget or Budget()
+        ctx = self.build_autonomous_context(objective)
+        # AgentContext.workspace_root est typé str (pas Path)
+        ctx.workspace_root = str(workspace)
+
+        iterations = 0
+        final_satisfied = False
+        escalation_reason = ""
+
+        try:
+            async for event in self.react_loop_events(ctx):
+                await self.event_bus.emit_loop(event)
+
+                if isinstance(event, LoopCompleted):
+                    final_satisfied = event.result.final_satisfied
+                    iterations = event.result.iterations
+                    break
+
+                # Sécurité : budget max
+                if isinstance(event, PlanGenerated):
+                    iterations = event.iteration
+                    if iterations >= budget.max_iterations:
+                        escalation_reason = "max_iterations"
+                        break
+        except Exception as exc:  # noqa: BLE001
+            escalation_reason = f"exception: {exc}"
+            self.logger.exception("run_react failed")
+        finally:
+            if not final_satisfied:
+                await self.event_bus.emit_loop(
+                    LoopCompleted(
+                        result=LoopResult(
+                            objective=objective,
+                            iterations=iterations,
+                            final_satisfied=False,
+                            escalation_reason=escalation_reason or "max_iterations",
+                        )
+                    )
+                )
+
+        return LoopResult(
+            objective=objective,
+            iterations=iterations,
+            final_satisfied=final_satisfied,
+            escalation_reason=escalation_reason,
+        )
+
     # ------------------------------------------------------------------
     # PROPRIÉTÉS (façade vers les composants)
     # ------------------------------------------------------------------
