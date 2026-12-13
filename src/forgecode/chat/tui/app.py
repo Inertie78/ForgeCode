@@ -29,7 +29,7 @@ from forgecode.chat.tui.layout.composer import ComposerWindow
 from forgecode.chat.tui.layout.status_bar import StatusBar, UIState
 from forgecode.chat.tui.layout.transcript import TranscriptWindow
 from forgecode.chat.tui.styles import STYLE, _separator
-
+from forgecode.chat.tui.context import ContextSnapshot, collect_context
 
 class ChatTUI:
     """Application TUI principale (ADR-009).
@@ -48,10 +48,11 @@ class ChatTUI:
         self.dispatcher: Any = None
         self._first_block = True
         self._bus: Any = None
+        self._context: ContextSnapshot | None = None
 
         self.banner_window = Window(
-            FormattedTextControl(text=lambda: render_banner(self.state)),
-            height=14,
+            FormattedTextControl(text=lambda: render_banner(self.state, self._context)),
+            height=16,
             width=Dimension(weight=1),
             style="class:transcript",
         )
@@ -70,6 +71,11 @@ class ChatTUI:
             mouse_support=True,
             key_bindings=self._build_keys(),
         )
+
+    def set_context(self, context: ContextSnapshot) -> None:
+        """Met à jour le contexte de la bannière (P2.4)."""
+        self._context = context
+        self.app.invalidate()
 
     def setup_dispatcher(self, registry: Any = None) -> None:
         """Configure le renderer et le dispatcher (ADR-009).
@@ -238,6 +244,10 @@ async def tui_chat(
         tui._bus = bus
         workspace = Path(workspace_root).resolve()
         workspace.mkdir(exist_ok=True)
+
+        # collecte le contexte au démarrage (P2.4)
+        context = await collect_context(workspace)
+        tui.set_context(context)
 
         consumer = LoopConsumer(tui)
         consumer.subscribe(bus)

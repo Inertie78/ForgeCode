@@ -3,6 +3,9 @@
 """Tests des formatters (render_*)."""
 from __future__ import annotations
 
+from forgecode.chat.tui.context import ContextSnapshot
+from prompt_toolkit.formatted_text import FormattedText
+
 from forgecode.chat.tui.events.formatters import (
     render_banner,
     render_escalated,
@@ -18,8 +21,9 @@ from forgecode.chat.tui.events.formatters import (
 )
 
 
-def _text(ft) -> str:
-    return "".join(t for _, t in ft)
+def _text(ft: FormattedText) -> str:
+    """Convertit un FormattedText en string (ignore les handlers)."""
+    return "".join(t[1] for t in ft)
 
 
 class _FakePlan:
@@ -138,6 +142,7 @@ def test_render_escalated():
     assert "10" in text
     assert "max_iterations" in text
 
+
 def test_render_banner_with_state_contains_suggestions():
     """La bannière enrichie contient des suggestions."""
     from forgecode.chat.tui.layout.status_bar import UIState
@@ -182,3 +187,34 @@ def test_render_banner_no_state_legacy():
     assert "ForgeCode" in text
     assert "/help" in text
     assert "Suggestions" not in text
+
+
+def test_banner_with_context() -> None:
+    """Bannière avec contexte affiche les suggestions dynamiques."""
+    from forgecode.chat.tui.layout.status_bar import UIState
+
+    state = UIState(mode="autonomous", budget_max=10)
+    context = ContextSnapshot(
+        tests_failed=3,
+        git_modified=2,
+        workspace_languages={"python": 12},
+        memory_records=8,
+        git_branch="main",  # ← AJOUT
+    )
+    ft = render_banner(state, context)
+    text = _text(ft)
+    assert "3 test(s)" in text
+    assert "2 fichier(s)" in text
+    assert "Git :" in text
+    assert "main" in text
+
+
+def test_banner_fallback_no_context() -> None:
+    """Bannière sans contexte garde les suggestions statiques (P1)."""
+    from forgecode.chat.tui.layout.status_bar import UIState
+
+    state = UIState(mode="autonomous")
+    ft = render_banner(state)
+    text = _text(ft)
+    assert "/files" in text
+    assert "/model current" in text

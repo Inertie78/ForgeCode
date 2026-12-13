@@ -13,6 +13,8 @@ from prompt_toolkit.formatted_text import FormattedText
 
 from forgecode.chat.tui.layout.status_bar import UIState
 
+from forgecode.chat.tui.context import ContextSnapshot
+
 from forgecode.chat.tui.styles import (
     _box_bottom,
     _box_line,
@@ -21,12 +23,16 @@ from forgecode.chat.tui.styles import (
 )
 
 
-def render_banner(state: UIState | None = None) -> FormattedText:
-    """Bannière avec suggestions contextuelles.
+def render_banner(
+    state: UIState | None = None,
+    context: ContextSnapshot | None = None,
+) -> FormattedText:
+    """Bannière avec suggestions contextuelles (P2).
 
     Args:
-        state: État de la TUI. Si ``None``, bannière par défaut
-            (rétrocompat).
+        state: État de la TUI.
+        context: Contexte (workspace, git, tests, mémoire). Si ``None``,
+            utilise les suggestions statiques (rétrocompat).
     """
     title = "ForgeCode  ·  TUI"
     out: list[tuple[str, str]] = []
@@ -43,7 +49,7 @@ def render_banner(state: UIState | None = None) -> FormattedText:
         [],
         [("class:system", "Suggestions pour démarrer :")],
     ]
-    for cmd, desc in _suggest_commands(state):
+    for cmd, desc in _suggest(state, context):
         lines.append([
             ("class:command", f"  {cmd:<24}"),
             ("class:value", desc),
@@ -54,11 +60,47 @@ def render_banner(state: UIState | None = None) -> FormattedText:
         ("class:value", f"    Budget : {state.budget_used}/{state.budget_max}"),
     ])
 
+    # Ligne git si contexte disponible
+    if context is not None and context.git_branch is not None:
+        git_line = f"Git : {context.git_branch}"
+        if context.git_modified > 0:
+            git_line += f" ({context.git_modified} modifié(s))"
+        lines.append([("class:system", git_line)])
+
     out.extend(_box_top(title, "", "class:border.plan"))
     for line in lines:
         out.extend(_box_line(line, "class:border.plan"))
     out.extend(_box_bottom("class:border.plan"))
     return _ft(out)
+
+
+def _suggest(
+    state: UIState,
+    context: ContextSnapshot | None,
+) -> list[tuple[str, str]]:
+    """Suggestions (contextuelles si contexte, sinon statiques)."""
+    if context is not None:
+        from forgecode.chat.tui.suggestions import suggest_from_context
+        return suggest_from_context(context)
+    # Fallback statique (rétrocompat P1)
+    return _suggest_static(state)
+
+
+def _suggest_static(state: UIState) -> list[tuple[str, str]]:
+    """Suggestions statiques (P1)."""
+    suggestions: list[tuple[str, str]] = [
+        ("/files", "Lister les fichiers du workspace"),
+        ("/model current", "Voir le modèle LLM actif"),
+    ]
+    if state.mode == "autonomous":
+        suggestions.append(("/run <objectif>", "Lancer un objectif"))
+        suggestions.append(("/mode react", "Basculer en mode ReAct"))
+    else:
+        suggestions.append(("/mode autonomous", "Basculer en mode autonome"))
+        suggestions.append(("/run <objectif>", "Lancer un objectif"))
+    if state.memory_on:
+        suggestions.append(("/memory stats", "Voir la mémoire procédurale"))
+    return suggestions[:4]
 
 
 def _suggest_commands(state: UIState) -> list[tuple[str, str]]:
