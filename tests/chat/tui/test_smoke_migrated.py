@@ -1,0 +1,85 @@
+# tests/chat/tui/test_smoke_migrated.py
+
+"""Tests de fumée : les commandes migrées répondent en TUI."""
+
+from __future__ import annotations
+
+import pytest
+
+from forgecode.chat.tui.commands.dispatch import SlashDispatcher
+from forgecode.commands import build_default_registry
+from tests.chat.tui._fakes import FakeTUI
+
+
+class _FakeRenderer:
+    def __init__(self) -> None:
+        self.rendered: list[str] = []
+
+    def render(self, text: str) -> None:
+        self.rendered.append(text)
+
+    async def confirm(self, prompt: str) -> bool:
+        return True
+
+
+def _make_tui() -> tuple[FakeTUI, _FakeRenderer]:
+    tui = FakeTUI()
+    renderer = _FakeRenderer()
+    tui._renderer = renderer  # type: ignore[attr-defined]
+    return tui, renderer
+
+
+#: Commandes migrées avec ``transports={"cli", "tui"}``
+MIGRATED_TUI = [
+    c.name for c in build_default_registry().list("tui")
+]
+
+
+@pytest.mark.parametrize("command", MIGRATED_TUI)
+async def test_migrated_command_renders_output(command: str) -> None:
+    """Chaque commande migrée en TUI produit un rendu."""
+    _tui, renderer = _make_tui()
+    dispatcher = SlashDispatcher(_tui, registry=build_default_registry())
+    await dispatcher.handle(f"/{command}")
+    assert len(renderer.rendered) >= 1, (
+        f"/{command} devrait produire au moins un rendu"
+    )
+
+
+async def test_version_in_tui() -> None:
+    """``/version`` affiche la version."""
+    _tui, renderer = _make_tui()
+    dispatcher = SlashDispatcher(_tui, registry=build_default_registry())
+    await dispatcher.handle("/version")
+    output = "\n".join(renderer.rendered)
+    assert "ForgeCode" in output
+    assert "Python" in output
+
+
+async def test_config_in_tui() -> None:
+    """``/config`` affiche la configuration."""
+    _tui, renderer = _make_tui()
+    dispatcher = SlashDispatcher(_tui, registry=build_default_registry())
+    await dispatcher.handle("/config")
+    output = "\n".join(renderer.rendered)
+    assert "Configuration ForgeCode" in output
+
+
+async def test_sandbox_in_tui() -> None:
+    """``/sandbox`` affiche les permissions."""
+    _tui, renderer = _make_tui()
+    dispatcher = SlashDispatcher(_tui, registry=build_default_registry())
+    await dispatcher.handle("/sandbox")
+    output = "\n".join(renderer.rendered)
+    assert "Permissions sandbox" in output
+
+
+async def test_help_lists_legacy_and_registry() -> None:
+    """``/help`` legacy liste les commandes non migrées (fallback)."""
+    tui, _renderer = _make_tui()
+    dispatcher = SlashDispatcher(tui, registry=build_default_registry())
+    await dispatcher.handle("/help")
+    text = tui.rendered_text()
+    # Les commandes legacy non migrées doivent apparaître
+    for legacy in ("/help", "/status", "/mode", "/run", "/memory"):
+        assert legacy in text, f"{legacy} attendu dans /help"
