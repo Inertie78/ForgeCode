@@ -15,6 +15,42 @@ et le projet adhère au [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [0.9.3] - 2026-12-13
+
+### Added
+- **Registre unifié de commandes** (`forgecode.commands`).
+- **`CommandContext` Protocol** (rendu transport-agnostique).
+- **`memory.procedural`** (TUI) et **`memory.long-term`** (CLI) séparés.
+- **`help`** généré du registre (CLI + TUI cohérents).
+- **`doctor`** : mode `--json` avec séparation stdout/stderr.
+- **ADR-001 à ADR-029** documentés (`docs/adr/`).
+
+### Changed
+- `cli/app.py` : génère les commandes depuis le registre.
+- `SlashDispatcher` : lit le registre (fallback legacy pour `quit`/`exit`).
+- `chat` : migré au registre avec `launch_tui` injecté (ADR-027).
+- `help` : migré au registre (`help_command.py` pour éviter `W0622`).
+
+### Deprecated
+- `forge memory stats` → `forge memory long-term stats`.
+- `/memory stats` → `/memory procedural stats`.
+- `cli/commands/{chat,config,doctor,summary,version}.py` supprimés.
+
+### Fixed
+- **Cyclic import** `commands` ↔ `cli` ↔ `chat.tui` (résolu par injection `launch_tui`).
+- **`W0406 import-self`** dans `cli/commands/__init__.py`.
+
+### Documentation
+- `docs/adr/` : 7 ADR structurantes (001, 002, 006, 013, 016, 027, 028, 029).
+- `docs/COMMANDS.md` : table CLI + TUI.
+- `docs/ARCHITECTURE.md` : vue d'ensemble `commands/`.
+- `docs/CHANGELOG.md` : section `[0.9.3]`.
+
+### Migration
+- **19 commits** (de `9e188c2` à `92818e0`).
+- **+200 tests** (de 3487 à 3612).
+- **0 régression fonctionnelle**.
+
 ## [0.9.2] — 2026-12-12 — B.5.4 : `/run` multi-modes
 
 ### Ajouté

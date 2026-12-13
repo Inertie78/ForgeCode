@@ -1,8 +1,6 @@
 # __init__.py
 
-"""
-ForgeCode — Système d'outils agentiques pour assistants IA locaux.
-"""
+"""ForgeCode — outils agentiques pour assistants IA locaux."""
 
-__version__ = "0.9.0"
+__version__ = "0.9.3"
 __all__ = ["__version__"]
