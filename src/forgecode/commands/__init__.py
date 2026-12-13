@@ -15,10 +15,36 @@ concrets vivent dans ``forgecode.commands.adapters``.
 
 from __future__ import annotations
 
+from functools import cache
+
 from .command import Command, CommandHandler, Transport
 from .context import CommandContext
 from .registry import CommandRegistry
-from . import handlers, specs  # noqa: F401  (déclenche l'enregistrement)
+
+
+@cache
+def build_default_registry() -> CommandRegistry:
+    """Construit et retourne le registre par défaut (singleton via cache).
+
+    Enregistre les commandes déclarées dans ``specs/``.
+
+    Returns:
+        Le registre partagé du runtime.
+
+    Note:
+        ``build_default_registry.cache_clear()`` permet de reset en test.
+    """
+    from . import specs  # import tardif : évite le cycle au module-load
+
+    reg = CommandRegistry()
+    for module in (
+        specs.version,
+        specs.config,
+        specs.sandbox,
+    ):
+        reg.register(module.COMMAND)
+    return reg
+
 
 __all__ = [
     "Command",
@@ -26,6 +52,5 @@ __all__ = [
     "CommandHandler",
     "CommandRegistry",
     "Transport",
-    "handlers",
-    "specs",
+    "build_default_registry",
 ]
