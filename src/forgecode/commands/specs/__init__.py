@@ -6,9 +6,11 @@ from __future__ import annotations
 
 from . import (
     budget,
+    chat,
     config,
     doctor,
     files,
+    help_command,
     memory_long_term,
     memory_procedural,
     mode,
@@ -16,14 +18,17 @@ from . import (
     run,
     sandbox,
     status,
+    summary,
     version,
 )
 
 __all__ = [
     "budget",
+    "chat",
     "config",
     "doctor",
     "files",
+    "help_command",
     "memory_long_term",
     "memory_procedural",
     "mode",
@@ -31,5 +36,6 @@ __all__ = [
     "run",
     "sandbox",
     "status",
+    "summary",
     "version",
 ]

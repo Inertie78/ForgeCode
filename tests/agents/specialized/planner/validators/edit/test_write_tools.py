@@ -4,8 +4,6 @@
 
 from __future__ import annotations
 
-import pytest
-
 from forgecode.agents.specialized.planner.validators.edit.write_tools import (
     validate_append_file,
     validate_edit_file,

@@ -40,9 +40,11 @@ def test_forge_help_lists_commands():
     """forge --help doit lister les sous-commandes."""
     result = runner.invoke(app, ["--help"])
     assert result.exit_code == 0
-    assert "chat" in result.output
-    assert "benchmark" in result.output
-    assert "version" in result.output
+    # Commandes migrées + legacy (chat maintenant dans le registre)
+    for name in ("version", "config", "sandbox", "doctor", "chat",
+                 "benchmark", "rank", "context-rank", "init",
+                 "memory", "summary"):
+        assert name in result.output, f"{name} manquant"
 
 
 def test_forge_version():

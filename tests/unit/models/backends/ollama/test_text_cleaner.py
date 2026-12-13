@@ -1,7 +1,5 @@
 # tests/unit/models/backends/ollama/test_text_cleaner.py
 
-import pytest
-
 from forgecode.models.backends.ollama.text_cleaner import clean_text
 
 

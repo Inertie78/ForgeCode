@@ -4,8 +4,6 @@
 
 from __future__ import annotations
 
-import pytest
-
 from forgecode.agents.specialized.planner.validators.edit.project_tools import (
     validate_find_symbol,
     validate_summarize_project,

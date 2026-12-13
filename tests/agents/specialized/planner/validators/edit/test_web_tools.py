@@ -4,8 +4,6 @@
 
 from __future__ import annotations
 
-import pytest
-
 from forgecode.agents.specialized.planner.validators.edit.web_tools import (
     validate_scrape_url,
     validate_search_web,

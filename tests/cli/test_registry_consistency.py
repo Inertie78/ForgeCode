@@ -15,6 +15,16 @@ from forgecode.commands import build_default_registry
 
 runner = CliRunner()
 
+#: Commandes encore legacy (non migrées à ce jour, ADR-024/025).
+#: À mettre à jour quand on migre une commande.
+_LEGACY_COMMANDS = frozenset({
+    "benchmark",
+    "rank",
+    "context-rank",
+    "init",
+    "memory",  # sous-Typer legacy (rétro-compat)
+})
+
 
 def test_all_registry_commands_appear_in_help() -> None:
     """Chaque commande CLI du registre apparaît dans ``forge --help``."""
@@ -33,10 +43,7 @@ def test_no_duplicate_commands_in_help() -> None:
     assert result.exit_code == 0
     registry = build_default_registry()
     for cmd in registry.list("cli"):
-        # "cmd.name" apparaît au moins une fois
         occurrences = result.output.count(cmd.name)
-        # Au moins 1, mais pas 2+ (sauf si sous-chaîne, ex: "config" dans "configuration")
-        # On vérifie que ce n'est pas dupliqué en tant que commande
         assert occurrences >= 1, f"commande {cmd.name!r} introuvable"
 
 
@@ -45,12 +52,13 @@ def test_migrated_commands_have_no_legacy_duplicate() -> None:
 
     Vérifie qu'il n'y a pas de doublon registre + legacy (ce qui
     créerait deux entrées dans ``forge --help``).
+
+    Les commandes encore legacy sont listées dans ``_LEGACY_COMMANDS``
+    (ADR-024/025). Quand on en migre une, il faut la retirer de cette
+    liste.
     """
     registry = build_default_registry()
     migrated = {c.name for c in registry.list("cli")}
-    # Les commandes legacy doivent être disjointes de migrated
-    legacy = {"chat", "benchmark", "rank", "context-rank",
-              "init", "summary", "memory"}
-    assert migrated & legacy == set(), (
-        f"collision registre/legacy : {migrated & legacy}"
+    assert migrated & _LEGACY_COMMANDS == set(), (
+        f"collision registre/legacy : {migrated & _LEGACY_COMMANDS}"
     )

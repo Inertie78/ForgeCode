@@ -75,15 +75,14 @@ async def test_sandbox_in_tui() -> None:
     assert "Permissions sandbox" in output
 
 
-async def test_help_lists_legacy_and_registry() -> None:
-    """``/help`` legacy liste les commandes non migrées (fallback)."""
-    tui, _renderer = _make_tui()
-    dispatcher = SlashDispatcher(tui, registry=build_default_registry())
+async def test_help_in_tui_lists_registry() -> None:
+    """``/help`` en TUI liste les commandes du registre."""
+    _tui, renderer = _make_tui()
+    dispatcher = SlashDispatcher(_tui, registry=build_default_registry())
     await dispatcher.handle("/help")
-    text = tui.rendered_text()
-    # Les commandes legacy non migrées doivent apparaître
-    for legacy in ("/help", "/status", "/mode", "/run", "/memory"):
-        assert legacy in text, f"{legacy} attendu dans /help"
+    output = "\n".join(renderer.rendered)
+    assert "version" in output
+    assert "status" in output
 
 async def test_status_in_tui() -> None:
     """``/status`` affiche l'état de la session."""
@@ -180,3 +179,13 @@ async def test_memory_long_term_rejected_in_tui() -> None:
     await dispatcher.handle("/memory long-term stats")
     output = "\n".join(renderer.rendered)
     assert "CLI only" in output
+
+
+async def test_quit_works_in_tui() -> None:
+    """``/quit`` fonctionne toujours (legacy)."""
+    from unittest.mock import MagicMock
+    _tui, _renderer = _make_tui()
+    _tui.app = MagicMock()
+    dispatcher = SlashDispatcher(_tui, registry=build_default_registry())
+    await dispatcher.handle("/quit")
+    _tui.app.exit.assert_called_once()

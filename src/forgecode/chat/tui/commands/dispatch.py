@@ -6,6 +6,9 @@
 fallback sur les routes legacy pour les commandes non encore migrées.
 
 Étape 5c.3 : routage spécial ``/memory`` (aide, dépréciation, refus CLI).
+
+Étape 5e : nettoyage — seules ``quit`` et ``exit`` restent legacy
+(dans ``system.py``). Toutes les autres commandes sont dans le registre.
 """
 
 from __future__ import annotations
@@ -13,10 +16,6 @@ from __future__ import annotations
 import asyncio
 from typing import Any
 
-from forgecode.chat.tui.commands.file_cmds import FileCommands
-from forgecode.chat.tui.commands.memory_cmds import MemoryCommands
-from forgecode.chat.tui.commands.model_cmds import ModelCommands
-from forgecode.chat.tui.commands.sandbox_cmds import SandboxCommands
 from forgecode.chat.tui.commands.system import SystemCommands
 from forgecode.chat.tui.events.formatters import render_system
 from forgecode.commands import Command, CommandRegistry
@@ -34,18 +33,12 @@ class SlashDispatcher:
         self.tui = tui
         self._registry = registry
 
+        # Seul SystemCommands reste (quit/exit — actions de session).
         self.system = SystemCommands(tui)
-        self.model = ModelCommands(tui)
-        on_run = getattr(tui, "_run_objective", None)
-        self.files = FileCommands(tui, on_run=on_run)
-        self.memory = MemoryCommands(tui)
-        self.sandbox = SandboxCommands(tui)
 
         self._legacy_routes: dict[str, Any] = {
-            "help": self.system.cmd_help,
             "quit": self.system.cmd_quit,
             "exit": self.system.cmd_exit,
-            "sandbox": self.sandbox.cmd_sandbox,
         }
 
     async def handle(self, text: str) -> None:
@@ -66,7 +59,7 @@ class SlashDispatcher:
                 await self._dispatch_registry(cmd, arg)
                 return
 
-        # 2. Fallback legacy
+        # 2. Fallback legacy (quit/exit uniquement)
         handler = self._legacy_routes.get(cmd_name)
         if handler is not None:
             await self._dispatch_legacy(handler, arg)

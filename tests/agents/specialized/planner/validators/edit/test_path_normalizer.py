@@ -4,8 +4,6 @@
 
 from __future__ import annotations
 
-import pytest
-
 from forgecode.agents.specialized.planner.validators.edit.path_normalizer import (
     normalize_edit_path,
 )

@@ -1,40 +1,21 @@
 # commands/__init__.py
 
-"""Registre unifié de commandes ForgeCode (CLI + TUI).
-
-Architecture (ADR-001 à ADR-013, voir ``docs/adr/``) :
-
-    ``Command``          Manifeste déclaratif d'une capacité.
-    ``CommandContext``   Protocol de rendu (implémenté par transport).
-    ``CommandRegistry``  Index ``name -> Command`` avec alias.
-
-Aucune dépendance à Typer, Rich ou Prompt Toolkit dans ce module :
-il reste testable en isolation et transport-agnostique. Les adaptateurs
-concrets vivent dans ``forgecode.commands.adapters``.
-"""
+"""Registre unifié de commandes ForgeCode (CLI + TUI)."""
 
 from __future__ import annotations
 
-from functools import cache
+from collections.abc import Callable
 
 from .command import Command, CommandHandler, Transport
 from .context import CommandContext
 from .registry import CommandRegistry
 
 
-@cache
-def build_default_registry() -> CommandRegistry:
-    """Construit et retourne le registre par défaut (singleton via cache).
-
-    Enregistre les commandes déclarées dans ``specs/``.
-
-    Returns:
-        Le registre partagé du runtime.
-
-    Note:
-        ``build_default_registry.cache_clear()`` permet de reset en test.
-    """
-    from . import specs  # import tardif : évite le cycle au module-load
+def build_default_registry(
+    launch_tui: Callable[[], None] | None = None,
+) -> CommandRegistry:
+    """Construit et retourne le registre par défaut."""
+    from . import specs
 
     reg = CommandRegistry()
     for module in (
@@ -50,8 +31,14 @@ def build_default_registry() -> CommandRegistry:
         specs.run,
         specs.memory_procedural,
         specs.memory_long_term,
+        specs.summary,
+        specs.help_command,
     ):
         reg.register(module.COMMAND)
+
+    if launch_tui is not None:
+        reg.register(specs.chat.build_command(launch_tui))
+
     return reg
 
 

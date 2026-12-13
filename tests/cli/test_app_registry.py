@@ -48,22 +48,24 @@ def test_forge_help_lists_migrated_commands() -> None:
     """``forge --help`` liste les commandes migrées."""
     result = runner.invoke(app, ["--help"])
     assert result.exit_code == 0, result.output
-    for name in ("version", "config", "sandbox"):
-        assert name in result.output
+    for name in ("version", "config", "sandbox", "chat", "doctor",
+                 "summary"):
+        assert name in result.output, f"{name} manquant"
 
 
 def test_forge_help_keeps_legacy_commands() -> None:
     """``forge --help`` conserve les commandes legacy."""
     result = runner.invoke(app, ["--help"])
     assert result.exit_code == 0, result.output
-    for name in ("chat", "benchmark", "rank", "context-rank",
-                 "init", "memory", "summary", "doctor"):
-        assert name in result.output
+    # chat/summary/doctor/version/config/sandbox sont maintenant dans le
+    # registre. Seuls benchmark, rank, context-rank, init, memory sont legacy.
+    for name in ("benchmark", "rank", "context-rank", "init", "memory"):
+        assert name in result.output, f"{name} manquant"
+
 
 def test_forge_doctor_via_registry() -> None:
     """``forge doctor`` est servi par le registre (et non par legacy)."""
     result = runner.invoke(app, ["doctor"])
-    # exit_code 0 ou 1 selon l'environnement
     assert result.exit_code in (0, 1), result.output
     assert "ForgeCode Doctor" in result.output or "Python" in result.output
 

@@ -17,7 +17,7 @@ import pytest
 
 from forgecode.memory.config import MemoryConfig
 from forgecode.memory.retrieval import MemoryRetriever
-from forgecode.memory.vector_store import SearchHit, VectorStore
+from forgecode.memory.vector_store import VectorStore
 
 
 # ----------------------------------------------------------------------

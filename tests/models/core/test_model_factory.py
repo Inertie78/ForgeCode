@@ -14,8 +14,6 @@ Couvre :
 
 from __future__ import annotations
 
-import pytest
-
 from forgecode.models.core.model_factory import build_models
 
 

@@ -44,15 +44,14 @@ async def test_dispatcher_uses_registry_first() -> None:
     assert any("ForgeCode" in line for line in renderer.rendered)
 
 
-async def test_dispatcher_falls_back_to_legacy() -> None:
-    """Une commande non migrée utilise la route legacy."""
-    tui, _ = _make_tui()
-    dispatcher = SlashDispatcher(tui, registry=_registry_with(version))
+async def test_help_works_via_registry() -> None:
+    """``/help`` fonctionne via le registre."""
+    tui, _renderer = _make_tui()
+    from forgecode.commands import build_default_registry
+    dispatcher = SlashDispatcher(tui, registry=build_default_registry())
     await dispatcher.handle("/help")
-    # /help n'est pas dans le registre → route legacy
-    assert tui.rendered  # au moins un rendu
-    text = tui.rendered_text()
-    assert "Commandes disponibles" in text
+    output = "\n".join(_renderer.rendered)
+    assert "Commandes disponibles" in output
 
 
 async def test_dispatcher_handles_unknown() -> None:
