@@ -1,29 +1,27 @@
 # cli/commands/__init__.py
 
-"""Sous-commandes du CLI ForgeCode."""
+"""Sous-commandes du CLI ForgeCode (legacy).
+
+Seules les commandes non encore migrées au registre unifié sont
+listées ici : benchmark, context-rank, init, memory, rank.
+Les commandes migrées (chat, config, doctor, summary, version) ont
+été supprimées de ce package (voir ``forgecode.commands``).
+"""
+
+from __future__ import annotations
 
 from . import (
     benchmark,
-    chat,
-    config,
     context_rank,
-    doctor,
     init,
     memory,
     rank,
-    summary,
-    version,
 )
 
 __all__ = [
     "benchmark",
-    "chat",
-    "config",
     "context_rank",
-    "doctor",
     "init",
     "memory",
     "rank",
-    "summary",
-    "version",
 ]

@@ -19,6 +19,7 @@ from typing import cast
 
 import typer
 
+# Legacy restant : benchmark, rank, context-rank, init, memory
 from forgecode.cli.commands import benchmark as cmd_benchmark
 from forgecode.cli.commands import context_rank as cmd_context_rank
 from forgecode.cli.commands import init as cmd_init
@@ -60,7 +61,6 @@ app = typer.Typer(
 )
 
 # ─── Commandes migrées (registre, priorité) ─────────────────────────────
-# ADR-027 : launch_tui injecté pour la commande chat.
 _registry = build_default_registry(launch_tui=_launch_tui)
 for _cmd in _registry.list("cli"):
     app.command(
@@ -117,8 +117,6 @@ if "init" not in _legacy_names:
 # Memory long-term : rétro-compat (legacy) + nouveau (registre via sous-Typer)
 _memory_lt = _registry.get("memory.long-term")
 if _memory_lt is not None and "memory" not in _legacy_names:
-    # Capture locale : pyright ne propage pas l'assertion `is not None`
-    # à travers les closures.
     _memory_lt_cmd: Command = _memory_lt
 
     def _make_lt_subcmd(sub: str) -> Callable[..., None]:
