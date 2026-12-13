@@ -1,5 +1,7 @@
 # commands/adapters/__init__.py
 
+# forgecode/commands/adapters/__init__.py
+
 """Adaptateurs de ``CommandContext`` pour les transports CLI et TUI.
 
 Aucune dépendance framework : les renderers concrets (Typer, Rich,
@@ -10,9 +12,10 @@ du plan ADR-008). Le module ``forgecode.commands`` reste pur.
 from __future__ import annotations
 
 from .cli import CliContext
-from .tui import TuiContext, TuiRenderer
+from .tui import ChatTuiRenderer, TuiContext, TuiRenderer
 
 __all__ = [
+    "ChatTuiRenderer",
     "CliContext",
     "TuiContext",
     "TuiRenderer",

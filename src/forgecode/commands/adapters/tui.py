@@ -61,3 +61,38 @@ class TuiContext:
     def is_interactive(self) -> bool:
         """Toujours ``True`` : la TUI est interactive."""
         return True
+
+class ChatTuiRenderer:
+    """Adapte ``ChatTUI`` au Protocol ``TuiRenderer`` (ADR-009).
+
+    Découple ``forgecode.commands`` de ``forgecode.chat.tui`` : le
+    renderer est injecté dans ``ChatTUI`` via ``setup_dispatcher()``,
+    jamais importé directement.
+
+    Args:
+        tui: Instance de ``ChatTUI`` (ou tout objet avec
+            ``append_rendered(FormattedText)``).
+    """
+
+    __slots__ = ("_tui",)
+
+    def __init__(self, tui: object) -> None:
+        self._tui = tui
+
+    def render(self, text: str) -> None:
+        """Rend ``text`` via ``ChatTUI.append_rendered(render_system(...))``."""
+        from forgecode.chat.tui.events.formatters import render_system
+
+        self._tui.append_rendered(render_system(text))  # type: ignore[attr-defined]
+
+    async def confirm(self, prompt: str) -> bool:  # noqa: ARG002
+        """Prompt interactif (ADR-010 : TODO Étape 6).
+
+        Aucun handler migré n'utilise ``confirm`` actuellement. Retourne
+        ``True`` par défaut. Sera implémenté quand ``memory forget``
+        (Étape 6) en aura besoin.
+        """
+        # TODO(Étape 6) : implémenter un vrai prompt interactif.
+        return True
+
+__all__ = ["ChatTuiRenderer", "TuiContext", "TuiRenderer"]

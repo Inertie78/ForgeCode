@@ -32,20 +32,26 @@ from forgecode.chat.tui.styles import STYLE, _separator
 
 
 class ChatTUI:
-    """Application TUI principale."""
+    """Application TUI principale (ADR-009).
+
+    Le dispatcher est injecté via ``setup_dispatcher()``, pas créé
+    dans le constructeur. Cela permet de tester ``ChatTUI`` seul
+    (sans registre, sans dispatcher).
+    """
 
     def __init__(self) -> None:
         self.state = UIState()
         self.transcript = TranscriptWindow()
         self.composer = ComposerWindow(on_submit=self._handle_submit)
         self.status = StatusBar(self.state)
-        self.dispatcher = SlashDispatcher(self)
+        self._renderer: Any = None
+        self.dispatcher: Any = None
         self._first_block = True
         self._bus: Any = None
 
         self.banner_window = Window(
             FormattedTextControl(text=lambda: render_banner(self.state)),
-            height=14,  # ← augmenter (bannière enrichie)
+            height=14,
             width=Dimension(weight=1),
             style="class:transcript",
         )
@@ -64,6 +70,20 @@ class ChatTUI:
             mouse_support=True,
             key_bindings=self._build_keys(),
         )
+
+    def setup_dispatcher(self, registry: Any = None) -> None:
+        """Configure le renderer et le dispatcher (ADR-009).
+
+        Args:
+            registry: ``CommandRegistry`` injectable (ADR-006).
+                Si ``None``, ``build_default_registry()`` est utilisé.
+        """
+        from forgecode.commands import build_default_registry
+        from forgecode.commands.adapters import ChatTuiRenderer
+
+        self._renderer = ChatTuiRenderer(self)
+        active = registry or build_default_registry()
+        self.dispatcher = SlashDispatcher(self, registry=active)
 
     def _build_keys(self) -> KeyBindings:
         kb = KeyBindings()
@@ -141,8 +161,15 @@ class ChatTUI:
 
     async def _process_input(self, text: str) -> None:
         if text.startswith("/"):
+            if self.dispatcher is None:
+                self.append_rendered(render_system(
+                    "erreur : dispatcher non initialisé (bug interne)"
+                ))
+                self.app.invalidate()
+                return
             await self.dispatcher.handle(text)
         else:
+            # ... inchangé
             self.append_rendered(render_user(text))
             self.append_rendered(render_system(
                 "(mode interactif — utilisez /run pour lancer un objectif)"
@@ -180,8 +207,16 @@ class ChatTUI:
 async def tui_chat(
     workspace_root: str = "workspace",
     mock: bool = False,
+    registry: Any = None,
 ) -> None:
-    """Lance la TUI branchée sur un orchestrateur (réel ou mocké)."""
+    """Lance la TUI branchée sur un orchestrateur (réel ou mocké).
+
+    Args:
+        workspace_root: Racine du workspace.
+        mock: Utilise un LLM factice (dev/CI).
+        registry: ``CommandRegistry`` injectable (ADR-006). Si ``None``,
+            ``build_default_registry()`` est utilisé.
+    """
     forgecode_logger = logging.getLogger("forgecode")
     old_handlers = list(forgecode_logger.handlers)
     old_level = forgecode_logger.level
@@ -198,6 +233,7 @@ async def tui_chat(
         from forgecode.agents.orchestrator.events.bus import AgentEventBus
 
         tui = ChatTUI()
+        tui.setup_dispatcher(registry=registry)
         bus = AgentEventBus()
         tui._bus = bus
         workspace = Path(workspace_root).resolve()
