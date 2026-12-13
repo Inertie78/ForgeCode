@@ -145,3 +145,6 @@ def _root_callback(ctx: typer.Context) -> None:
 def main() -> None:
     """Point d'entrée du binaire ``forge`` (déclaré dans pyproject.toml)."""
     app()
+
+if __name__ == "__main__":
+    main()
