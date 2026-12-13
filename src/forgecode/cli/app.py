@@ -14,20 +14,21 @@ from __future__ import annotations
 
 import asyncio
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Coroutine
+from typing import cast
 
 import typer
 
 from forgecode.cli.commands import benchmark as cmd_benchmark
 from forgecode.cli.commands import chat as cmd_chat
 from forgecode.cli.commands import context_rank as cmd_context_rank
+from forgecode.cli.commands import doctor as cmd_doctor
 from forgecode.cli.commands import init as cmd_init
 from forgecode.cli.commands import memory as cmd_memory
 from forgecode.cli.commands import rank as cmd_rank
 from forgecode.cli.commands import summary as cmd_summary
 from forgecode.commands import Command, build_default_registry
 from forgecode.commands.adapters import CliContext
-from forgecode.cli.commands import doctor as cmd_doctor
 
 
 def _launch_tui() -> None:
@@ -38,11 +39,7 @@ def _launch_tui() -> None:
 
 
 def _make_typer_command(cmd: Command) -> Callable[..., None]:
-    """Adapte un ``Command`` du registre en commande Typer.
-
-    Le handler reçoit ``args`` (arguments bruts joints par espace).
-    En CLI one-shot, on utilise ``CliContext(echo=typer.echo)``.
-    """
+    """Adapte un ``Command`` du registre en commande Typer."""
     def _typer_cmd(
         args: list[str] = typer.Argument(None, help="Arguments bruts"),
     ) -> None:
@@ -50,7 +47,7 @@ def _make_typer_command(cmd: Command) -> Callable[..., None]:
         raw = " ".join(args) if args else ""
         result = cmd.handler(ctx, raw)
         if result is not None:
-            asyncio.run(result)  # type: ignore[arg-type]
+            asyncio.run(cast(Coroutine[object, object, None], result))
 
     _typer_cmd.__name__ = f"cmd_{cmd.name.replace('.', '_').replace('-', '_')}"
     _typer_cmd.__doc__ = cmd.help or cmd.summary
@@ -123,8 +120,34 @@ if "init" not in _legacy_names:
         cmd_init.init
     )
 
-# memory est un sous-Typer : on le garde tel quel jusqu'à migration
-if "memory" not in _legacy_names:
+# Memory long-term : rétro-compat (legacy) + nouveau (registre via sous-Typer)
+_memory_lt = _registry.get("memory.long-term")
+if _memory_lt is not None and "memory" not in _legacy_names:
+    # Capture locale : pyright ne propage pas l'assertion `is not None`
+    # à travers les closures.
+    _memory_lt_cmd: Command = _memory_lt
+
+    def _make_lt_subcmd(sub: str) -> Callable[..., None]:
+        cmd = _memory_lt_cmd
+
+        def _cmd(args: list[str] = typer.Argument(None)) -> None:
+            ctx = CliContext(echo=typer.echo)
+            raw = f"{sub} " + (" ".join(args) if args else "")
+            cmd.handler(ctx, raw.strip())
+
+        return _cmd
+
+    long_term_app = typer.Typer(
+        name="long-term",
+        help=_memory_lt_cmd.summary,
+        no_args_is_help=True,
+    )
+    for sub in ("stats", "search", "prune", "clear", "download-model"):
+        long_term_app.command(sub)(_make_lt_subcmd(sub))
+
+    cmd_memory.memory_app.add_typer(long_term_app, name="long-term")
+    app.add_typer(cmd_memory.memory_app, name="memory")
+elif "memory" not in _legacy_names:
     app.add_typer(cmd_memory.memory_app, name="memory")
 
 if "summary" not in _legacy_names:
@@ -135,6 +158,7 @@ if "doctor" not in _legacy_names:
         cmd_doctor.doctor
     )
 
+
 @app.callback(invoke_without_command=True)
 def _root_callback(ctx: typer.Context) -> None:
     """Callback racine : lance la TUI si aucune sous-commande."""
@@ -142,9 +166,11 @@ def _root_callback(ctx: typer.Context) -> None:
         _launch_tui()
         sys.exit(0)
 
+
 def main() -> None:
     """Point d'entrée du binaire ``forge`` (déclaré dans pyproject.toml)."""
     app()
+
 
 if __name__ == "__main__":
     main()
