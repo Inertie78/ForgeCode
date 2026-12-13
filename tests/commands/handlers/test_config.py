@@ -7,7 +7,7 @@ from __future__ import annotations
 import json
 
 from forgecode.commands.handlers.config import config_handler
-from tests.commands._fakes import FakeContext
+from tests.commands.conftest import FakeContext
 
 
 def test_config_renders_header_and_settings() -> None:

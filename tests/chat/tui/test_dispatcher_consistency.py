@@ -18,7 +18,9 @@ from tests.chat.tui._fakes import FakeTUI
 
 class _FakeRenderer:
     def __init__(self) -> None:
+        from forgecode.chat.tui.layout.status_bar import UIState
         self.rendered: list[str] = []
+        self.state = UIState()
 
     def render(self, text: str) -> None:
         self.rendered.append(text)

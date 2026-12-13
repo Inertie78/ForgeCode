@@ -10,13 +10,12 @@ un ``TuiRenderer`` (Protocol) qui abstrait le rendu. Cela permet :
   ou par un adaptateur léger si l'interface diverge ;
 - de garder ``forgecode.commands`` indépendant de Prompt Toolkit.
 
-Le contrat ``TuiRenderer`` est volontairement **minimal** (2 méthodes) :
-c'est le plus petit dénominateur commun dont un handler a besoin.
+ADR-013 : ``TuiRenderer`` expose ``state`` (``UIState``).
 """
 
 from __future__ import annotations
 
-from typing import Protocol, runtime_checkable
+from typing import Any, Protocol, runtime_checkable
 
 
 @runtime_checkable
@@ -24,16 +23,21 @@ class TuiRenderer(Protocol):
     """Contrat minimal qu'un handler TUI attend du renderer.
 
     Implémentations :
-        - ``ChatTuiRenderer`` (Étape 4) : délègue à ``ChatTUI``.
+        - ``ChatTuiRenderer`` (ci-dessous) : délègue à ``ChatTUI``.
         - ``FakeRenderer`` (tests) : capture les rendus.
     """
 
+    @property
+    def state(self) -> Any:
+        """État de la TUI (``UIState``)."""
+        ...
+
     def render(self, text: str) -> None:
-        """Affiche ``text`` dans le transcript TUI (markup Rich possible)."""
+        """Affiche ``text`` dans le transcript TUI."""
         ...
 
     async def confirm(self, prompt: str) -> bool:
-        """Prompt interactif, bloque jusqu'à réponse de l'utilisateur."""
+        """Prompt interactif, bloque jusqu'à réponse."""
         ...
 
 
@@ -41,14 +45,18 @@ class TuiContext:
     """``CommandContext`` pour la TUI.
 
     Args:
-        renderer: Objet satisfaisant ``TuiRenderer``. Le ``ChatTUI``
-            réel (ou son adaptateur) est injecté à l'Étape 4.
+        renderer: Objet satisfaisant ``TuiRenderer``.
     """
 
     __slots__ = ("_renderer",)
 
     def __init__(self, renderer: TuiRenderer) -> None:
         self._renderer = renderer
+
+    @property
+    def state(self) -> Any:
+        """Délègue au renderer."""
+        return self._renderer.state
 
     def render(self, text: str) -> None:
         """Délègue au renderer."""
@@ -62,22 +70,27 @@ class TuiContext:
         """Toujours ``True`` : la TUI est interactive."""
         return True
 
+
 class ChatTuiRenderer:
     """Adapte ``ChatTUI`` au Protocol ``TuiRenderer`` (ADR-009).
 
     Découple ``forgecode.commands`` de ``forgecode.chat.tui`` : le
-    renderer est injecté dans ``ChatTUI`` via ``setup_dispatcher()``,
-    jamais importé directement.
+    renderer est injecté dans ``ChatTUI`` via ``setup_dispatcher()``.
 
     Args:
         tui: Instance de ``ChatTUI`` (ou tout objet avec
-            ``append_rendered(FormattedText)``).
+            ``append_rendered(FormattedText)`` et ``state``).
     """
 
     __slots__ = ("_tui",)
 
     def __init__(self, tui: object) -> None:
         self._tui = tui
+
+    @property
+    def state(self) -> Any:
+        """Expose ``ChatTUI.state`` (``UIState``)."""
+        return self._tui.state  # type: ignore[attr-defined]
 
     def render(self, text: str) -> None:
         """Rend ``text`` via ``ChatTUI.append_rendered(render_system(...))``."""
@@ -86,13 +99,6 @@ class ChatTuiRenderer:
         self._tui.append_rendered(render_system(text))  # type: ignore[attr-defined]
 
     async def confirm(self, prompt: str) -> bool:  # noqa: ARG002
-        """Prompt interactif (ADR-010 : TODO Étape 6).
-
-        Aucun handler migré n'utilise ``confirm`` actuellement. Retourne
-        ``True`` par défaut. Sera implémenté quand ``memory forget``
-        (Étape 6) en aura besoin.
-        """
+        """Prompt interactif (ADR-010 : TODO Étape 6)."""
         # TODO(Étape 6) : implémenter un vrai prompt interactif.
         return True
-
-__all__ = ["ChatTuiRenderer", "TuiContext", "TuiRenderer"]

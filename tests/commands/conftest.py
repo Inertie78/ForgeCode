@@ -4,7 +4,7 @@
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from typing import Any
 
 import pytest
 
@@ -18,6 +18,12 @@ class FakeContext:
         self.rendered: list[str] = []
         self._interactive = interactive
         self.confirm_answer = True
+        self._state: Any = None
+
+    @property
+    def state(self) -> Any:
+        """État de session (``None`` par défaut en test)."""
+        return self._state
 
     def render(self, text: str) -> None:
         self.rendered.append(text)
@@ -35,13 +41,6 @@ def fake_ctx() -> FakeContext:
     return FakeContext()
 
 
-@pytest.fixture
-async def _noop_ctx() -> AsyncIterator[None]:
-    """Force le mode async pytest si nécessaire."""
-    yield None
-
-
-#: Vérifie que FakeContext satisfait bien le Protocol.
 def _assert_protocol_compliance() -> None:
     ctx: CommandContext = FakeContext()
     _ = ctx.render  # noqa: B018

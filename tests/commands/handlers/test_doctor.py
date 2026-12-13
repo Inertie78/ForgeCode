@@ -9,7 +9,7 @@ import json
 import pytest
 
 from forgecode.commands.handlers.doctor import doctor_handler
-from tests.commands._fakes import FakeContext
+from tests.commands.conftest import FakeContext
 
 
 def test_doctor_text_renders_rich_table(capsys) -> None:

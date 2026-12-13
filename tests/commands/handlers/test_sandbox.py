@@ -5,7 +5,7 @@
 from __future__ import annotations
 
 from forgecode.commands.handlers.sandbox import sandbox_handler
-from tests.commands._fakes import FakeContext
+from tests.commands.conftest import FakeContext
 
 
 def test_sandbox_renders_permissions() -> None:

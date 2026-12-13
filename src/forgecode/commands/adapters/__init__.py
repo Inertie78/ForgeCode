@@ -1,7 +1,5 @@
 # commands/adapters/__init__.py
 
-# forgecode/commands/adapters/__init__.py
-
 """Adaptateurs de ``CommandContext`` pour les transports CLI et TUI.
 
 Aucune dépendance framework : les renderers concrets (Typer, Rich,

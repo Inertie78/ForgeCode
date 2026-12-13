@@ -13,14 +13,15 @@ from tests.chat.tui._fakes import FakeTUI
 
 class _FakeRenderer:
     def __init__(self) -> None:
+        from forgecode.chat.tui.layout.status_bar import UIState
         self.rendered: list[str] = []
+        self.state = UIState()
 
     def render(self, text: str) -> None:
         self.rendered.append(text)
 
     async def confirm(self, prompt: str) -> bool:
         return True
-
 
 def _make_tui() -> tuple[FakeTUI, _FakeRenderer]:
     tui = FakeTUI()
@@ -83,3 +84,29 @@ async def test_help_lists_legacy_and_registry() -> None:
     # Les commandes legacy non migrées doivent apparaître
     for legacy in ("/help", "/status", "/mode", "/run", "/memory"):
         assert legacy in text, f"{legacy} attendu dans /help"
+
+async def test_status_in_tui() -> None:
+    """``/status`` affiche l'état de la session."""
+    _tui, renderer = _make_tui()
+    dispatcher = SlashDispatcher(_tui, registry=build_default_registry())
+    await dispatcher.handle("/status")
+    output = "\n".join(renderer.rendered)
+    assert "mode=" in output
+
+
+async def test_mode_in_tui() -> None:
+    """``/mode react`` change le mode."""
+    _tui, renderer = _make_tui()
+    dispatcher = SlashDispatcher(_tui, registry=build_default_registry())
+    await dispatcher.handle("/mode react")
+    output = "\n".join(renderer.rendered)
+    assert "mode → react" in output
+
+
+async def test_budget_in_tui() -> None:
+    """``/budget 20`` change le budget."""
+    _tui, renderer = _make_tui()
+    dispatcher = SlashDispatcher(_tui, registry=build_default_registry())
+    await dispatcher.handle("/budget 20")
+    output = "\n".join(renderer.rendered)
+    assert "budget max → 20" in output

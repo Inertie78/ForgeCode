@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from forgecode.commands import CommandContext
 from forgecode.commands.adapters import TuiContext, TuiRenderer
 
@@ -15,6 +17,12 @@ class FakeRenderer:
         self.rendered: list[str] = []
         self.prompts: list[str] = []
         self._confirm_answer = confirm_answer
+        self._state: Any = None
+
+    @property
+    def state(self) -> Any:
+        """État de TUI (``None`` par défaut en test)."""
+        return self._state
 
     def render(self, text: str) -> None:
         self.rendered.append(text)
@@ -54,6 +62,7 @@ def test_tui_context_satisfies_protocol() -> None:
     assert hasattr(ctx, "render")
     assert hasattr(ctx, "confirm")
     assert hasattr(ctx, "is_interactive")
+    assert hasattr(ctx, "state")
 
 
 def test_fake_renderer_satisfies_tui_renderer_protocol() -> None:
@@ -61,3 +70,4 @@ def test_fake_renderer_satisfies_tui_renderer_protocol() -> None:
     renderer: TuiRenderer = FakeRenderer()
     assert hasattr(renderer, "render")
     assert hasattr(renderer, "confirm")
+    assert hasattr(renderer, "state")

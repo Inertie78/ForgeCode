@@ -2,7 +2,7 @@
 
 """Registre unifié de commandes ForgeCode (CLI + TUI).
 
-Architecture (ADR-001 à ADR-008, voir ``docs/adr/``) :
+Architecture (ADR-001 à ADR-013, voir ``docs/adr/``) :
 
     ``Command``          Manifeste déclaratif d'une capacité.
     ``CommandContext``   Protocol de rendu (implémenté par transport).
@@ -42,6 +42,9 @@ def build_default_registry() -> CommandRegistry:
         specs.config,
         specs.sandbox,
         specs.doctor,
+        specs.status,
+        specs.mode,
+        specs.budget,
     ):
         reg.register(module.COMMAND)
     return reg

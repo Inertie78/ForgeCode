@@ -1,6 +1,14 @@
 # tests/chat/tui/test_dispatch.py
 
-"""Tests du SlashDispatcher (routing)."""
+"""Tests du SlashDispatcher (routing legacy).
+
+Ne teste QUE les commandes encore legacy (help, files, run, quit).
+Les commandes migrées (status, mode, budget, version, config,
+sandbox, doctor) sont testées dans :
+- tests/commands/handlers/test_*.py (handlers isolés)
+- tests/chat/tui/test_dispatcher_registry.py (registre)
+- tests/chat/tui/test_smoke_migrated.py (fumée)
+"""
 from __future__ import annotations
 
 import pytest
@@ -23,14 +31,6 @@ async def test_dispatch_help(fake_tui: FakeTUI):
 
 
 @pytest.mark.asyncio
-async def test_dispatch_status(fake_tui: FakeTUI):
-    d = _make_dispatcher(fake_tui)
-    await d.handle("/status")
-    text = fake_tui.rendered_text()
-    assert "mode=" in text
-
-
-@pytest.mark.asyncio
 async def test_dispatch_unknown(fake_tui: FakeTUI):
     d = _make_dispatcher(fake_tui)
     await d.handle("/unknown")
@@ -45,28 +45,6 @@ async def test_dispatch_files(fake_tui: FakeTUI):
     text = fake_tui.rendered_text()
     # "workspace introuvable" OU "Fichiers du workspace"
     assert "workspace" in text.lower() or "Fichiers" in text
-
-
-@pytest.mark.asyncio
-async def test_dispatch_budget(fake_tui: FakeTUI):
-    d = _make_dispatcher(fake_tui)
-    await d.handle("/budget 5")
-    assert fake_tui.state.budget_max == 5
-
-
-@pytest.mark.asyncio
-async def test_dispatch_mode_valid(fake_tui: FakeTUI):
-    d = _make_dispatcher(fake_tui)
-    await d.handle("/mode react")
-    assert fake_tui.state.mode == "react"
-
-
-@pytest.mark.asyncio
-async def test_dispatch_mode_invalid(fake_tui: FakeTUI):
-    d = _make_dispatcher(fake_tui)
-    await d.handle("/mode foobar")
-    text = fake_tui.rendered_text()
-    assert "usage" in text.lower()
 
 
 @pytest.mark.asyncio

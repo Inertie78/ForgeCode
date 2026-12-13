@@ -6,11 +6,14 @@ Un ``CommandContext`` est un **Protocol** : les handlers reçoivent un
 objet qui satisfait ce contrat sans jamais connaître le transport réel.
 C'est ce qui rend les handlers testables en isolation (fakes triviaux)
 et transport-agnostiques.
+
+ADR-013 : le Protocol expose ``state`` (état de session, ``None`` en
+CLI one-shot, ``UIState`` en TUI).
 """
 
 from __future__ import annotations
 
-from typing import Protocol, runtime_checkable
+from typing import Any, Protocol, runtime_checkable
 
 
 @runtime_checkable
@@ -19,14 +22,20 @@ class CommandContext(Protocol):
 
     Implémentations :
         - ``CliContext`` (``adapters/cli.py``) : ``typer.echo``,
-          ``confirm`` toujours ``True``, ``is_interactive`` = ``False``.
+          ``confirm`` toujours ``True``, ``is_interactive`` = ``False``,
+          ``state`` = ``None`` (pas d'état en CLI one-shot).
         - ``TuiContext`` (``adapters/tui.py``) : rendu Rich dans le
           transcript, ``confirm`` = prompt interactif, ``is_interactive``
-          = ``True``.
+          = ``True``, ``state`` = ``UIState`` de la TUI.
 
     Les handlers ne doivent **jamais** importer ``typer``, ``rich`` ou
     ``prompt_toolkit`` — uniquement ce Protocol.
     """
+
+    @property
+    def state(self) -> Any:
+        """État de la session (``UIState`` en TUI, ``None`` en CLI)."""
+        ...
 
     def render(self, text: str) -> None:
         """Affiche ``text`` (markup transport-spécifique)."""

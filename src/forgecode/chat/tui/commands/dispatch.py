@@ -56,9 +56,6 @@ class SlashDispatcher:
 
         self._legacy_routes: dict[str, Any] = {
             "help": self.system.cmd_help,
-            "status": self.system.cmd_status,
-            "mode": self.system.cmd_mode,
-            "budget": self.system.cmd_budget,
             "quit": self.system.cmd_quit,
             "exit": self.system.cmd_exit,
             "model": self.model.cmd_model,

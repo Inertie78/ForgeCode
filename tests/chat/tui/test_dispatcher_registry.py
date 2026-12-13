@@ -11,17 +11,16 @@ from tests.chat.tui._fakes import FakeTUI
 
 
 class _FakeRenderer:
-    """Renderer minimal pour les tests (Protocol TuiRenderer)."""
-
     def __init__(self) -> None:
+        from forgecode.chat.tui.layout.status_bar import UIState
         self.rendered: list[str] = []
+        self.state = UIState()
 
     def render(self, text: str) -> None:
         self.rendered.append(text)
 
     async def confirm(self, prompt: str) -> bool:
         return True
-
 
 def _make_tui() -> tuple[FakeTUI, _FakeRenderer]:
     tui = FakeTUI()

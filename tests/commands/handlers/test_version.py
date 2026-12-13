@@ -8,7 +8,7 @@ import sys
 
 import forgecode
 from forgecode.commands.handlers.version import version_handler
-from tests.commands._fakes import FakeContext
+from tests.commands.conftest import FakeContext
 
 
 def test_version_renders_forgecode_and_python() -> None:
