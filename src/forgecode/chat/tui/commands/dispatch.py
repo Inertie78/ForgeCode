@@ -58,11 +58,8 @@ class SlashDispatcher:
             "help": self.system.cmd_help,
             "quit": self.system.cmd_quit,
             "exit": self.system.cmd_exit,
-            "model": self.model.cmd_model,
-            "files": self.files.cmd_files,
-            "run": self.files.cmd_run,
             "memory": self.memory.cmd_memory,
-            "sandbox": self.sandbox.cmd_sandbox,
+            "sandbox": self.sandbox.cmd_sandbox,  # reste jusqu'à 5c
         }
 
     async def handle(self, text: str) -> None:

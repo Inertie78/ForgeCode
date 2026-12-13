@@ -45,6 +45,9 @@ def build_default_registry() -> CommandRegistry:
         specs.status,
         specs.mode,
         specs.budget,
+        specs.files,
+        specs.model,
+        specs.run,
     ):
         reg.register(module.COMMAND)
     return reg

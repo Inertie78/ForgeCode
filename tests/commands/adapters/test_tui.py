@@ -31,6 +31,10 @@ class FakeRenderer:
         self.prompts.append(prompt)
         return self._confirm_answer
 
+    async def run_objective(self, objective: str, mode: str) -> None:  # noqa: ARG002
+        """No-op : les fakes ne lancent pas de run."""
+        return None
+
 
 def test_tui_context_render_delegates() -> None:
     renderer = FakeRenderer()
@@ -63,6 +67,7 @@ def test_tui_context_satisfies_protocol() -> None:
     assert hasattr(ctx, "confirm")
     assert hasattr(ctx, "is_interactive")
     assert hasattr(ctx, "state")
+    assert hasattr(ctx, "run_objective")
 
 
 def test_fake_renderer_satisfies_tui_renderer_protocol() -> None:
@@ -71,3 +76,4 @@ def test_fake_renderer_satisfies_tui_renderer_protocol() -> None:
     assert hasattr(renderer, "render")
     assert hasattr(renderer, "confirm")
     assert hasattr(renderer, "state")
+    assert hasattr(renderer, "run_objective")

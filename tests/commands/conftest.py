@@ -35,6 +35,10 @@ class FakeContext:
     def is_interactive(self) -> bool:
         return self._interactive
 
+    async def run_objective(self, objective: str, mode: str) -> None:  # noqa: ARG002
+        """No-op : les fakes ne lancent pas de run."""
+        return None
+
 
 @pytest.fixture
 def fake_ctx() -> FakeContext:

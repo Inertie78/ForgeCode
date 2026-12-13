@@ -28,6 +28,10 @@ class _FakeRenderer:
     async def confirm(self, prompt: str) -> bool:
         return True
 
+    async def run_objective(self, objective: str, mode: str) -> None:  # noqa: ARG002
+        """No-op : les fakes ne lancent pas de run."""
+        return None
+
 
 def _ctx(state: UIState | None = None) -> tuple[TuiContext, _FakeRenderer]:
     renderer = _FakeRenderer(state)
@@ -74,7 +78,7 @@ def test_mode_invalid() -> None:
     ctx, renderer = _ctx()
     mode_handler(ctx, "invalid")
     assert "usage:" in renderer.rendered[0]
-    assert renderer.state.mode == "autonomous"  # inchangé
+    assert renderer.state.mode == "autonomous"
 
 
 def test_mode_empty_args() -> None:
@@ -104,7 +108,7 @@ def test_budget_invalid() -> None:
     ctx, renderer = _ctx()
     budget_handler(ctx, "abc")
     assert "usage:" in renderer.rendered[0]
-    assert renderer.state.budget_max == 10  # inchangé
+    assert renderer.state.budget_max == 10
 
 
 def test_budget_negative() -> None:

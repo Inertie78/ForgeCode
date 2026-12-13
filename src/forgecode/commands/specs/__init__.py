@@ -16,9 +16,13 @@ from . import (
     doctor,
     mode,
     sandbox,
+    files,
+    model,
+    run,
     status,
     version,
 )
+
 
 __all__ = [
     "budget",
@@ -26,6 +30,9 @@ __all__ = [
     "doctor",
     "mode",
     "sandbox",
+    "files",
+    "model",
+    "run",
     "status",
     "version",
 ]

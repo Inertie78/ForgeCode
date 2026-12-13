@@ -110,3 +110,29 @@ async def test_budget_in_tui() -> None:
     await dispatcher.handle("/budget 20")
     output = "\n".join(renderer.rendered)
     assert "budget max → 20" in output
+
+async def test_files_in_tui() -> None:
+    """``/files`` liste les fichiers du workspace."""
+    _tui, renderer = _make_tui()
+    dispatcher = SlashDispatcher(_tui, registry=build_default_registry())
+    await dispatcher.handle("/files")
+    output = "\n".join(renderer.rendered)
+    assert "Fichiers" in output or "introuvable" in output or "aucun fichier" in output
+
+
+async def test_model_in_tui() -> None:
+    """``/model`` affiche l'usage ou la liste."""
+    _tui, renderer = _make_tui()
+    dispatcher = SlashDispatcher(_tui, registry=build_default_registry())
+    await dispatcher.handle("/model")
+    output = "\n".join(renderer.rendered)
+    assert "usage: /model" in output or "Modèles" in output
+
+
+async def test_run_in_tui() -> None:
+    """``/run`` affiche l'usage sans objectif."""
+    _tui, renderer = _make_tui()
+    dispatcher = SlashDispatcher(_tui, registry=build_default_registry())
+    await dispatcher.handle("/run")
+    output = "\n".join(renderer.rendered)
+    assert "usage: /run" in output

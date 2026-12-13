@@ -37,3 +37,13 @@ class CliContext:
     def is_interactive(self) -> bool:
         """Toujours ``False`` : le CLI est one-shot."""
         return False
+
+    async def run_objective(self, objective: str, mode: str) -> None:  # noqa: ARG002
+        """``run`` est TUI-only (ADR-016).
+
+        Le CLI a ``forge chat -p \"...\" --autonomous`` pour l'équivalent.
+        """
+        raise NotImplementedError(
+            "run est TUI-only. Utilisez 'forge chat -p \"...\" --autonomous' "
+            "pour un run one-shot en CLI."
+        )

@@ -11,6 +11,7 @@ un ``TuiRenderer`` (Protocol) qui abstrait le rendu. Cela permet :
 - de garder ``forgecode.commands`` indépendant de Prompt Toolkit.
 
 ADR-013 : ``TuiRenderer`` expose ``state`` (``UIState``).
+ADR-016 : ``TuiRenderer`` expose ``run_objective`` (TUI only).
 """
 
 from __future__ import annotations
@@ -38,6 +39,10 @@ class TuiRenderer(Protocol):
 
     async def confirm(self, prompt: str) -> bool:
         """Prompt interactif, bloque jusqu'à réponse."""
+        ...
+
+    async def run_objective(self, objective: str, mode: str) -> None:
+        """Lance un run autonome (TUI only)."""
         ...
 
 
@@ -69,6 +74,10 @@ class TuiContext:
     def is_interactive(self) -> bool:
         """Toujours ``True`` : la TUI est interactive."""
         return True
+
+    async def run_objective(self, objective: str, mode: str) -> None:
+        """Délègue au renderer (TUI only)."""
+        await self._renderer.run_objective(objective, mode)
 
 
 class ChatTuiRenderer:
@@ -102,3 +111,7 @@ class ChatTuiRenderer:
         """Prompt interactif (ADR-010 : TODO Étape 6)."""
         # TODO(Étape 6) : implémenter un vrai prompt interactif.
         return True
+
+    async def run_objective(self, objective: str, mode: str) -> None:
+        """Délègue à ``ChatTUI._run_objective`` (déjà existant)."""
+        await self._tui._run_objective(objective, mode)  # type: ignore[attr-defined]
