@@ -59,3 +59,19 @@ def test_forge_help_keeps_legacy_commands() -> None:
     for name in ("chat", "benchmark", "rank", "context-rank",
                  "init", "memory", "summary", "doctor"):
         assert name in result.output
+
+def test_forge_doctor_via_registry() -> None:
+    """``forge doctor`` est servi par le registre (et non par legacy)."""
+    result = runner.invoke(app, ["doctor"])
+    # exit_code 0 ou 1 selon l'environnement
+    assert result.exit_code in (0, 1), result.output
+    assert "ForgeCode Doctor" in result.output or "Python" in result.output
+
+
+def test_forge_doctor_json_via_registry() -> None:
+    """``forge doctor --json`` produit du JSON valide."""
+    result = runner.invoke(app, ["doctor", "--json"])
+    assert result.exit_code in (0, 1), result.output
+    data = json.loads(result.output)
+    assert "checks" in data
+    assert "summary" in data

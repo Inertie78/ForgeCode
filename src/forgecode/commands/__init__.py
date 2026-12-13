@@ -41,6 +41,7 @@ def build_default_registry() -> CommandRegistry:
         specs.version,
         specs.config,
         specs.sandbox,
+        specs.doctor,
     ):
         reg.register(module.COMMAND)
     return reg

@@ -14,6 +14,15 @@ explicitement par ``build_default_registry()``.
 
 from __future__ import annotations
 
-from . import config, sandbox, version
+from . import config, doctor, sandbox, version
 
-__all__ = ["config", "sandbox", "version"]
+
+__all__ = [
+    "config",
+    "sandbox",
+    "version",
+    "config",
+    "doctor",
+    "sandbox",
+    "version",
+]
