@@ -48,6 +48,7 @@ def build_default_registry() -> CommandRegistry:
         specs.files,
         specs.model,
         specs.run,
+        specs.memory_procedural,
     ):
         reg.register(module.COMMAND)
     return reg

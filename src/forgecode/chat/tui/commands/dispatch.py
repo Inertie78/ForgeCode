@@ -58,7 +58,6 @@ class SlashDispatcher:
             "help": self.system.cmd_help,
             "quit": self.system.cmd_quit,
             "exit": self.system.cmd_exit,
-            "memory": self.memory.cmd_memory,
             "sandbox": self.sandbox.cmd_sandbox,  # reste jusqu'à 5c
         }
 

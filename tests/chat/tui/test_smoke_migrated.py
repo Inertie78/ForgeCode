@@ -136,3 +136,20 @@ async def test_run_in_tui() -> None:
     await dispatcher.handle("/run")
     output = "\n".join(renderer.rendered)
     assert "usage: /run" in output
+
+async def test_memory_procedural_in_tui() -> None:
+    """``/memory.procedural stats`` est reconnu."""
+    _tui, renderer = _make_tui()
+    dispatcher = SlashDispatcher(_tui, registry=build_default_registry())
+    await dispatcher.handle("/memory.procedural stats")
+    output = "\n".join(renderer.rendered)
+    assert "mémoire procédurale" in output or "indisponible" in output
+
+
+async def test_memory_procedural_alias() -> None:
+    """L'alias ``/memory-proc stats`` fonctionne."""
+    _tui, renderer = _make_tui()
+    dispatcher = SlashDispatcher(_tui, registry=build_default_registry())
+    await dispatcher.handle("/memory-proc stats")
+    output = "\n".join(renderer.rendered)
+    assert "mémoire procédurale" in output or "indisponible" in output
