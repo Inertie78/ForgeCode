@@ -1,0 +1,63 @@
+# tests/commands/adapters/test_tui.py
+
+"""Tests de ``TuiContext`` et du Protocol ``TuiRenderer``."""
+
+from __future__ import annotations
+
+from forgecode.commands import CommandContext
+from forgecode.commands.adapters import TuiContext, TuiRenderer
+
+
+class FakeRenderer:
+    """Renderer en mémoire pour les tests."""
+
+    def __init__(self, *, confirm_answer: bool = True) -> None:
+        self.rendered: list[str] = []
+        self.prompts: list[str] = []
+        self._confirm_answer = confirm_answer
+
+    def render(self, text: str) -> None:
+        self.rendered.append(text)
+
+    async def confirm(self, prompt: str) -> bool:
+        self.prompts.append(prompt)
+        return self._confirm_answer
+
+
+def test_tui_context_render_delegates() -> None:
+    renderer = FakeRenderer()
+    ctx = TuiContext(renderer)
+    ctx.render("hello")
+    assert renderer.rendered == ["hello"]
+
+
+async def test_tui_context_confirm_delegates() -> None:
+    renderer = FakeRenderer(confirm_answer=False)
+    ctx = TuiContext(renderer)
+    assert await ctx.confirm("ok ?") is False
+    assert renderer.prompts == ["ok ?"]
+
+
+async def test_tui_context_confirm_true() -> None:
+    renderer = FakeRenderer(confirm_answer=True)
+    ctx = TuiContext(renderer)
+    assert await ctx.confirm("ok ?") is True
+
+
+def test_tui_context_is_interactive() -> None:
+    ctx = TuiContext(FakeRenderer())
+    assert ctx.is_interactive() is True
+
+
+def test_tui_context_satisfies_protocol() -> None:
+    ctx: CommandContext = TuiContext(FakeRenderer())
+    assert hasattr(ctx, "render")
+    assert hasattr(ctx, "confirm")
+    assert hasattr(ctx, "is_interactive")
+
+
+def test_fake_renderer_satisfies_tui_renderer_protocol() -> None:
+    """``FakeRenderer`` est structurellement conforme à ``TuiRenderer``."""
+    renderer: TuiRenderer = FakeRenderer()
+    assert hasattr(renderer, "render")
+    assert hasattr(renderer, "confirm")
