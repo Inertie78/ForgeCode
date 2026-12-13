@@ -18,6 +18,7 @@ from __future__ import annotations
 from .command import Command, CommandHandler, Transport
 from .context import CommandContext
 from .registry import CommandRegistry
+from . import handlers, specs  # noqa: F401  (déclenche l'enregistrement)
 
 __all__ = [
     "Command",
@@ -25,4 +26,6 @@ __all__ = [
     "CommandHandler",
     "CommandRegistry",
     "Transport",
+    "handlers",
+    "specs",
 ]
