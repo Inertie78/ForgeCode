@@ -5,14 +5,7 @@
 Étape 4b : priorité au registre unifié (``forgecode.commands``) avec
 fallback sur les routes legacy pour les commandes non encore migrées.
 
-Résolution (ADR-011) :
-    1. ``registry.get(name)`` → si trouvé ET ``\"tui\" in transports``
-    2. ``_legacy_routes.get(name)`` → routes historiques
-    3. Message « commande inconnue »
-
-En TUI, ``SystemExit`` est capturé et ignoré (ADR-012) : un handler
-CLI peut signaler un échec par ``raise SystemExit(1)``, mais cela ne
-doit pas tuer la session TUI.
+Étape 5c.3 : routage spécial ``/memory`` (aide, dépréciation, refus CLI).
 """
 
 from __future__ import annotations
@@ -31,12 +24,7 @@ from forgecode.commands.adapters import TuiContext
 
 
 class SlashDispatcher:
-    """Route les entrées « /cmd args » vers les handlers.
-
-    Priorité registre > legacy. Les handlers du registre reçoivent un
-    ``TuiContext`` ; les handlers legacy sont des méthodes liées à
-    ``tui``.
-    """
+    """Route les entrées « /cmd args » vers les handlers."""
 
     def __init__(
         self,
@@ -46,7 +34,6 @@ class SlashDispatcher:
         self.tui = tui
         self._registry = registry
 
-        # Routes legacy (supprimées à l'Étape 6)
         self.system = SystemCommands(tui)
         self.model = ModelCommands(tui)
         on_run = getattr(tui, "_run_objective", None)
@@ -58,7 +45,7 @@ class SlashDispatcher:
             "help": self.system.cmd_help,
             "quit": self.system.cmd_quit,
             "exit": self.system.cmd_exit,
-            "sandbox": self.sandbox.cmd_sandbox,  # reste jusqu'à 5c
+            "sandbox": self.sandbox.cmd_sandbox,
         }
 
     async def handle(self, text: str) -> None:
@@ -66,6 +53,11 @@ class SlashDispatcher:
         parts = text[1:].split(maxsplit=1)
         cmd_name = parts[0]
         arg = parts[1] if len(parts) > 1 else ""
+
+        # Routage spécial /memory (5c.3)
+        if cmd_name == "memory":
+            await self._dispatch_memory(arg)
+            return
 
         # 1. Registre en priorité (si transport compatible)
         if self._registry is not None:
@@ -86,6 +78,82 @@ class SlashDispatcher:
         ))
         self.tui.app.invalidate()
 
+    async def _dispatch_memory(self, arg: str) -> None:
+        """Routage spécial ``/memory`` (ADR-020)."""
+        renderer = getattr(self.tui, "_renderer", None)
+        if renderer is None:
+            self.tui.append_rendered(render_system(
+                "erreur : renderer non initialisé (bug interne)"
+            ))
+            self.tui.app.invalidate()
+            return
+
+        ctx = TuiContext(renderer)
+        parts = arg.split(maxsplit=1)
+        sub = parts[0] if parts else ""
+        rest = parts[1] if len(parts) > 1 else ""
+
+        if not sub:
+            ctx.render(
+                "Commandes mémoire :\n"
+                "  /memory procedural stats         Stats procédurales\n"
+                "  /memory procedural forget <id>   Oublier un record\n"
+                "  /memory procedural show <id>     Détail d'un record\n"
+                "  (mémoire long-terme : CLI only — utilisez 'forge memory long-term ...')"
+            )
+            self.tui.app.invalidate()
+            return
+
+        if sub in ("stats", "forget", "show"):
+            ctx.render(
+                f"/memory {sub} est déprécié. "
+                f"Utilisez /memory procedural {sub} {rest}".rstrip()
+            )
+            await self._dispatch_subcommand(
+                "memory.procedural", f"{sub} {rest}".strip()
+            )
+            return
+
+        if sub == "procedural":
+            await self._dispatch_subcommand("memory.procedural", rest)
+            return
+
+        if sub in ("long-term", "lt"):
+            ctx.render(
+                "/memory long-term est CLI only. "
+                "Utilisez 'forge memory long-term ...' en ligne de commande."
+            )
+            self.tui.app.invalidate()
+            return
+
+        if sub == "search":
+            ctx.render(
+                "/memory search est CLI only. "
+                "Utilisez 'forge memory long-term search <query>' en CLI."
+            )
+            self.tui.app.invalidate()
+            return
+
+        ctx.render(f"sous-commande mémoire inconnue : {sub}")
+        self.tui.app.invalidate()
+
+    async def _dispatch_subcommand(self, cmd_name: str, arg: str) -> None:
+        """Dispatch une commande qualifiée du registre."""
+        if self._registry is None:
+            self.tui.append_rendered(render_system(
+                "erreur : registre non initialisé (bug interne)"
+            ))
+            self.tui.app.invalidate()
+            return
+        cmd = self._registry.get(cmd_name)
+        if cmd is None or "tui" not in cmd.transports:
+            self.tui.append_rendered(render_system(
+                f"commande indisponible en TUI : {cmd_name}"
+            ))
+            self.tui.app.invalidate()
+            return
+        await self._dispatch_registry(cmd, arg)
+
     async def _dispatch_registry(self, cmd: Command, arg: str) -> None:
         """Exécute un handler du registre via ``TuiContext``."""
         renderer = getattr(self.tui, "_renderer", None)
@@ -102,7 +170,6 @@ class SlashDispatcher:
             if asyncio.iscoroutine(result):
                 await result
         except SystemExit:
-            # ADR-012 : en TUI, on ne tue pas le process.
             pass
         except Exception as exc:  # noqa: BLE001
             self.tui.append_rendered(render_system(f"erreur: {exc}"))
