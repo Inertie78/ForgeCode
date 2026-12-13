@@ -141,36 +141,75 @@ def _search(ctx: CommandContext, args: str) -> None:
         ctx.render(_format_hit(hit, i))
 
 
+# forgecode/commands/handlers/memory_long_term.py (extrait modifié)
+
 def _prune(ctx: CommandContext, args: str) -> None:
     """Parse ``--keep-last N`` ou ``--older-than N``."""
-    keep_last: int | None = None
-    older_than: int | None = None
-    tokens = args.split()
-    if "--keep-last" in tokens:
-        idx = tokens.index("--keep-last")
-        if idx + 1 < len(tokens) and tokens[idx + 1].isdigit():
-            keep_last = int(tokens[idx + 1])
-    if "--older-than" in tokens:
-        idx = tokens.index("--older-than")
-        if idx + 1 < len(tokens) and tokens[idx + 1].isdigit():
-            older_than = int(tokens[idx + 1])
-
-    if (keep_last is None) == (older_than is None):
-        ctx.render(
-            "Error: exactly one of --keep-last or --older-than is required."
-        )
+    try:
+        keep_last, older_than = _parse_prune_args(args)
+    except ValueError as exc:
+        ctx.render(str(exc))
         return
 
     retriever = _build_retriever_or_none(ctx)
     if retriever is None:
         return
+
     try:
-        pairs = retriever._store.list_ids()  # pylint: disable=protected-access
-        to_delete = _compute_prune_ids(pairs, keep_last, older_than)
+        to_delete = _compute_prune_ids_for(retriever, keep_last, older_than)
     except Exception as exc:  # noqa: BLE001
         ctx.render(f"Error: {exc}")
         return
 
+    _apply_prune(ctx, retriever, to_delete)
+
+
+def _parse_prune_args(args: str) -> tuple[int | None, int | None]:
+    """Parse ``--keep-last N`` ou ``--older-than N``.
+
+    Raises:
+        ValueError: exactement une option requise.
+    """
+    keep_last: int | None = None
+    older_than: int | None = None
+    tokens = args.split()
+
+    keep_last = _extract_int_opt(tokens, "--keep-last")
+    older_than = _extract_int_opt(tokens, "--older-than")
+
+    if (keep_last is None) == (older_than is None):
+        raise ValueError(
+            "Error: exactly one of --keep-last or --older-than is required."
+        )
+    return keep_last, older_than
+
+
+def _extract_int_opt(tokens: list[str], name: str) -> int | None:
+    """Extrait un entier optionnel ``--name N``."""
+    if name not in tokens:
+        return None
+    idx = tokens.index(name)
+    if idx + 1 < len(tokens) and tokens[idx + 1].isdigit():
+        return int(tokens[idx + 1])
+    return None
+
+
+def _compute_prune_ids_for(
+    retriever: Any,
+    keep_last: int | None,
+    older_than: int | None,
+) -> list[str]:
+    """Collecte les ids à supprimer."""
+    pairs = retriever._store.list_ids()  # pylint: disable=protected-access
+    return _compute_prune_ids(pairs, keep_last, older_than)
+
+
+def _apply_prune(
+    ctx: CommandContext,
+    retriever: Any,
+    to_delete: list[str],
+) -> None:
+    """Applique la suppression + rend le résultat."""
     if not to_delete:
         ctx.render("Nothing to prune.")
         return
@@ -181,7 +220,6 @@ def _prune(ctx: CommandContext, args: str) -> None:
         ctx.render(f"Error: {exc}")
         return
     ctx.render(f"Pruned {len(to_delete)} document(s).")
-
 
 def _compute_prune_ids(
     pairs: list[tuple[str, dict[str, Any]]],
