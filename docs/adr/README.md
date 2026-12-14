@@ -19,7 +19,7 @@ Chaque ADR suit le template :
 | [ADR-006](006-injection-registre.md) | Injection du registre (pas de singleton) | ✅ Accepté |
 | [ADR-013](013-state-dans-context.md) | `state` dans `CommandContext` | ✅ Accepté |
 | [ADR-016](016-run-objective.md) | `run_objective` dans `CommandContext` | ✅ Accepté |
-| [ADR-027](027-chat-launch-tui-injecte.md) | `chat` avec `launch_tui` injecté | ✅ Accepté |
+| [ADR-030](030-chat-reste-legacy.md) | `chat` reste legacy (lanceur) | ✅ Accepté ||
 | [ADR-028](028-doctor-delegation-legacy.md) | `doctor` délègue à `cli/commands/doctor.py` | ⚠️ Dette v2.0 |
 | [ADR-029](029-points-entree.md) | Points d'entrée physiques vs utilisateur | ✅ Accepté |
 

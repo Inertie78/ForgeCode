@@ -6,7 +6,6 @@ from __future__ import annotations
 
 from . import (
     budget,
-    chat,
     config,
     doctor,
     files,
@@ -24,7 +23,6 @@ from . import (
 
 __all__ = [
     "budget",
-    "chat",
     "config",
     "doctor",
     "files",

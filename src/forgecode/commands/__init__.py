@@ -4,16 +4,12 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
-
 from .command import Command, CommandHandler, Transport
 from .context import CommandContext
 from .registry import CommandRegistry
 
 
-def build_default_registry(
-    launch_tui: Callable[[], None] | None = None,
-) -> CommandRegistry:
+def build_default_registry() -> CommandRegistry:
     """Construit et retourne le registre par défaut."""
     from . import specs
 
@@ -35,10 +31,6 @@ def build_default_registry(
         specs.help_command,
     ):
         reg.register(module.COMMAND)
-
-    if launch_tui is not None:
-        reg.register(specs.chat.build_command(launch_tui))
-
     return reg
 
 

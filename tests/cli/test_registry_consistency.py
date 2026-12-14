@@ -19,6 +19,7 @@ runner = CliRunner()
 #: À mettre à jour quand on migre une commande.
 _LEGACY_COMMANDS = frozenset({
     "benchmark",
+    "chat",
     "rank",
     "context-rank",
     "init",

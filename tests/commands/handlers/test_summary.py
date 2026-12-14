@@ -1,6 +1,6 @@
-# tests/commands/handlers/test_summary_chat.py
+# tests/commands/handlers/test_summary.py
 
-"""Tests des handlers summary et chat (CLI only)."""
+"""Tests du handler summary (CLI only)."""
 
 from __future__ import annotations
 
@@ -8,7 +8,6 @@ from pathlib import Path
 from unittest.mock import patch
 
 from forgecode.commands.adapters import CliContext
-from forgecode.commands.handlers.chat import make_chat_handler
 from forgecode.commands.handlers.summary import summary_handler
 
 
@@ -53,23 +52,3 @@ def test_summary_writes_file(tmp_path: Path) -> None:
         summary_handler(ctx, f"{tmp_path} --output {out}")
     assert out.read_text() == "# Résumé\n"
     assert "écrit dans" in rendered[0]
-
-
-def test_chat_handler_calls_launch_tui() -> None:
-    """``chat`` appelle ``launch_tui`` (injecté)."""
-    calls: list[bool] = []
-    handler = make_chat_handler(lambda: calls.append(True))
-    ctx, _rendered = _ctx()
-    handler(ctx, "")
-    assert calls == [True]
-
-
-def test_chat_handler_catches_exceptions() -> None:
-    """Une exception de ``launch_tui`` est rendue."""
-    def failing_launcher() -> None:
-        raise RuntimeError("boom")
-
-    handler = make_chat_handler(failing_launcher)
-    ctx, rendered = _ctx()
-    handler(ctx, "")
-    assert any("boom" in line for line in rendered)

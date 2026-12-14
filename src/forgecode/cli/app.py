@@ -1,14 +1,6 @@
 # cli/app.py
 
-"""Point d'entrée du CLI unifié ``forge``.
-
-Les commandes migrées au registre unifié (ADR-008) sont générées
-automatiquement depuis ``build_default_registry()``. Les commandes
-legacy (benchmark, rank, context-rank, init, memory) restent branchées
-manuellement jusqu'à leur migration.
-
-Ordre de priorité en cas de collision : registre > legacy.
-"""
+"""Point d'entrée du CLI unifié ``forge``."""
 
 from __future__ import annotations
 
@@ -19,8 +11,9 @@ from typing import cast
 
 import typer
 
-# Legacy restant : benchmark, rank, context-rank, init, memory
+# Legacy restant : benchmark, chat, context-rank, init, memory, rank
 from forgecode.cli.commands import benchmark as cmd_benchmark
+from forgecode.cli.commands import chat as cmd_chat
 from forgecode.cli.commands import context_rank as cmd_context_rank
 from forgecode.cli.commands import init as cmd_init
 from forgecode.cli.commands import memory as cmd_memory
@@ -61,7 +54,7 @@ app = typer.Typer(
 )
 
 # ─── Commandes migrées (registre, priorité) ─────────────────────────────
-_registry = build_default_registry(launch_tui=_launch_tui)
+_registry = build_default_registry()
 for _cmd in _registry.list("cli"):
     app.command(
         name=_cmd.name,
@@ -75,6 +68,12 @@ for _cmd in _registry.list("cli"):
 # ─── Commandes legacy (non encore migrées) ──────────────────────────────
 _legacy_names = {c.name for c in _registry.all()}
 
+
+if "chat" not in _legacy_names:
+    app.command(
+        name="chat",
+        help="Lance la TUI ForgeCode (alias).",
+    )(cmd_chat.chat)
 
 if "benchmark" not in _legacy_names:
     app.command(
