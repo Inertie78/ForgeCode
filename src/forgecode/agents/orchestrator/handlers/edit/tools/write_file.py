@@ -1,12 +1,6 @@
 # agents/orchestrator/handlers/edit/tools/write_file.py
 
-"""Handler pour write_file.
-
-The handler is a pure translator between the plan step and the tool
-arguments. The overwrite guard lives in the tool itself (it needs the
-filesystem); the handler only exposes ``force_overwrite`` so the
-planner can opt in explicitly.
-"""
+"""Handler pour write_file."""
 
 from __future__ import annotations
 
@@ -20,6 +14,9 @@ from ..constants import (
     TIMELINE_WRITE_FILE_TEMPLATE,
 )
 from .base import BaseEditTool, ValidationError
+
+#: Alias acceptés pour la clé de contenu (fallback LLM).
+_CONTENT_KEYS = (NEW_CONTENT_KEY, "content", "text")
 
 
 class WriteFileHandler(BaseEditTool):
@@ -41,13 +38,12 @@ class WriteFileHandler(BaseEditTool):
     def get_tool_args(self, step: dict[str, Any]) -> dict[str, Any]:
         """Map the plan step to ``WriteFileTool`` arguments.
 
-        ``force_overwrite`` defaults to ``False``: the tool will refuse
-        to overwrite an existing file and the planner must opt in
-        explicitly to a full rewrite.
+        Accepte ``new_content`` (canonique) ou ``content`` (fallback
+        LLM — le planner peut utiliser l'un ou l'autre).
         """
         return {
             "path": step.get(PATH_KEY, ""),
-            "content": step.get(NEW_CONTENT_KEY, ""),
+            "content": _extract_content(step),
             "force_overwrite": bool(
                 step.get(FORCE_OVERWRITE_KEY, False)
             ),
@@ -59,16 +55,8 @@ class WriteFileHandler(BaseEditTool):
             path=step.get(PATH_KEY, ""),
         )
 
-    def build_success(
-        self,
-        result: Any,
-        step: dict[str, Any],
-    ) -> str:
-        """JSON payload for a successful write.
-
-        ``existed_before`` is read from the tool metadata; when absent
-        (legacy tool or test), it defaults to ``False``.
-        """
+    def build_success(self, result: Any, step: dict[str, Any]) -> str:
+        """JSON payload for a successful write."""
         path = step.get(PATH_KEY, "")
         metadata = getattr(result, "metadata", None) or {}
         existed_before = bool(metadata.get("existed_before", False))
@@ -83,11 +71,7 @@ class WriteFileHandler(BaseEditTool):
             ensure_ascii=False,
         )
 
-    def build_failure(
-        self,
-        result: Any,
-        step: dict[str, Any],
-    ) -> str:
+    def build_failure(self, result: Any, step: dict[str, Any]) -> str:
         """JSON payload for a failed write (including the overwrite guard)."""
         return json.dumps(
             {
@@ -98,10 +82,22 @@ class WriteFileHandler(BaseEditTool):
             ensure_ascii=False,
         )
 
-    def build_legacy(
-        self,
-        result: Any,
-        step: dict[str, Any],
-    ) -> str:
+    def build_legacy(self, result: Any, step: dict[str, Any]) -> str:
         """Legacy alias for :meth:`build_success`."""
         return self.build_success(result, step)
+
+
+def _extract_content(step: dict[str, Any]) -> str:
+    """Extrait le contenu du step (``new_content`` ou ``content``).
+
+    Ordre de priorité :
+    1. ``new_content`` (canonique)
+    2. ``content`` (fallback LLM)
+    3. ``text`` (fallback LLM)
+    4. ``""`` (vide)
+    """
+    for key in _CONTENT_KEYS:
+        value = step.get(key)
+        if value:
+            return str(value)
+    return ""

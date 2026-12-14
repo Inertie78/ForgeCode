@@ -159,7 +159,7 @@ def chat(
         assert resolved_objective is not None
         _run_autonomous_once(
             resolved_objective,
-            Path.cwd(),
+            Path(workspace),
             recall,
             allow_unknown_files=allow_unknown_files,
         )
