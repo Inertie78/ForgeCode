@@ -118,10 +118,6 @@ def _run_autonomous_once(
 # =============================================================================
 
 def chat(
-    auto: bool = typer.Option(
-        False, "--auto",
-        help="Mode ReAct autonome (déprécié).",
-    ),
     autonomous: bool = typer.Option(
         False, "--autonomous",
         help="Utilise AutonomousLoop (headless one-shot).",
