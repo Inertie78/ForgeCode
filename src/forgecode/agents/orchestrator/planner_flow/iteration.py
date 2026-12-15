@@ -29,6 +29,7 @@ from .plan_generation import generate_plan
 from .plan_validation import invalid_plan_meta, prepare_plan
 from .read_injection import inject_reads_before_edits
 from .review_injection import ensure_review_step, plan_has_analysis_step
+from .run_tests_injection import inject_run_tests
 from .logging import log_template as _log
 
 from forgecode.core.events.payloads import (
@@ -154,6 +155,9 @@ async def _prepare_iteration_plan(
 
     # NEW: inject read_file before each write_file (multi-turn fix)
     prepared_plan = inject_reads_before_edits(prepared_plan)
+
+    # NEW: inject run_tests after last edit, before review (bug #2 fix)
+    prepared_plan = inject_run_tests(prepared_plan)
 
     # NEW: inject automatic review step
     prepared_plan = ensure_review_step(prepared_plan)
