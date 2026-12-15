@@ -36,11 +36,21 @@ class TestTestsPassed:
         assert result is None
         assert mock_exec_ctx.meta["test_failed"] is False
 
+class TestTestsFailed:
+
     @pytest.mark.asyncio
-    async def test_no_tests_returns_none(
+    async def test_no_tests_calls_debugger(
         self, mock_orch, mock_ctx, mock_exec_ctx, mock_run_controlled,
         make_tool_result,
     ):
+        """Bug B : NO_TESTS est un échec de vérification."""
+        debugger = MagicMock()
+        debugger.run = AsyncMock(return_value={
+            "valid": False,
+            "fix_applied": False,
+        })
+        mock_orch.agents = {"debugger": debugger}
+
         result = await handle_test_step(
             make_tool_result(
                 success=False,
@@ -52,11 +62,9 @@ class TestTestsPassed:
             mock_run_controlled,
         )
 
-        assert result is None
-        assert mock_exec_ctx.meta["test_failed"] is False
+        assert result is not None
+        assert mock_exec_ctx.meta["test_failed"] is True
 
-
-class TestTestsFailed:
     @pytest.mark.asyncio
     async def test_fail_calls_debugger(
         self, mock_orch, mock_ctx, mock_exec_ctx, mock_run_controlled,

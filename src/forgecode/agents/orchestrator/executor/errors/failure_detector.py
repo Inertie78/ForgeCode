@@ -1,11 +1,15 @@
 # agents/orchestrator/executor/errors/failure_detector.py
 
 """
-Détection d'échec de test.
+ Détection d'échec de test.
 
-Le statut explicite est prioritaire sur ToolResult.success,
-car pytest retourne le code 5 lorsqu'aucun test n'est collecté.
-"""
+ Le statut explicite est prioritaire sur ToolResult.success,
+ car pytest retourne le code 5 lorsqu'aucun test n'est collecté.
++
++Bug B (NO_TESTS) : un run_tests qui ne collecte aucun test est
++traité comme un échec de vérification (pas un succès silencieux).
++Le contrat de run_tests est "les tests passent → succès, sinon échec".
+ """
 
 from __future__ import annotations
 
@@ -30,7 +34,7 @@ def did_test_fail(result: Any) -> bool:
 
     États reconnus :
         - PASS      → False
-        - NO_TESTS  → False
+        - NO_TESTS  → True (échec de vérification, pas de succès silencieux)
         - FAIL      → True
 
     Args:
@@ -225,7 +229,7 @@ def _check_summary(
     tests = summary.get("tests")
 
     if isinstance(tests, int) and tests == 0:
-        return False
+        return True
 
     # 3. Échecs ou erreurs positifs
     if _has_positive_count(summary, "failed"):
@@ -256,12 +260,12 @@ def _status_to_result(status: str) -> bool | None:
     Convertit un statut normalisé en résultat.
 
     Returns:
-        False pour PASS / NO_TESTS
-        True pour FAIL
+        False pour PASS
+        True pour FAIL / NO_TESTS (NO_TESTS = échec de vérification)
         None pour statut inconnu
     """
     if status == STATUS_NO_TESTS:
-        return False
+        return True
 
     if status == STATUS_PASS:
         return False

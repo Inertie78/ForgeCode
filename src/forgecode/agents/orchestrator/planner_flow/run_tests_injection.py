@@ -14,23 +14,10 @@ Design:
     - Idempotent: if a ``run_tests`` step is already present, do
       nothing.
     - Conditional: only injects if the plan contains at least one
-      edit step (otherwise a test run is meaningless).
+      edit step AND at least one test file (bug B fix: without a
+      test file, run_tests would return NO_TESTS and trigger the
+      debugger uselessly).
     - Can be disabled via ``FORGECODE_DISABLE_AUTO_RUN_TESTS=1``.
-
-Position in the plan:
-    The ``run_tests`` step is inserted **before** the automatic
-    ``review`` step (if present) and **after** the last edit step.
-    Rationale: ``run_tests`` is a deterministic signal (exit code),
-    the review is an LLM signal (less reliable). Placing the
-    deterministic signal first lets the review see the test result
-    and adjust its verdict accordingly.
-
-Scope of ``_EDIT_TOOLS``:
-    Same set as ``read_injection._EDIT_TOOLS``: any tool that
-    modifies a file and produces code the tests can validate. The
-    list is duplicated here rather than imported to keep the two
-    modules independently testable (and to allow the sets to diverge
-    in the future without coupling).
 """
 
 from __future__ import annotations
@@ -45,9 +32,6 @@ from .review_injection import plan_has_edit_step
 logger = LoggerManager.get_logger(__name__)
 
 
-# Tools that modify a file and produce code the tests can validate.
-# Mirrors ``read_injection._EDIT_TOOLS`` (kept in sync manually —
-# the two sets are intentionally decoupled for independent testing).
 _EDIT_TOOLS: frozenset[str] = frozenset({
     "write_file",
     "edit_file",
@@ -56,8 +40,6 @@ _EDIT_TOOLS: frozenset[str] = frozenset({
     "auto_refactor",
 })
 
-# Step type used by the test handler. Kept as a module constant so
-# the injection logic and the tests agree on the exact string.
 _RUN_TESTS_STEP_TYPE = "test"
 _RUN_TESTS_TOOL = "run_tests"
 
@@ -79,6 +61,50 @@ def plan_has_run_tests_step(plan: dict[str, Any]) -> bool:
         for s in steps
     )
 
+
+def _is_test_path(f: str) -> bool:
+    """True si ``f`` ressemble à un fichier de test.
+
+    Détecte :
+        - préfixe ``test_`` (``test_calculator.py``)
+        - suffixe ``_test.py`` (``calculator_test.py``)
+        - présence dans un dossier ``tests/`` (``tests/test_x.py``)
+        - présence dans un dossier ``tests\\`` (``tests\\test_x.py``)
+    """
+    return (
+        f.startswith("test_")
+        or f.endswith("_test.py")
+        or f.startswith("tests/")
+        or f.startswith("tests\\")
+        or "/tests/" in f
+        or "\\tests\\" in f
+    )
+
+
+def _plan_expects_tests(plan: dict[str, Any]) -> bool:
+    """True si le plan mentionne au moins un fichier de test.
+
+    Regarde à la fois ``step["files"]`` (liste) et ``step["path"]``
+    (chemin unique). Les deux sont utilisés par les steps réels,
+    donc on vérifie les deux pour être robuste.
+    """
+    steps = plan.get("steps") or []
+    if not isinstance(steps, list):
+        return False
+    for step in steps:
+        if not isinstance(step, dict):
+            continue
+        # 1. Vérifier step["files"] (liste)
+        files = step.get("files") or []
+        if isinstance(files, list):
+            for f in files:
+                if isinstance(f, str) and _is_test_path(f):
+                    return True
+        # 2. Vérifier step["path"] (chemin unique)
+        path = step.get("path")
+        if isinstance(path, str) and _is_test_path(path):
+            return True
+    return False
 
 def _find_last_edit_index(steps: list[Any]) -> int | None:
     """Return the index of the last edit step, or None if none."""
@@ -112,20 +138,7 @@ def inject_run_tests(plan: dict[str, Any]) -> dict[str, Any]:
         - ``FORGECODE_DISABLE_AUTO_RUN_TESTS`` is not set to "1".
         - The plan contains at least one edit step.
         - The plan does not already contain a ``run_tests`` step.
-
-    Position:
-        - After the last edit step.
-        - Before the first review step (if any).
-        - Before ``finish`` (if no review step is present).
-
-    Args:
-        plan: The plan dict, with a ``steps`` list. Other keys are
-            preserved as-is.
-
-    Returns:
-        A **new** plan dict with the ``run_tests`` step injected
-        (or the original plan if no injection is needed). The
-        original ``plan`` is not mutated.
+        - The plan mentions at least one test file (bug B).
     """
     if os.environ.get("FORGECODE_DISABLE_AUTO_RUN_TESTS") == "1":
         return plan
@@ -134,6 +147,10 @@ def inject_run_tests(plan: dict[str, Any]) -> dict[str, Any]:
         return plan
 
     if plan_has_run_tests_step(plan):
+        return plan
+
+    # Bug B : n'injecter que si le plan prévoit des tests.
+    if not _plan_expects_tests(plan):
         return plan
 
     steps = plan.get("steps") or []
@@ -146,9 +163,6 @@ def inject_run_tests(plan: dict[str, Any]) -> dict[str, Any]:
 
     review_index = _find_review_index(steps)
 
-    # Insert after the last edit, before the review (if any) or at
-    # the end. ``insert_index`` is the position where the new step
-    # will land in the *new* list.
     insert_index = last_edit_index + 1
     if review_index is not None and review_index >= insert_index:
         insert_index = review_index

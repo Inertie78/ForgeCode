@@ -49,13 +49,14 @@ class TestPrepareIterationPlanRunTests:
                 {
                     "type": "edit",
                     "tool": "write_file",
-                    "path": "hello.py",
-                    "description": "write hello.py",
+                    "path": "test_hello.py",
+                    "description": "write test_hello.py",
                 },
                 {"type": "finish"},
             ],
             "is_complete": True,
         }
+
         orch = _make_orch()
         ctx = _make_ctx()
         meta = _base_meta()

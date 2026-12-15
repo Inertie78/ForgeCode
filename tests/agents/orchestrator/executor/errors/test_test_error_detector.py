@@ -31,7 +31,8 @@ class TestStatusPriority:
             success=False,
             metadata={"status": "NO_TESTS"},
         )
-        assert did_test_fail(result) is False
+        # Bug B : NO_TESTS = échec de vérification (0 test collecté)
+        assert did_test_fail(result) is True
 
     def test_status_fail(self, make_tool_result):
         result = make_tool_result(
@@ -64,7 +65,8 @@ class TestSummary:
             success=False,
             output={"summary": {"tests": 0}},
         )
-        assert did_test_fail(result) is False
+        # Bug B : 0 test = échec de vérification
+        assert did_test_fail(result) is True
 
     def test_summary_failed_positive(self, make_tool_result):
         result = make_tool_result(
