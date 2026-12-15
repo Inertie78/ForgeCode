@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any, Dict
 
 from forgecode.core.logger import LoggerManager
 from forgecode.utils.json.extract import extract_json
 
+from .ast_checks import check_missing_imports
 from .auto_approve import should_auto_approve
 from .constants import (
     CONTROL_STEP_TYPES,
@@ -23,6 +25,88 @@ logger = LoggerManager.get_logger(__name__)
 
 
 _APPROVED: Dict[str, Any] = {"approve": True, "issues": []}
+
+
+# ---------------------------------------------------------
+# Veto AST : imports manquants (déterministe, avant auto-approve)
+# ---------------------------------------------------------
+
+#: Tools de l'handler EDIT qui peuvent introduire du code sans passer
+#: par PatchPipeline (→ non couverts par le quality_gate).
+_AST_CHECK_TOOLS: frozenset[str] = frozenset({
+    "write_file",
+    "edit_file",
+})
+
+
+def _extract_target_path(ctx: Any) -> str | None:
+    """Extrait le chemin cible depuis ctx.last_step (format plat).
+
+    Format attendu (cf. handlers/edit/tools/write_file.py) :
+        ctx.last_step = {
+            "type": "edit",
+            "tool": "write_file",
+            "path": "cli.py",
+            ...
+        }
+
+    Si le chemin est relatif et que ``ctx.workspace_root`` est défini,
+    il est résolu relativement au workspace.
+    """
+    last_step = getattr(ctx, "last_step", None)
+    if not isinstance(last_step, dict):
+        return None
+    raw_path = last_step.get("path", "")
+    if not raw_path:
+        return None
+
+    p = Path(str(raw_path))
+    if not p.is_absolute():
+        ws = getattr(ctx, "workspace_root", None)
+        if ws:
+            p = Path(ws) / p
+    return str(p)
+
+
+def _check_missing_imports_veto(ctx: Any) -> Dict[str, Any] | None:
+    """Veto déterministe : refuse un write_file/edit_file
+    dont le code contient des imports manquants.
+
+    Returns:
+        None si le check ne s'applique pas ou si tout est OK.
+        Sinon, un dict ``{"approve": False, "issues": [...]}``.
+    """
+    step_type, tool_name = get_step_info(ctx)
+    if step_type != "edit" or tool_name not in _AST_CHECK_TOOLS:
+        return None
+
+    file_path = _extract_target_path(ctx)
+    if file_path is None:
+        return None
+
+    try:
+        missing = check_missing_imports(file_path)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning(
+            "⚠️ [REVIEWER] AST check failed for %s: %s",
+            file_path,
+            exc,
+        )
+        return None
+
+    if not missing:
+        return None
+
+    issues = [
+        f"missing_import: {item['symbol']} (line {item['line']})"
+        for item in missing
+    ]
+    logger.warning(
+        "🔴 [REVIEWER] AST veto: %d missing import(s) in %s",
+        len(missing),
+        file_path,
+    )
+    return {"approve": False, "issues": issues}
 
 
 # ---------------------------------------------------------
@@ -214,6 +298,7 @@ async def run_reviewer(
     Exécute la logique du ReviewerAgent.
 
     Étapes :
+        0. Veto AST (imports manquants) — AVANT auto-approve
         1. Auto-approve control steps sans patch
         2. Auto-approve si should_auto_approve
         3. Auto-approve si pas de LLM
@@ -222,6 +307,11 @@ async def run_reviewer(
         6. Appel LLM + parsing
     """
     _log_context(ctx)
+
+    # 0. Veto AST (déterministe, ne peut pas être contourné)
+    ast_veto = _check_missing_imports_veto(ctx)
+    if ast_veto is not None:
+        return ast_veto
 
     # 1. Control step sans patch
     if _auto_approve_control_step(ctx):
