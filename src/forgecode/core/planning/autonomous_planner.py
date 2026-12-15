@@ -59,6 +59,16 @@ _MAX_REVISIONS = 3
 # Failure messages are truncated before injection into the prompt.
 _MAX_FAILURE_CHARS = 2000
 
+# Tools that CREATE a new file. Their ``files`` must NEVER be
+# filtered by ``_target_files``: a write_file on an unknown path
+# is the legitimate creation of a new file. Filtering it would
+# downgrade every plan whose purpose is to create files (bug #3,
+# initial_plan_incomplete).
+_CREATION_TOOLS: frozenset[str] = frozenset({
+    "write_file",
+    "extract_to_file",
+})
+
 # JSON schema shown to the LLM in the prompt. Kept as a module
 # constant so the prompt file and the parser share one source of
 # truth for field names.
@@ -558,6 +568,14 @@ class AutonomousPlanner:
 
         D34.4-01 : préserve ``type``, ``tool``, ``args`` lors de la
         reconstruction des ``PlanStep`` (contrat planner → executor).
+
+        Bug #3 (initial_plan_incomplete) : les steps dont le ``tool``
+        est dans ``_CREATION_TOOLS`` (write_file, extract_to_file) ne
+        sont PAS filtrés. Un write_file sur un fichier inconnu est
+        une création légitime, pas une erreur de ciblage. Sans ça,
+        tout plan dont l'objectif est de créer des fichiers était
+        downgradé à is_complete=False et escaladé en
+        initial_plan_incomplete.
         """
         known_files = _known_files_from_summary(summary)
         if not known_files:
@@ -565,9 +583,15 @@ class AutonomousPlanner:
 
         filtered_steps: list[PlanStep] = []
         empty_after_filter = 0
+        creation_steps = 0
         for step in plan.steps:
-            kept = tuple(f for f in step.files if f in known_files)
-            if step.files and not kept:
+            # Bug #3 : ne pas filtrer les steps de création.
+            if step.tool in _CREATION_TOOLS:
+                kept = step.files
+                creation_steps += 1
+            else:
+                kept = tuple(f for f in step.files if f in known_files)
+            if step.files and not kept and step.tool not in _CREATION_TOOLS:
                 empty_after_filter += 1
             filtered_steps.append(
                 PlanStep(
@@ -583,10 +607,14 @@ class AutonomousPlanner:
                 )
             )
 
+        # Bug #3 : le downgrade ne s'applique QUE si aucun step de
+        # création n'est présent. Un write_file légitime ne doit
+        # jamais déclencher is_complete=False.
         downgrade = (
             plan.is_complete
             and empty_after_filter == len(plan.steps)
             and len(plan.steps) > 0
+            and creation_steps == 0
         )
         if not downgrade:
             return Plan(
@@ -611,7 +639,6 @@ class AutonomousPlanner:
                 "plan downgraded to incomplete)"
             ),
         )
-
 
 def _known_files_from_summary(summary: ProjectSummary) -> set[str]:
     """Return every path that appears in the internal dep graph.

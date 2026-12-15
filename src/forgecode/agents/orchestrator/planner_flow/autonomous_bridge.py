@@ -129,9 +129,10 @@ async def run_autonomous_iteration(
     meta["plan"] = plan
 
     if not plan.is_complete:
+        reason = _incomplete_reason(plan)
         return _escalate(
             meta,
-            reason="initial_plan_incomplete",
+            reason=reason,
             detail=plan.rationale,
             ctx=ctx,
         )
@@ -424,10 +425,45 @@ def _is_write_file_success(
     path = last_result.get("path")
     return isinstance(path, str) and bool(path)
 
+# Tools that EDIT an existing file. If, after ``_target_files``
+# filtering, one of these steps has lost all its ``files``, the
+# LLM tried to edit an unknown file — a genuine escalation case.
+_EDIT_TOOLS: frozenset[str] = frozenset({
+    "edit_file",
+    "ast_edit",
+    "generate_patch_from_instructions",
+    "auto_refactor",
+})
+
+
+def _incomplete_reason(plan: Plan) -> str:
+    """Retourne la raison d'escalade d'un plan incomplet (bug #3).
+
+    Distinction introduite par le fix bug #3 :
+
+    - ``edit_unknown_file`` : le plan contient au moins un step
+      d'édition (``edit_file``, ``ast_edit``, …) qui a perdu tous
+      ses ``files`` après filtrage par ``_target_files``. C'est un
+      cas d'escalade **précis** : l'agent veut éditer un fichier
+      qu'il ne connaît pas.
+    - ``initial_plan_incomplete`` : tout autre cas (plan vide,
+      is_complete=False posé par le LLM, rationale manquant, …).
+      Message historique conservé pour compat.
+    """
+    for step in plan.steps:
+        if step.tool in _EDIT_TOOLS and not step.files:
+            logger.warning(
+                "🚨 [AutonomousBridge] edit_unknown_file: step %s "
+                "(tool=%s) has no known file",
+                step.id,
+                step.tool,
+            )
+            return "edit_unknown_file"
+    return "initial_plan_incomplete"
+
 # ----------------------------------------------------------------------
 # Escalation helpers
 # ----------------------------------------------------------------------
-
 
 def _escalate(
     meta: dict[str, Any],
