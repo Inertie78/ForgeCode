@@ -81,30 +81,31 @@ def _is_test_path(f: str) -> bool:
     )
 
 
+def _step_has_test_file(step: dict[str, Any]) -> bool:
+    """True si un step mentionne un fichier de test (files ou path)."""
+    files = step.get("files") or []
+    if isinstance(files, list):
+        for f in files:
+            if isinstance(f, str) and _is_test_path(f):
+                return True
+    path = step.get("path")
+    return isinstance(path, str) and _is_test_path(path)
+
+
 def _plan_expects_tests(plan: dict[str, Any]) -> bool:
     """True si le plan mentionne au moins un fichier de test.
 
-    Regarde à la fois ``step["files"]`` (liste) et ``step["path"]``
-    (chemin unique). Les deux sont utilisés par les steps réels,
-    donc on vérifie les deux pour être robuste.
+    Sans fichier de test dans le plan, injecter ``run_tests`` n'a
+    pas de sens : le run_tests retournera ``NO_TESTS`` (bug B), ce
+    qui déclenchera le debugger inutilement.
     """
     steps = plan.get("steps") or []
     if not isinstance(steps, list):
         return False
-    for step in steps:
-        if not isinstance(step, dict):
-            continue
-        # 1. Vérifier step["files"] (liste)
-        files = step.get("files") or []
-        if isinstance(files, list):
-            for f in files:
-                if isinstance(f, str) and _is_test_path(f):
-                    return True
-        # 2. Vérifier step["path"] (chemin unique)
-        path = step.get("path")
-        if isinstance(path, str) and _is_test_path(path):
-            return True
-    return False
+    return any(
+        isinstance(step, dict) and _step_has_test_file(step)
+        for step in steps
+    )
 
 def _find_last_edit_index(steps: list[Any]) -> int | None:
     """Return the index of the last edit step, or None if none."""

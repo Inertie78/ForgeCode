@@ -18,8 +18,11 @@ Scénarios couverts (brief 34.1) :
 
 from __future__ import annotations
 
+
+from forgecode.memory.procedural import ProceduralMemory
+
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 from unittest.mock import MagicMock
 
 import pytest
@@ -107,12 +110,11 @@ class FakeLLM:
         text = self._responses.pop(0)
 
         class _Response:
-            pass
+            def __init__(self, text: str) -> None:
+                self.text = text
+                self.usage = None
 
-        r = _Response()
-        r.text = text  # type: ignore[attr-defined]
-        r.usage = None  # type: ignore[attr-defined]
-        return r
+        return _Response(text)
 
 
 class FakePlanner:
@@ -205,8 +207,8 @@ def test_loop_result_defaults() -> None:
     result = LoopResult(
         objective="o", iterations=0, final_satisfied=False
     )
-    assert result.plan_history == ()
-    assert result.evaluation_history == ()
+    assert not result.plan_history
+    assert not result.evaluation_history
     assert result.escalation_reason == ""
 
 
@@ -422,7 +424,7 @@ async def test_memory_remember_skipped_on_failure(
     )
     result = await loop.run("failing", workspace)
     assert result.final_satisfied is False
-    assert memory.records == []
+    assert not memory.records
 
 
 # ---------------------------------------------------------------------------
@@ -553,3 +555,147 @@ def _make_loop_with_escalation(
         orchestrator=orch,
         budget=Budget(),
     )
+
+# ---------------------------------------------------------------------------
+# Bug C : reset d'état inter-itérations
+# ---------------------------------------------------------------------------
+
+
+class TestResetIterationState:
+    """Tests pour _reset_iteration_state (bug C)."""
+
+    def test_clears_iteration_local_keys(self) -> None:
+        """Les clés par-itération sont effacées."""
+        from forgecode.core.agent.autonomous_loop import (
+            _reset_iteration_state,
+        )
+
+        ctx = MagicMock()
+        ctx.metadata = {
+            "reviewer_verdict": {"approve": False},
+            "patch": "diff...",
+            "test_output": "output",
+            "last_error": "boom",
+        }
+
+        _reset_iteration_state(ctx)
+
+        assert "reviewer_verdict" not in ctx.metadata
+        assert "patch" not in ctx.metadata
+        assert "test_output" not in ctx.metadata
+        assert "last_error" not in ctx.metadata
+        assert ctx.metadata == {}
+
+    def test_preserves_persistent_keys(self) -> None:
+        """Les clés persistantes (workspace_root, user_input) sont préservées."""
+        from forgecode.core.agent.autonomous_loop import (
+            _reset_iteration_state,
+        )
+
+        ctx = MagicMock()
+        ctx.metadata = {
+            "workspace_root": "/tmp/ws",
+            "user_input": "create hello.py",
+            "reviewer_verdict": {"approve": False},
+        }
+
+        _reset_iteration_state(ctx)
+
+        assert ctx.metadata == {
+            "workspace_root": "/tmp/ws",
+            "user_input": "create hello.py",
+        }
+
+    def test_noop_on_missing_metadata(self) -> None:
+        """ctx sans attribut metadata → pas de crash."""
+        from forgecode.core.agent.autonomous_loop import (
+            _reset_iteration_state,
+        )
+
+        ctx = MagicMock(spec=[])  # pas d'attribut metadata
+        _reset_iteration_state(ctx)  # ne doit pas lever
+
+    def test_noop_on_non_dict_metadata(self) -> None:
+        """ctx.metadata non-dict → pas de crash."""
+        from forgecode.core.agent.autonomous_loop import (
+            _reset_iteration_state,
+        )
+
+        ctx = MagicMock()
+        ctx.metadata = "not a dict"
+        _reset_iteration_state(ctx)  # ne doit pas lever
+
+    def test_noop_on_empty_metadata(self) -> None:
+        """ctx.metadata vide → pas de crash."""
+        from forgecode.core.agent.autonomous_loop import (
+            _reset_iteration_state,
+        )
+
+        ctx = MagicMock()
+        ctx.metadata = {}
+        _reset_iteration_state(ctx)
+        assert ctx.metadata == {}
+
+
+@pytest.mark.asyncio
+class TestResetBetweenIterations:
+    async def test_reviewer_verdict_does_not_leak_across_iterations(
+        self,
+        workspace: Path,
+        simple_plan: Plan,
+        simple_evaluation: EvaluationResult,
+        failing_evaluation: EvaluationResult,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """reviewer_verdict posé à l'itération N est effacé au début de N+1."""
+
+        ctx = MagicMock()
+        ctx.metadata = {}
+        ctx.user_input = "test"
+
+        iterations_seen: list[dict[str, Any]] = []
+        state = {"i": 0}
+        evaluations = [failing_evaluation, simple_evaluation]
+
+        async def fake_run_iteration(
+            _orch: Any, _ctx: Any, iteration: int, meta: dict[str, Any]
+        ) -> tuple[str, Any]:
+            # Snapshot AVANT que l'itération n'écrive
+            iterations_seen.append(dict(ctx.metadata))
+            i = state["i"]
+            state["i"] += 1
+            # Simule les écritures de l'itération
+            ctx.metadata["reviewer_verdict"] = {
+                "approve": i == 1,
+                "iteration": iteration,
+            }
+            ctx.metadata["patch"] = f"patch_{iteration}"
+            meta["plan"] = simple_plan
+            meta["evaluation"] = evaluations[i]
+            return "return", ("ok", meta)
+
+        monkeypatch.setattr(
+            "forgecode.core.agent.autonomous_loop.run_iteration",
+            fake_run_iteration,
+        )
+
+        orch = MagicMock()
+        orch.build_autonomous_context.return_value = ctx
+        orch.event_bus = None   # ← pas d'event bus → emit_typed no-op
+
+        loop = AutonomousLoop(
+            planner=MagicMock(),
+            evaluator=MagicMock(),
+            memory=cast(ProceduralMemory, FakeMemory()),
+            orchestrator=orch,
+            budget=Budget(max_iterations=3),
+        )
+
+        await loop.run("test", workspace)
+
+        # Itération 1 : metadata vide au départ
+        assert iterations_seen[0] == {}
+        # Itération 2 : metadata vide au départ (le reviewer_verdict
+        # de l'itération 1 a été effacé par _reset_iteration_state)
+        assert "reviewer_verdict" not in iterations_seen[1]
+        assert "patch" not in iterations_seen[1]

@@ -70,6 +70,65 @@ logger = LoggerManager.get_logger(__name__)
 # un budget anti-boucle-infinie.
 _CHARS_PER_TOKEN = 4
 
+# ---------------------------------------------------------------------------
+# Reset d'état inter-itérations (bug C)
+# ---------------------------------------------------------------------------
+
+# Clés de ``ctx.metadata`` qui sont "par-itération" et ne doivent PAS
+# persister d'une itération à l'autre. Leur accumulation entre les
+# itérations pollue l'agent (bug C : reviewer_verdict fuit et le
+# reviewer de l'itération N+1 voit le verdict de l'itération N).
+#
+# NE PAS inclure ici :
+#   - ``user_input`` (objectif, stable)
+#   - ``workspace_root`` (config, stable)
+#   - toute clé injectée par ``build_autonomous_context``
+_ITERATION_LOCAL_KEYS: frozenset[str] = frozenset({
+    "reviewer_verdict",
+    "review_result",
+    "patch",
+    "diff",
+    "patch_diff",
+    "last_patch",
+    "test_output",
+    "test_raw_output",
+    "test_success",
+    "test_result",
+    "test_failed",
+    "last_error",
+    "rollback",
+    "retry_count",
+    "last_handler_result",
+    "last_edit_result",
+    "last_tool",
+    "tools_used",
+    "errors_detected",
+})
+
+
+def _reset_iteration_state(ctx: Any) -> None:
+    """Efface les clés par-itération de ``ctx.metadata``.
+
+    Appelée au début de chaque itération dans :meth:`AutonomousLoop._loop_body`
+    pour garantir l'isolation entre itérations (bug C).
+
+    Ne fait rien si ``ctx.metadata`` est absent ou n'est pas un dict
+    (défensif — certains tests/fakes peuvent ne pas exposer ``metadata``).
+    """
+    metadata = getattr(ctx, "metadata", None)
+    if not isinstance(metadata, dict):
+        return
+    removed = 0
+    for key in _ITERATION_LOCAL_KEYS:
+        if key in metadata:
+            metadata.pop(key, None)
+            removed += 1
+    if removed:
+        logger.debug(
+            "🧹 [AutonomousLoop] reset %d iteration-local key(s) "
+            "in ctx.metadata",
+            removed,
+        )
 
 # ---------------------------------------------------------------------------
 # AutonomousLoop
@@ -166,6 +225,7 @@ class AutonomousLoop:
         )
 
         for iteration in range(1, self._budget.max_iterations + 1):
+            _reset_iteration_state(ctx)   # ← NEW (bug C)
             meta = new_meta()
             plan, evaluation = await self._run_single_iteration(
                 ctx, iteration, meta
