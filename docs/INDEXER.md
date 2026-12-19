@@ -15,17 +15,21 @@ Le module `forgecode.core.indexer` fournit une vue d'ensemble
 
 Le pipeline est linéaire et sans effet de bord :
 
-    ProjectScanner → ProjectAnalyzer → DependencyMapper → ProjectSummary
-        (scan)           (AST)              (graph)           (aggregate)
+```text
+ProjectScanner → ProjectAnalyzer → DependencyMapper → ProjectSummary
+    (scan)           (AST)              (graph)           (aggregate)
+```
 
 ## 2. Architecture
 
-    core/indexer/
-    ├── __init__.py              # exports publics
-    ├── scanner.py               # ProjectScanner, ScannedFile
-    ├── analyzer.py              # ProjectAnalyzer, FileAnalysis, FunctionInfo, ClassInfo, ImportInfo
-    ├── dependency_mapper.py     # DependencyMapper, DependencyGraph
-    └── project_summary.py       # ProjectSummary, build_project_summary, render_*
+```text
+core/indexer/
+├── __init__.py              # exports publics
+├── scanner.py               # ProjectScanner, ScannedFile
+├── analyzer.py              # ProjectAnalyzer, FileAnalysis, FunctionInfo, ClassInfo, ImportInfo
+├── dependency_mapper.py     # DependencyMapper, DependencyGraph
+└── project_summary.py       # ProjectSummary, build_project_summary, render_*
+```
 
 ## 3. `ProjectScanner` — rôle et API
 
@@ -147,6 +151,42 @@ __main__.py, app.py, cli.py}`. Aucune I/O de contenu.
 un `deps_provider` est fourni. Le tool `project_summary` injecte par défaut
 `AnalyzeDependenciesTool`. La version sync laisse le champ vide (compat).
 
+### 6.1 `build_project_summary_with_analyses`
+
+Variante de `build_project_summary` qui retourne **aussi** les
+`FileAnalysis` (une seule passe scan + AST + graph). Utilisée par
+la Repo Map pour éviter un second scan.
+
+```python
+from forgecode.core.indexer import build_project_summary_with_analyses
+
+summary, analyses = build_project_summary_with_analyses(root)
+# summary  : ProjectSummary (identique à build_project_summary)
+# analyses : list[FileAnalysis] (chemins root-relative)
+```
+
+**Implémentation** : factorisée via `_build_summary_and_analyses(root)`
+qui fait le travail ; `build_project_summary` délègue et jette les
+analyses, `build_project_summary_with_analyses` retourne les deux.
+
+**Contrat** :
+
+- Le `ProjectSummary` retourné est **identique** (mêmes champs, mêmes
+  valeurs) à celui de `build_project_summary(root)`.
+- Les `FileAnalysis` sont en **chemins relatifs** (même contrat que le
+  summary et le graphe).
+- Une seule passe scan + AST + `DependencyMapper.build`.
+- **Rétro-compat** : `build_project_summary` garde sa signature et son
+  comportement exact.
+
+**Consommateurs** :
+
+- `AutonomousPlanner.plan()` : utilise `build_project_summary_with_analyses`
+  pour construire à la fois le `PROJECT_SUMMARY` (markdown) et la
+  Repo Map (via `core/planning/repo_map_helper.py`).
+- `RepoMapBuilder` (voir `docs/REPO_MAP.md`) : utilise la même approche
+  (scan + AST + graph en une passe).
+
 ## 7. Exemples d'usage
 
 ### CLI-like
@@ -170,6 +210,26 @@ if summary.dependencies_internal.cycles:
         f"{len(summary.dependencies_internal.cycles)} cycle(s) detected"
     )
 ```
+
+### Repo Map (une seule passe)
+
+```python
+from forgecode.core.indexer import build_project_summary_with_analyses
+from forgecode.core.repo_map import (
+    build_repo_map_graph,
+    pagerank,
+    select_symbols,
+    render_text,
+)
+
+summary, analyses = build_project_summary_with_analyses(workspace)
+graph = build_repo_map_graph(analyses, summary.dependencies_internal)
+scores = pagerank(graph.nodes, graph.import_edges())
+repo_map = select_symbols(summary.root, graph, scores)
+print(render_text(repo_map))
+```
+
+Voir `docs/REPO_MAP.md` pour les détails.
 
 ## 8. Limites et pistes futures
 
@@ -195,27 +255,30 @@ if summary.dependencies_internal.cycles:
    les chemins avant/après analyse.
 6. **Cap `_TOP_CAP = 20`** sur `top_classes` / `top_functions`.
 
-### `project_summary` vs `summarize_project`
+### `project_summary` vs `summarize_project` vs `repo_map`
 
-Deux tools « project » coexistent et sont **complémentaires** :
+Trois tools « project » coexistent et sont **complémentaires** :
 
 | Tool | Répond à | Sortie | Multi-langage | Coût |
 |---|---|---|---|---|
 | `summarize_project` | « Quels fichiers existent ? » | Inventaire brut (path, ext, lignes, taille) | ✅ (28 exts) | O(N) I/O |
 | `project_summary` | « Comment le projet est-il structuré ? » | Graphe imports + cycles + entry points + top symbols | ❌ (Python) | O(N) I/O + AST |
+| `repo_map` | « Quels fichiers sont centraux, et quels symboles ? » | Vue compacte pondérée par PageRank, budget tokens | ❌ (Python) | O(N) I/O + AST |
 
 L'agent doit choisir selon la question :
 
 - *« liste les fichiers du projet »* → `summarize_project`
 - *« y a-t-il des cycles d'imports ? »* → `project_summary`
+- *« quels sont les fichiers les plus importants ? »* → `repo_map`
 - *« quelles sont mes dépendances externes ? »* → `project_summary` (via `dependencies_external`) ou `analyze_dependencies` (brut)
 
-Aucun doublon fonctionnel : les deux peuvent être appelés dans la même session sans redondance de sortie.
+Aucun doublon fonctionnel : les trois peuvent être appelés dans la même
+session sans redondance de sortie.
 
 ### Pistes futures (bloc 9+)
 
 - câbler `AnalyzeDependenciesTool` pour `dependencies_external`
 - résolution d'imports relative + `__init__.py`
-- support tree-sitter pour le multi-langage
+- support tree-sitter pour le multi-langage (voir `docs/REPO_MAP.md` §9)
 - détection de layering (cycles vs architecture cible)
 - sortie au format `mermaid` en plus du markdown

@@ -29,6 +29,7 @@ def build_default_registry() -> CommandRegistry:
         specs.memory_long_term,
         specs.summary,
         specs.help_command,
+        specs.repo_map,
     ):
         reg.register(module.COMMAND)
     return reg

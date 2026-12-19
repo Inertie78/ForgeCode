@@ -10,8 +10,8 @@ from forgecode.commands.handlers.repo_map import repo_map_handler
 COMMAND = Command(
     name="repo-map",
     summary=(
-        "Génère une Repo Map compacte du projet, pondérée par "
-        "centralité (--format, --budget, --output)"
+        "Repo Map compacte, pondérée par centralité "
+        "(--format, --budget, --output)"
     ),
     transports=frozenset({"cli"}),
     handler=repo_map_handler,

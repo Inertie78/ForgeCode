@@ -57,12 +57,13 @@ Le CLI unifié `forge` regroupe toutes les commandes de ForgeCode.
 forge --help
 ```
 
-```
+```text
 Commands:
   chat          Lance le chat interactif ForgeCode.
   benchmark     Lance le benchmark agentique (orch, llm, llm-prod, simple).
   rank          Génère le classement pondéré des modèles.
   context-rank  Benchmark de ranking de contexte (lexical/bm25/sbert/hybrid).
+  repo-map      Génère une Repo Map compacte du projet, pondérée par centralité.
   config        Affiche la configuration active.
   version       Affiche la version de ForgeCode.
 ```
@@ -239,6 +240,70 @@ Voir `docs/CONTEXT.md` pour les détails (D-RANK-1/4, offline, cache).
 
 ---
 
+## `forge repo-map`
+
+Génère une Repo Map compacte du projet, pondérée par centralité
+(PageRank sur les imports).
+
+### Usage
+
+```bash
+forge repo-map                          # texte (prompt-ready LLM)
+forge repo-map --format json            # JSON (debug, replay)
+forge repo-map --budget 4000            # budget tokens
+forge repo-map /path/to/project         # racine explicite
+forge repo-map --output /tmp/rm.txt     # dans un fichier
+```
+
+### Options
+
+| Option | Défaut | Description |
+|---|---|---|
+| `[root]` | `.` | Racine du projet (positionnel) |
+| `--format`, `-f` | `text` | `text` (LLM-ready) ou `json` (debug) |
+| `--budget`, `-b` | `2000` | Budget en tokens |
+| `--output`, `-o` | `None` | Fichier de sortie |
+
+### Exemple de sortie
+
+```text
+# Repo Map (.) — 47 files, 1987/2000 tokens
+
+src/forgecode/core/context/context_manager.py  [0.042]
+  class ContextManager
+    def build_context(query: str) -> list[dict]
+    def __init__(workspace_root, max_tokens=4096, ...)
+  def _resolve_ranker(...)  # internal
+
+src/forgecode/core/indexer/analyzer.py  [0.038]
+  class ProjectAnalyzer
+    def analyze_file(path: str, content: str) -> FileAnalysis | None
+```
+
+### Via Makefile
+
+```bash
+make repo-map                  # texte sur le projet courant
+make repo-map-bench            # benchmark offline (multi-budgets)
+```
+
+### Notes
+
+- **Format texte** : prompt-ready LLM (style aider), `# internal` pour
+  les symboles privés (`_`), signature tronquée à 80 chars.
+- **Format JSON** : debug/replay, déterministe (`sort_keys=True`).
+- **Budget** : 2000 par défaut (aligné sur `ContextManager`). Au-delà
+  de 4000, le contexte devient peu discriminant.
+- **Fail-safe** : si la Repo Map échoue (projet inaccessible, erreur
+  I/O), le tool retourne `success=False` avec un message d'erreur.
+- **Une seule passe** : scan + AST + graph en une passe (via
+  `build_project_summary_with_analyses`).
+
+Voir `docs/REPO_MAP.md` pour les détails (architecture, limites,
+benchmark).
+
+---
+
 ## `forge rank`
 
 Génère le classement pondéré des modèles.
@@ -290,8 +355,8 @@ Affiche la version de ForgeCode et de Python.
 forge version
 ```
 
-```
-ForgeCode 0.8.6
+```text
+ForgeCode 0.9.3
 Python 3.11.x
 ```
 
@@ -304,7 +369,7 @@ En plus des commandes `forge`, le Makefile fournit les cibles de qualité :
 ```bash
 make quality           # suite complète : lint + complexity + maintainability + size + test
 make lint              # pylint 10.00/10
-make test              # 2887 tests
+make test              # 3808 tests
 make complexity        # radon + xenon (0 bloc C — dette #35 résolue)
 make maintainability   # radon mi
 make size              # radon raw
@@ -334,6 +399,7 @@ Chaque commande supporte `--help` (délégué au CLI argparse sous-jacent) :
 forge benchmark --help
 forge rank --help
 forge context-rank --help
+forge repo-map --help
 forge chat --help
 forge config --help
 ```

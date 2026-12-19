@@ -13,6 +13,8 @@
 #   make check-headers → vérifie les en-têtes de chemin
 #   make coverage      → coverage.sh (HTML + term)
 #   make bench         → bench_tests.py (régression de temps)
+#   make repo-map      → Repo Map texte du projet courant
+#   make repo-map-bench → benchmark Repo Map (offline, multi-budgets)
 #   make ci            → enchaînement complet (lint + typecheck + complexity + test)
 #   make clean         → nettoyage des artefacts
 #
@@ -29,7 +31,7 @@ COVERAGE_THRESHOLD ?= 0
 PYTEST_OPTS ?= -q
 
 .PHONY: help test test-serial test-all integration lint typecheck complexity \
-        check-headers coverage bench ci clean
+        check-headers coverage bench ci clean repo-map repo-map-bench vulture
 
 # ------------------------------------------------------------
 # Aide
@@ -48,8 +50,11 @@ help:
 	@echo "  make check-headers vérifie les en-têtes de chemin"
 	@echo "  make coverage      coverage.sh (HTML + term)"
 	@echo "  make bench         bench_tests.py (régression de temps)"
+	@echo "  make repo-map      Repo Map texte du projet courant"
+	@echo "  make repo-map-bench benchmark Repo Map (offline, multi-budgets)"
 	@echo "  make ci            enchaînement complet"
 	@echo "  make clean         nettoyage des artefacts"
+	@echo "  make vulture       vulture (dead code)"
 	@echo ""
 	@echo "Variables :"
 	@echo "  PYTHON=$(PYTHON)"
@@ -110,6 +115,18 @@ coverage:
 bench:
 	@echo "📊 bench_tests.py (régression de temps)..."
 	$(PYTHON) scripts/bench_tests.py
+
+# ------------------------------------------------------------
+# Repo Map
+# ------------------------------------------------------------
+
+repo-map:
+	@echo "🗺️  Repo Map (budget 2000)..."
+	forge repo-map --budget 2000
+
+repo-map-bench:
+	@echo "📊 benchmark Repo Map (offline, multi-budgets)..."
+	$(PYTHON) scripts/bench_repo_map.py
 
 # ------------------------------------------------------------
 # CI (enchaînement complet)
