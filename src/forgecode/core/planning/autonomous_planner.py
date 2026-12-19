@@ -20,12 +20,12 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any
 
 from forgecode.core.exceptions import LLMError
 from forgecode.core.indexer import (
+    FileAnalysis,
     ProjectSummary,
-    build_project_summary_async,
+    build_project_summary_with_analyses,
     render_markdown,
 )
 from forgecode.core.logger import LoggerManager
@@ -33,11 +33,12 @@ from forgecode.core.planning.plan import (
     MAX_PLAN_STEPS,
     Plan,
     PlanError,
-    PlanStep,
     plan_from_dict,
     plan_to_dict,
     validate_plan,
 )
+from forgecode.core.planning.plan_targeting import target_files
+from forgecode.core.planning.repo_map_helper import build_repo_map_text
 from forgecode.models.core.base import BaseLLM
 from forgecode.prompts import get_prompt_path
 from forgecode.utils.prompts.manager import PromptManager
@@ -58,16 +59,6 @@ _MAX_REVISIONS = 3
 
 # Failure messages are truncated before injection into the prompt.
 _MAX_FAILURE_CHARS = 2000
-
-# Tools that CREATE a new file. Their ``files`` must NEVER be
-# filtered by ``_target_files``: a write_file on an unknown path
-# is the legitimate creation of a new file. Filtering it would
-# downgrade every plan whose purpose is to create files (bug #3,
-# initial_plan_incomplete).
-_CREATION_TOOLS: frozenset[str] = frozenset({
-    "write_file",
-    "extract_to_file",
-})
 
 # JSON schema shown to the LLM in the prompt. Kept as a module
 # constant so the prompt file and the parser share one source of
@@ -115,6 +106,8 @@ class AutonomousPlanner:
         memory: ProceduralMemory | None = None,
         recall_k: int = 3,
         allow_unknown_files: bool = False,  # D34.3-08
+        repo_map_enabled: bool = True,
+        repo_map_budget: int = 2000,
     ) -> None:
         """Initialise le planner.
 
@@ -125,6 +118,13 @@ class AutonomousPlanner:
                 de section ``SIMILAR PLANS`` dans le prompt).
             recall_k: Nombre de plans similaires à injecter (D34.2-03).
                 ``0`` désactive le recall sans changer la signature.
+            allow_unknown_files: Si ``True``, ``target_files`` est
+                désactivé (objectifs hors workspace, D34.4-01).
+            repo_map_enabled: Si ``True`` (défaut), la Repo Map est
+                injectée dans le prompt (concaténée au
+                ``PROJECT_SUMMARY``).
+            repo_map_budget: Budget tokens de la Repo Map
+                (défaut 2000, aligné sur ``ContextManager``).
 
         Raises:
             ValueError: si ``recall_k < 0``.
@@ -142,6 +142,8 @@ class AutonomousPlanner:
         self._memory = memory
         self._recall_k = recall_k
         self._allow_unknown_files = allow_unknown_files
+        self._repo_map_enabled = repo_map_enabled
+        self._repo_map_budget = repo_map_budget
 
     # ------------------------------------------------------------------
     # Public API
@@ -168,8 +170,15 @@ class AutonomousPlanner:
         if not objective or not objective.strip():
             raise PlanError("objective must be a non-empty string")
 
-        summary = await build_project_summary_async(str(workspace))
-        prompt = await self._build_prompt(objective, summary)
+        summary, analyses = build_project_summary_with_analyses(
+            str(workspace)
+        )
+        repo_map_text = (
+            self._build_repo_map_text(analyses, summary)
+            if self._repo_map_enabled
+            else ""
+        )
+        prompt = await self._build_prompt(objective, summary, repo_map_text)
 
         request = self._llm.build_request(
             system_prompt="",
@@ -181,14 +190,14 @@ class AutonomousPlanner:
             raise LLMError("LLM returned an empty response")
 
         plan = self._parse_llm_response(response.text)
-        # D34.4-01 : _target_files filtre les fichiers inconnus de
+        # D34.4-01 : target_files filtre les fichiers inconnus de
         # l'indexeur, sauf si allow_unknown_files=True (objectifs
         # hors workspace, ex: /tmp/hello.txt).
         if not self._allow_unknown_files:
-            plan = self._target_files(plan, summary)
+            plan = target_files(plan, summary)
         else:
             logger.info(
-                "AutonomousPlanner: _target_files skipped "
+                "AutonomousPlanner: target_files skipped "
                 "(allow_unknown_files=True)"
             )
         validate_plan(plan)
@@ -370,13 +379,40 @@ class AutonomousPlanner:
         return rendered
 
     # ------------------------------------------------------------------
+    # Repo Map (délégué à repo_map_helper)
+    # ------------------------------------------------------------------
+
+    def _build_repo_map_text(
+        self,
+        analyses: list[FileAnalysis],
+        summary: ProjectSummary,
+    ) -> str:
+        """Construit le texte Repo Map (délègue à repo_map_helper)."""
+        return build_repo_map_text(
+            analyses,
+            summary,
+            budget_tokens=self._repo_map_budget,
+        )
+
+    # ------------------------------------------------------------------
     # Prompt construction
     # ------------------------------------------------------------------
 
     async def _build_prompt(
-        self, objective: str, summary: ProjectSummary
+        self,
+        objective: str,
+        summary: ProjectSummary,
+        repo_map_text: str = "",
     ) -> str:
         """Render the planning prompt for ``objective``.
+
+        Args:
+            objective: The user's high-level goal, verbatim.
+            summary: The project summary (used for markdown rendering).
+            repo_map_text: Optional Repo Map text (already rendered).
+                Concatenated to the ``PROJECT_SUMMARY`` block when
+                non-empty. Empty string = no Repo Map (disabled or
+                failed).
 
         Raises:
             LLMError: if the prompt template is missing. This is a
@@ -385,10 +421,14 @@ class AutonomousPlanner:
         """
         similar_plans_block = await self._build_similar_plans_block(objective)
 
+        project_summary = render_markdown(summary)
+        if repo_map_text:
+            project_summary = f"{project_summary}\n\n{repo_map_text}"
+
         rendered = self._prompt_manager.render(
             _PROMPT_NAME,
             OBJECTIVE=objective,
-            PROJECT_SUMMARY=render_markdown(summary),
+            PROJECT_SUMMARY=project_summary,
             MAX_STEPS=str(MAX_PLAN_STEPS),
             SCHEMA=_PLAN_SCHEMA,
             SIMILAR_PLANS_BLOCK=similar_plans_block,
@@ -399,7 +439,6 @@ class AutonomousPlanner:
             )
 
         return rendered
-
     # ------------------------------------------------------------------
     # Parsing
     # ------------------------------------------------------------------
@@ -413,8 +452,6 @@ class AutonomousPlanner:
                 if it has the right shape but violates plan
                 invariants (missing required fields, invalid types).
         """
-        import pathlib
-        pathlib.Path("/tmp/forgecode_llm_raw.txt").write_text(raw, encoding="utf-8")
         try:
             data = json.loads(raw)
         except json.JSONDecodeError as exc:
@@ -429,249 +466,5 @@ class AutonomousPlanner:
             )
 
         return plan_from_dict(data)
-
-    @staticmethod
-    def _plan_from_dict(data: dict[str, Any]) -> Plan:
-        """Build a :class:`Plan` from a dict, validating field types.
-
-        Unknown keys at plan and step level are silently dropped:
-        the LLM must not be able to smuggle extra state into the
-        plan object.
-        """
-        objective = data.get("objective")
-        if not isinstance(objective, str):
-            raise PlanError(
-                "plan.objective must be a string, "
-                f"got {type(objective).__name__}"
-            )
-
-        is_complete = data.get("is_complete")
-        if not isinstance(is_complete, bool):
-            raise PlanError(
-                "plan.is_complete must be a boolean, "
-                f"got {type(is_complete).__name__}"
-            )
-
-        rationale = data.get("rationale", "")
-        if not isinstance(rationale, str):
-            raise PlanError(
-                "plan.rationale must be a string, "
-                f"got {type(rationale).__name__}"
-            )
-
-        raw_steps = data.get("steps")
-        if not isinstance(raw_steps, list):
-            raise PlanError(
-                "plan.steps must be a list, "
-                f"got {type(raw_steps).__name__}"
-            )
-
-        steps = tuple(
-            AutonomousPlanner._step_from_dict(item, idx)
-            for idx, item in enumerate(raw_steps)
-        )
-        return Plan(
-            objective=objective,
-            steps=steps,
-            is_complete=is_complete,
-            rationale=rationale,
-        )
-
-    @staticmethod
-    def _step_from_dict(item: Any, idx: int) -> PlanStep:
-        """Build a :class:`PlanStep` from a dict, validating types."""
-        if not isinstance(item, dict):
-            raise PlanError(
-                f"plan.steps[{idx}] must be an object, "
-                f"got {type(item).__name__}"
-            )
-
-        raw_id = item.get("id")
-        if not isinstance(raw_id, int) or isinstance(raw_id, bool):
-            raise PlanError(
-                f"plan.steps[{idx}].id must be an integer, "
-                f"got {type(raw_id).__name__}"
-            )
-
-        description = item.get("description")
-        if not isinstance(description, str):
-            raise PlanError(
-                f"plan.steps[{idx}].description must be a string, "
-                f"got {type(description).__name__}"
-            )
-
-        return PlanStep(
-            id=raw_id,
-            description=description,
-            files=AutonomousPlanner._coerce_str_tuple(
-                item.get("files", ()), f"plan.steps[{idx}].files"
-            ),
-            symbols=AutonomousPlanner._coerce_str_tuple(
-                item.get("symbols", ()), f"plan.steps[{idx}].symbols"
-            ),
-            depends_on=AutonomousPlanner._coerce_int_tuple(
-                item.get("depends_on", ()), f"plan.steps[{idx}].depends_on"
-            ),
-            success_criteria=AutonomousPlanner._coerce_str(
-                item.get("success_criteria", ""),
-                f"plan.steps[{idx}].success_criteria",
-            ),
-        )
-
-    # ------------------------------------------------------------------
-    # Type coercers (private)
-    # ------------------------------------------------------------------
-
-    @staticmethod
-    def _coerce_str(value: Any, where: str) -> str:
-        if not isinstance(value, str):
-            raise PlanError(
-                f"{where} must be a string, got {type(value).__name__}"
-            )
-        return value
-
-    @staticmethod
-    def _coerce_str_tuple(value: Any, where: str) -> tuple[str, ...]:
-        if not isinstance(value, (list, tuple)):
-            raise PlanError(
-                f"{where} must be a list, got {type(value).__name__}"
-            )
-        for i, item in enumerate(value):
-            if not isinstance(item, str):
-                raise PlanError(
-                    f"{where}[{i}] must be a string, "
-                    f"got {type(item).__name__}"
-                )
-        return tuple(value)
-
-    @staticmethod
-    def _coerce_int_tuple(value: Any, where: str) -> tuple[int, ...]:
-        if not isinstance(value, (list, tuple)):
-            raise PlanError(
-                f"{where} must be a list, got {type(value).__name__}"
-            )
-        for i, item in enumerate(value):
-            if not isinstance(item, int) or isinstance(item, bool):
-                raise PlanError(
-                    f"{where}[{i}] must be an integer, "
-                    f"got {type(item).__name__}"
-                )
-        return tuple(value)
-
-    # ------------------------------------------------------------------
-    # File targeting (defensive)
-    # ------------------------------------------------------------------
-
-    @staticmethod
-    def _target_files(plan: Plan, summary: ProjectSummary) -> Plan:
-        """Filter step ``files`` against the project's known files."""
-        known_files = _known_files_from_summary(summary)
-        if not known_files:
-            return plan
-
-        filtered_steps: list[PlanStep] = []
-        empty_after_filter = 0
-        creation_steps = 0
-        for step in plan.steps:
-            new_step, is_empty, is_creation = _filter_one_step(
-                step, known_files
-            )
-            filtered_steps.append(new_step)
-            if is_empty:
-                empty_after_filter += 1
-            if is_creation:
-                creation_steps += 1
-
-        if not _should_downgrade(plan, empty_after_filter, creation_steps):
-            return Plan(
-                objective=plan.objective,
-                steps=tuple(filtered_steps),
-                is_complete=plan.is_complete,
-                rationale=plan.rationale,
-            )
-
-        logger.warning(
-            "AutonomousPlanner: all %d step(s) referenced unknown "
-            "files; downgrading is_complete to False",
-            len(plan.steps),
-        )
-        return Plan(
-            objective=plan.objective,
-            steps=tuple(filtered_steps),
-            is_complete=False,
-            rationale=(
-                plan.rationale
-                + " (all proposed files are unknown to the indexer; "
-                "plan downgraded to incomplete)"
-            ),
-        )
-
-# ---------------------------------------------------------------------------
-# Module-level helpers (file targeting)
-# ---------------------------------------------------------------------------
-
-
-def _filter_one_step(
-    step: PlanStep,
-    known_files: set[str],
-) -> tuple[PlanStep, bool, bool]:
-    """Filtre un step unique.
-
-    Returns:
-        (new_step, is_empty_after_filter, is_creation)
-    """
-    is_creation = step.tool in _CREATION_TOOLS
-    if is_creation:
-        kept = step.files
-    else:
-        kept = tuple(f for f in step.files if f in known_files)
-    is_empty = bool(step.files) and not kept and not is_creation
-    new_step = PlanStep(
-        id=step.id,
-        type=step.type,
-        tool=step.tool,
-        args=step.args,
-        description=step.description,
-        files=kept,
-        symbols=step.symbols,
-        depends_on=step.depends_on,
-        success_criteria=step.success_criteria,
-    )
-    return new_step, is_empty, is_creation
-
-
-def _should_downgrade(
-    plan: Plan,
-    empty_after_filter: int,
-    creation_steps: int,
-) -> bool:
-    """True si le plan doit être downgradé à is_complete=False.
-
-    Bug #3 : ne downgrade QUE si aucun step de création n'est présent.
-    """
-    return (
-        plan.is_complete
-        and empty_after_filter == len(plan.steps)
-        and len(plan.steps) > 0
-        and creation_steps == 0
-    )
-
-
-def _known_files_from_summary(summary: ProjectSummary) -> set[str]:
-    """Return every path that appears in the internal dep graph.
-
-    Uses both ``nodes`` and ``edges``: ``nodes`` is the exhaustive
-    set of indexed files, ``edges`` is the subset that happens to
-    have an internal dependency. A project whose modules are only
-    connected by relative imports (or not connected at all) still
-    has ``nodes`` populated even when ``edges`` is empty.
-    """
-    graph = summary.dependencies_internal
-    known: set[str] = set(graph.nodes)
-    for src, dst in graph.edges:
-        known.add(src)
-        known.add(dst)
-    return known
-
 
 __all__ = ["AutonomousPlanner"]

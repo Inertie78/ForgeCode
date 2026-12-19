@@ -1,6 +1,6 @@
 # tests/core/planning/test_autonomous_planner_target_files.py
 
-"""Tests pour AutonomousPlanner._target_files (bug #3).
+"""Tests pour plan_targeting.target_files (bug #3).
 
 Vérifie que les steps de création (write_file, extract_to_file)
 ne sont PAS filtrés et ne déclenchent PAS de downgrade
@@ -12,11 +12,11 @@ from __future__ import annotations
 from typing import cast
 
 from forgecode.core.indexer import ProjectSummary
-from forgecode.core.planning.autonomous_planner import (
-    AutonomousPlanner,
-    _CREATION_TOOLS,
-)
 from forgecode.core.planning.plan import Plan, PlanStep
+from forgecode.core.planning.plan_targeting import (
+    _CREATION_TOOLS,
+    target_files,
+)
 
 
 # ---------------------------------------------------------------------------
@@ -33,7 +33,7 @@ class _FakeSummary:
     """Fake structurel de ``ProjectSummary``.
 
     Le typage ``ProjectSummary`` exige un objet réel (dataclass avec
-    champs typés). Pour tester ``_target_files`` sans dépendre de
+    champs typés). Pour tester ``target_files`` sans dépendre de
     l'instanciation complète, on utilise ``cast`` dans les helpers.
     """
 
@@ -88,7 +88,7 @@ class TestWriteFilePreserved:
         plan = _plan(_step(1, "write_file", ("hello.txt",)))
         summary = _summary("existing.py")  # hello.txt pas dans l'index
 
-        result = AutonomousPlanner._target_files(plan, summary)
+        result = target_files(plan, summary)
 
         assert result.steps[0].files == ("hello.txt",)
         assert result.is_complete is True
@@ -98,7 +98,7 @@ class TestWriteFilePreserved:
         plan = _plan(_step(1, "write_file", ("new_file.py",)))
         summary = _summary()  # aucun fichier connu
 
-        result = AutonomousPlanner._target_files(plan, summary)
+        result = target_files(plan, summary)
 
         assert result.is_complete is True
 
@@ -107,7 +107,7 @@ class TestWriteFilePreserved:
         plan = _plan(_step(1, "extract_to_file", ("extracted.py",)))
         summary = _summary()
 
-        result = AutonomousPlanner._target_files(plan, summary)
+        result = target_files(plan, summary)
 
         assert result.steps[0].files == ("extracted.py",)
         assert result.is_complete is True
@@ -120,7 +120,7 @@ class TestWriteFilePreserved:
         )
         summary = _summary("existing.py")
 
-        result = AutonomousPlanner._target_files(plan, summary)
+        result = target_files(plan, summary)
 
         # Le downgrade ne s'applique pas car il y a un write_file
         assert result.is_complete is True
@@ -136,7 +136,7 @@ class TestEditFileStillFiltered:
         plan = _plan(_step(1, "edit_file", ("unknown.py",)))
         summary = _summary("existing.py")
 
-        result = AutonomousPlanner._target_files(plan, summary)
+        result = target_files(plan, summary)
 
         assert result.steps[0].files == ()
         # Le downgrade s'applique car tous les steps sont édits sans fichier
@@ -147,7 +147,7 @@ class TestEditFileStillFiltered:
         plan = _plan(_step(1, "edit_file", ("existing.py",)))
         summary = _summary("existing.py")
 
-        result = AutonomousPlanner._target_files(plan, summary)
+        result = target_files(plan, summary)
 
         assert result.steps[0].files == ("existing.py",)
         assert result.is_complete is True
@@ -160,7 +160,7 @@ class TestEditFileStillFiltered:
         )
         summary = _summary("existing.py")
 
-        result = AutonomousPlanner._target_files(plan, summary)
+        result = target_files(plan, summary)
 
         # Pas de downgrade car un step a un fichier connu
         assert result.is_complete is True
@@ -178,7 +178,7 @@ class TestRobustness:
         plan = _plan(_step(1, "edit_file", ("x.py",)))
         summary = _summary()
 
-        result = AutonomousPlanner._target_files(plan, summary)
+        result = target_files(plan, summary)
 
         assert result is plan
 
