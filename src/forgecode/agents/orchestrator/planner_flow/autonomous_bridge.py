@@ -60,6 +60,17 @@ from .plan_validation import prepare_plan
 from .read_injection import inject_reads_before_edits
 from .review_injection import ensure_review_step
 
+# Tools that EDIT an existing file. If, after ``target_files``
+# filtering, one of these steps has lost all its ``files``, the
+# LLM tried to edit an unknown file — a genuine escalation case.
+_EDIT_TOOLS: frozenset[str] = frozenset({
+    "edit_file",
+    "ast_edit",
+    "generate_patch_from_instructions",
+    "auto_refactor",
+})
+
+_ORPHAN_RUN_TESTS_MARKER = "[orphan_run_tests]"
 
 logger = LoggerManager.get_logger(__name__)
 
@@ -130,12 +141,18 @@ async def run_autonomous_iteration(
 
     if not plan.is_complete:
         reason = _incomplete_reason(plan)
-        return _escalate(
-            meta,
-            reason=reason,
-            detail=plan.rationale,
-            ctx=ctx,
-        )
+        if reason == "orphan_run_tests":
+            # Bug B : plan presque complet → revise (pas d'escalade).
+            # On définit failure pour que le for ci-dessous appelle
+            # planner.revise() au premier tour.
+            failure = plan.rationale or "plan incomplete"
+        else:
+            return _escalate(
+                meta,
+                reason=reason,
+                detail=plan.rationale,
+                ctx=ctx,
+            )
 
     # ---- Revision loop ----------------------------------------------
     failure: str | None = None
@@ -425,16 +442,6 @@ def _is_write_file_success(
     path = last_result.get("path")
     return isinstance(path, str) and bool(path)
 
-# Tools that EDIT an existing file. If, after ``target_files``
-# filtering, one of these steps has lost all its ``files``, the
-# LLM tried to edit an unknown file — a genuine escalation case.
-_EDIT_TOOLS: frozenset[str] = frozenset({
-    "edit_file",
-    "ast_edit",
-    "generate_patch_from_instructions",
-    "auto_refactor",
-})
-
 
 def _incomplete_reason(plan: Plan) -> str:
     """Retourne la raison d'escalade d'un plan incomplet (bug #3).
@@ -450,6 +457,13 @@ def _incomplete_reason(plan: Plan) -> str:
       is_complete=False posé par le LLM, rationale manquant, …).
       Message historique conservé pour compat.
     """
+    if plan.rationale and _ORPHAN_RUN_TESTS_MARKER in plan.rationale:
+        logger.warning(
+            "🚨 [AutonomousBridge] orphan_run_tests: plan downgraded "
+            "by plan_targeting (run_tests references an uncreated file)"
+        )
+        return "orphan_run_tests"
+
     for step in plan.steps:
         if step.tool in _EDIT_TOOLS and not step.files:
             logger.warning(

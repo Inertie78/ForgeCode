@@ -63,6 +63,27 @@ def target_files(plan: Plan, summary: ProjectSummary) -> Plan:
         ``is_complete`` is downgraded to ``False``.
     """
     known_files = _known_files_from_summary(summary)
+
+    # Dans target_files, cas orphan run_tests (avant le early return) :
+    if _has_orphan_run_tests(plan, known_files):
+        logger.warning(
+            "plan_targeting: run_tests references a file that is "
+            "not created by a creation step and not known in the "
+            "summary → downgrading is_complete"
+        )
+        return Plan(
+            objective=plan.objective,
+            steps=plan.steps,
+            is_complete=False,
+            rationale=(
+                "[orphan_run_tests] "
+                + plan.rationale
+                + " (run_tests references a file that is not created "
+                "by any creation step and not known to the indexer; "
+                "plan downgraded to incomplete)"
+            ),
+        )
+
     if not known_files:
         return plan
 

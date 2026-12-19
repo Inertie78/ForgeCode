@@ -139,3 +139,29 @@ def test_run_tests_with_known_file_not_downgraded() -> None:
     summary = _summary(("a.py", "tests/test_a.py"))
     result = target_files(plan, summary)
     assert result.is_complete is True
+
+def test_orphan_run_tests_downgrades_even_with_empty_summary() -> None:
+    """run_tests orphelin sur workspace vide → downgrade (early return skip)."""
+    plan = _plan(
+        (
+            _step(id=0, tool="write_file", files=("module.py",)),
+            _step(id=1, tool="run_tests", files=("test_module.py",)),
+        )
+    )
+    summary = _summary(())  # workspace vide → known_files vide
+    result = target_files(plan, summary)
+    assert result.is_complete is False
+    assert "run_tests references" in result.rationale
+
+def test_orphan_run_tests_rationale_has_marker() -> None:
+    """Le downgrade orphan ajoute le préfixe [orphan_run_tests]."""
+    plan = _plan(
+        (
+            _step(id=0, tool="write_file", files=("module.py",)),
+            _step(id=1, tool="run_tests", files=("test_module.py",)),
+        )
+    )
+    summary = _summary(("existing.py",))
+    result = target_files(plan, summary)
+    assert result.is_complete is False
+    assert result.rationale.startswith("[orphan_run_tests] ")

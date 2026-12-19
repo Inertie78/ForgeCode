@@ -77,6 +77,27 @@ class TestIncompleteReason:
         )
         assert _incomplete_reason(plan) == "edit_unknown_file"
 
+    def test_orphan_run_tests_marker_gives_orphan_run_tests(self) -> None:
+        """rationale avec [orphan_run_tests] → orphan_run_tests."""
+        plan = Plan(
+            objective="test",
+            steps=(_step(1, "write_file", ("a.py",)),),
+            is_complete=False,
+            rationale="[orphan_run_tests] test (run_tests references ...)",
+        )
+        assert _incomplete_reason(plan) == "orphan_run_tests"
+
+
+    def test_orphan_run_tests_marker_priority_over_edit(self) -> None:
+        """[orphan_run_tests] prime sur edit_unknown_file."""
+        plan = Plan(
+            objective="test",
+            steps=(_step(1, "edit_file", ()),),
+            is_complete=False,
+            rationale="[orphan_run_tests] test",
+        )
+        assert _incomplete_reason(plan) == "orphan_run_tests"
+
 
 # ---------------------------------------------------------------------------
 # Constante _EDIT_TOOLS
