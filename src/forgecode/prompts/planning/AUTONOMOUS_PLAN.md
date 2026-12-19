@@ -143,6 +143,35 @@ Output:
 {"objective": "Rename function foo to bar in sample.py.", "rationale": "Single AST edit.", "is_complete": true, "steps": [{"id": 0, "type": "ast_edit", "tool": "ast_edit", "args": {"path": "sample.py", "language": "python", "operation": "rename_symbol", "target": {"symbol": "foo", "new_name": "bar"}}, "description": "Rename function foo to bar.", "files": ["sample.py"], "symbols": ["foo"], "depends_on": [], "success_criteria": "`sample.py` contains `def bar(`."}]}
 
 ═══════════════════════════════════════════════════════════════
+RUN_TESTS COHERENCE — HARD RULE
+═══════════════════════════════════════════════════════════════
+
+If your plan contains a `run_tests` step, EVERY file in that
+step's `files` list MUST be:
+
+  (a) already present in PROJECT SUMMARY, OR
+  (b) created by a `write_file` step in the SAME plan.
+
+If neither holds, add a `write_file` step that creates the file,
+BEFORE the `run_tests` step.
+
+This applies to ANY file referenced by `run_tests`, not just test
+files. If `run_tests` points to a file that does not exist and
+that no step creates, the step will fail and trigger an expensive
+debug loop.
+
+WRONG (run_tests on a file never created):
+  step 0: write_file <source_file>
+  step 1: run_tests   files=[<test_file>]   ← <test_file> missing
+
+RIGHT (write_file first, then run_tests):
+  step 0: write_file <source_file>
+  step 1: write_file <test_file>
+  step 2: run_tests   files=[<test_file>]   ← passes
+
+When in doubt, add the explicit `write_file` step. One extra step
+is cheaper than a failed run.
+═══════════════════════════════════════════════════════════════
 FINAL REMINDER
 ═══════════════════════════════════════════════════════════════
 

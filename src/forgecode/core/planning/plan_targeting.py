@@ -18,6 +18,11 @@ Comportement :
 - Si **tous** les steps ne référencent que des fichiers inconnus
   (et qu'aucun n'est un tool de création), le plan est downgradé à
   ``is_complete=False`` (défense en profondeur).
+- **Cohérence run_tests** : si un step ``run_tests`` référence un
+  fichier qui n'est **ni créé par un step de création du même
+  plan**, **ni connu du summary**, le plan est downgradé à
+  ``is_complete=False``. Le LLM doit d'abord créer le fichier
+  avant de le tester.
 """
 
 from __future__ import annotations
@@ -53,10 +58,31 @@ def target_files(plan: Plan, summary: ProjectSummary) -> Plan:
         unknown files are emptied (unless they use a creation tool).
         If ALL steps are emptied and no creation step is present,
         ``is_complete`` is downgraded to ``False``.
+        If any ``run_tests`` step references a file that is neither
+        known nor created by a creation step of the same plan,
+        ``is_complete`` is downgraded to ``False``.
     """
     known_files = _known_files_from_summary(summary)
     if not known_files:
         return plan
+
+    if _has_orphan_run_tests(plan, known_files):
+        logger.warning(
+            "plan_targeting: run_tests references a file that is "
+            "not created by a creation step and not known in the "
+            "summary → downgrading is_complete"
+        )
+        return Plan(
+            objective=plan.objective,
+            steps=plan.steps,
+            is_complete=False,
+            rationale=(
+                plan.rationale
+                + " (run_tests references a file that is not "
+                "created by any creation step and not known to "
+                "the indexer; plan downgraded to incomplete)"
+            ),
+        )
 
     filtered_steps: list[PlanStep] = []
     empty_after_filter = 0
@@ -95,6 +121,36 @@ def target_files(plan: Plan, summary: ProjectSummary) -> Plan:
             "plan downgraded to incomplete)"
         ),
     )
+
+
+def _has_orphan_run_tests(
+    plan: Plan,
+    known_files: set[str],
+) -> bool:
+    """True si un step ``run_tests`` référence un fichier orphelin.
+
+    Un fichier est « orphelin » s'il est référencé dans un step
+    ``run_tests`` mais qu'il n'est :
+
+    - **ni créé** par un step de création (``write_file``,
+      ``extract_to_file``) du même plan, ET
+    - **ni connu** du summary (fichier existant du projet).
+
+    Dans ce cas, le ``run_tests`` échouera (fichier absent) et le
+    plan doit être downgradé pour forcer une révision.
+    """
+    created = {
+        f
+        for s in plan.steps
+        if s.tool in _CREATION_TOOLS
+        for f in s.files
+    }
+    for s in plan.steps:
+        if s.tool == "run_tests":
+            for f in s.files:
+                if f not in created and f not in known_files:
+                    return True
+    return False
 
 
 def _filter_one_step(

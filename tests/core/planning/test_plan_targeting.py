@@ -99,3 +99,43 @@ def test_empty_known_files_returns_plan_unchanged() -> None:
     summary = _summary(())
     result = target_files(plan, summary)
     assert result == plan
+
+def test_run_tests_with_uncreated_file_downgrades_plan() -> None:
+    """run_tests sur fichier ni créé ni connu → downgrade."""
+    plan = _plan(
+        (
+            _step(id=0, tool="write_file", files=("module.py",)),
+            _step(id=1, tool="run_tests", files=("test_module.py",)),
+        )
+    )
+    summary = _summary(("existing.py",))
+    result = target_files(plan, summary)
+    assert result.is_complete is False
+    assert "run_tests references" in result.rationale
+
+
+def test_run_tests_with_created_file_not_downgraded() -> None:
+    """run_tests sur fichier créé par write_file → pas de downgrade."""
+    plan = _plan(
+        (
+            _step(id=0, tool="write_file", files=("module.py",)),
+            _step(id=1, tool="write_file", files=("test_module.py",)),
+            _step(id=2, tool="run_tests", files=("test_module.py",)),
+        )
+    )
+    summary = _summary(("existing.py",))
+    result = target_files(plan, summary)
+    assert result.is_complete is True
+
+
+def test_run_tests_with_known_file_not_downgraded() -> None:
+    """run_tests sur fichier connu du summary → pas de downgrade."""
+    plan = _plan(
+        (
+            _step(id=0, tool="edit_file", files=("a.py",)),
+            _step(id=1, tool="run_tests", files=("tests/test_a.py",)),
+        )
+    )
+    summary = _summary(("a.py", "tests/test_a.py"))
+    result = target_files(plan, summary)
+    assert result.is_complete is True
