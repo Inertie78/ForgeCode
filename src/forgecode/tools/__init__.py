@@ -25,6 +25,7 @@ from .project import (
     GenerateArchitectureTool,
     FindSymbolTool,
     ProjectSummaryTool,
+    RepoMapTool,
 )
 
 # Shell tools
@@ -105,4 +106,5 @@ __all__ = [
     "ExtractToFileTool",
     "AutoRefactorTool",
     "ProjectSummaryTool",
+    "RepoMapTool",
 ]

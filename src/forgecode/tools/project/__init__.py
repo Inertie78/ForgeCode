@@ -5,6 +5,7 @@ from .analyze_dependencies import AnalyzeDependenciesTool
 from .generate_architecture import GenerateArchitectureTool
 from .find_symbol import FindSymbolTool
 from .project_summary import ProjectSummaryTool
+from .repo_map import RepoMapTool
 
 __all__ = [
     "SummarizeProjectTool",
@@ -12,4 +13,5 @@ __all__ = [
     "GenerateArchitectureTool",
     "FindSymbolTool",
     "ProjectSummaryTool",
+    "RepoMapTool",
 ]
