@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+import os
+
 import dataclasses
 import json
 from pathlib import Path
@@ -13,6 +15,7 @@ import pytest
 from forgecode.core.indexer import (
     ProjectSummary,
     build_project_summary,
+    build_project_summary_with_analyses,
     render_json,
     render_markdown,
 )
@@ -150,3 +153,44 @@ async def test_build_project_summary_async_without_provider(
     _simple_project(tmp_path)
     summary = await build_project_summary_async(str(tmp_path))
     assert summary.dependencies_external == {}
+
+# ─────────────────────────────────────────────────────────────────────
+# build_project_summary_with_analyses
+# ─────────────────────────────────────────────────────────────────────
+
+def test_with_analyses_returns_same_summary(tmp_path: Path) -> None:
+    """Le summary est identique à build_project_summary (même passe)."""
+    _simple_project(tmp_path)
+    summary_only = build_project_summary(str(tmp_path))
+    summary_with, analyses = build_project_summary_with_analyses(
+        str(tmp_path)
+    )
+    assert summary_with == summary_only
+    assert analyses  # non vide sur ce projet
+
+
+def test_with_analyses_paths_are_relative(tmp_path: Path) -> None:
+    """Les chemins des analyses sont root-relative (contrat repo_map)."""
+    _simple_project(tmp_path)
+    _, analyses = build_project_summary_with_analyses(str(tmp_path))
+    for analysis in analyses:
+        assert not os.path.isabs(analysis.path)
+        assert not analysis.path.startswith(str(tmp_path))
+
+
+def test_with_analyses_on_empty_project(tmp_path: Path) -> None:
+    """Projet vide : summary vide, analyses vides."""
+    summary, analyses = build_project_summary_with_analyses(str(tmp_path))
+    assert summary.file_count == 0
+    assert analyses == []
+
+
+def test_with_analyses_contains_expected_files(tmp_path: Path) -> None:
+    """Les analyses contiennent les .py du projet (pas les .md)."""
+    _simple_project(tmp_path)
+    _, analyses = build_project_summary_with_analyses(str(tmp_path))
+    paths = {a.path for a in analyses}
+    assert "main.py" in paths
+    assert "pkg/core.py" in paths
+    assert "pkg/user.py" in paths
+    assert "README.md" not in paths

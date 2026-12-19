@@ -125,12 +125,19 @@ def _top_names(analyses: list[FileAnalysis]) -> tuple[tuple[str, ...], tuple[str
     )
 
 
-def build_project_summary(root: str) -> ProjectSummary:
-    """Build a :class:`ProjectSummary` for ``root``.
+def _build_summary_and_analyses(
+    root: str,
+) -> tuple[ProjectSummary, list[FileAnalysis]]:
+    """Build the summary and return the (relative) analyses.
 
-    Internal relative paths are preserved in the output. Absolute
-    paths are used transiently to open files (the analyzer needs
-    real filesystem access).
+    Single pass: scan → AST → graph → aggregate. The returned
+    ``FileAnalysis`` list is the same one used internally to build
+    the ``DependencyGraph`` and the top-names lists. Paths are
+    root-relative (same contract as ``ProjectSummary``).
+
+    Used by both ``build_project_summary`` (which discards the
+    analyses) and ``build_project_summary_with_analyses`` (which
+    returns them).
     """
     scanner = ProjectScanner(root)
     relative_scanned = scanner.scan()
@@ -171,7 +178,37 @@ def build_project_summary(root: str) -> ProjectSummary:
         len(graph.edges),
         len(graph.cycles),
     )
+    return summary, relative_analyses
+
+
+def build_project_summary(root: str) -> ProjectSummary:
+    """Build a :class:`ProjectSummary` for ``root``.
+
+    Internal relative paths are preserved in the output. Absolute
+    paths are used transiently to open files (the analyzer needs
+    real filesystem access).
+
+    For callers that also need the per-file :class:`FileAnalysis`
+    list (e.g. the Repo Map), see :func:`build_project_summary_with_analyses`.
+    """
+    summary, _analyses = _build_summary_and_analyses(root)
     return summary
+
+
+def build_project_summary_with_analyses(
+    root: str,
+) -> tuple[ProjectSummary, list[FileAnalysis]]:
+    """Like :func:`build_project_summary`, plus the per-file analyses.
+
+    Single pass over the filesystem. The returned ``ProjectSummary``
+    is byte-for-byte identical to ``build_project_summary(root)``.
+    The ``FileAnalysis`` list is the one used internally to build
+    the dependency graph (paths are root-relative).
+
+    Added for the Repo Map (avoids a second scan + AST pass).
+    """
+    return _build_summary_and_analyses(root)
+
 
 async def build_project_summary_async(
     root: str,

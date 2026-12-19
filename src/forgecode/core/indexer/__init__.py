@@ -28,6 +28,7 @@ from forgecode.core.indexer.project_summary import (
     ProjectSummary,
     build_project_summary,
     build_project_summary_async,
+    build_project_summary_with_analyses,
     render_json,
     render_markdown,
 )
@@ -51,6 +52,7 @@ __all__ = [
     "ProjectSummary",
     "build_project_summary",
     "build_project_summary_async",
+    "build_project_summary_with_analyses",
     "render_markdown",
     "render_json",
 ]
