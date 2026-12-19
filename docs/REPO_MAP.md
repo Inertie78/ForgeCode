@@ -477,6 +477,7 @@ respecté), sans LLM, sans réseau.
 **Ce que le benchmark mesure** : la capacité de la Repo Map à inclure les **hubs** (`Hub-recall@20`). **Ce qu'il ne mesure pas** : la pertinence pour une tâche spécifique (nécessite un LLM, voir §10.2).
 
 **Note importante** : `Overlap@hot` est une **mauvaise métrique** pour la Repo Map. Elle mesure la récence, pas la centralité. Un `Overlap@hot` élevé serait **suspect** (la Repo Map ne devrait pas privilégier les fichiers récents). **La bonne métrique est `Hub-recall@20`** : la Repo Map doit inclure les hubs, pas les fichiers récents.
+
 ### 10.2 Benchmark LLM (protocole, non exécuté)
 
 Pour mesurer le **gain réel** sur une tâche agentique (SWE-bench-like),

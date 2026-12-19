@@ -425,7 +425,7 @@ def _is_write_file_success(
     path = last_result.get("path")
     return isinstance(path, str) and bool(path)
 
-# Tools that EDIT an existing file. If, after ``_target_files``
+# Tools that EDIT an existing file. If, after ``target_files``
 # filtering, one of these steps has lost all its ``files``, the
 # LLM tried to edit an unknown file — a genuine escalation case.
 _EDIT_TOOLS: frozenset[str] = frozenset({
@@ -443,7 +443,7 @@ def _incomplete_reason(plan: Plan) -> str:
 
     - ``edit_unknown_file`` : le plan contient au moins un step
       d'édition (``edit_file``, ``ast_edit``, …) qui a perdu tous
-      ses ``files`` après filtrage par ``_target_files``. C'est un
+      ses ``files`` après filtrage par ``target_files``. C'est un
       cas d'escalade **précis** : l'agent veut éditer un fichier
       qu'il ne connaît pas.
     - ``initial_plan_incomplete`` : tout autre cas (plan vide,
