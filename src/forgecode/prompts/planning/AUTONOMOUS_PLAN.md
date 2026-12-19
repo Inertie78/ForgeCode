@@ -82,6 +82,50 @@ Step rules:
    not.
 
 ═══════════════════════════════════════════════════════════════
+STEP TYPE vs TOOL — DO NOT CONFUSE THEM
+═══════════════════════════════════════════════════════════════
+
+`type` and `tool` are **different fields** with **different vocabularies**:
+
+- `type` — the **step category**, one of the fixed values below.
+  NEVER a tool name.
+- `tool` — the **exact tool name** to invoke (e.g. `write_file`,
+  `edit_file`, `read_file`, `run_tests`, `apply_patch`, ...).
+
+**Allowed `type` values (exhaustive)**:
+
+  analysis | edit | read | search | list | ast_edit | test
+  | review | command | execute | finish
+
+**Mapping — tool → type**:
+
+| tool | type |
+|---|---|
+| `write_file` | `edit` |
+| `edit_file` | `edit` |
+| `apply_patch` | `edit` |
+| `extract_to_file` | `edit` |
+| `auto_refactor` | `edit` |
+| `read_file` | `read` |
+| `search_in_files` | `search` |
+| `list_files` | `list` |
+| `run_tests` | `test` |
+| `ast_edit` | `ast_edit` |
+| `run_command` | `command` |
+| `run_pylint` / `run_xenon` | `command` |
+| `finish` | `finish` |
+
+**WRONG** (tool name in `type`):
+  {"type": "write_file", "tool": "write_file", ...}
+  {"type": "edit_file", "tool": "edit_file", ...}
+  {"type": "run_tests", "tool": "run_tests", ...}
+
+**RIGHT** (category in `type`, tool in `tool`):
+  {"type": "edit", "tool": "write_file", ...}
+  {"type": "edit", "tool": "edit_file", ...}
+  {"type": "test", "tool": "run_tests", ...}
+
+═══════════════════════════════════════════════════════════════
 DECOMPOSITION GRAMMAR — apply this BEFORE writing any step
 ═══════════════════════════════════════════════════════════════
 

@@ -189,3 +189,57 @@ def test_plan_to_dict_is_json_compatible() -> None:
     # 2. Round-trip lossless
     restored = plan_from_dict(json.loads(serialized))
     assert restored == plan
+
+def test_validate_plan_rejects_unknown_step_type() -> None:
+    """type invalide (ex. 'write_file') → PlanError."""
+    plan = Plan(
+        objective="x",
+        steps=(
+            PlanStep(
+                id=0,
+                description="a",
+                type="write_file",  # invalide (c'est un tool)
+                tool="write_file",
+            ),
+        ),
+        is_complete=True,
+    )
+    with pytest.raises(PlanError, match="invalid type"):
+        validate_plan(plan)
+
+
+def test_validate_plan_accepts_edit_type() -> None:
+    """type='edit' valide."""
+    plan = Plan(
+        objective="x",
+        steps=(
+            PlanStep(
+                id=0,
+                description="a",
+                type="edit",
+                tool="write_file",
+            ),
+        ),
+        is_complete=True,
+    )
+    validate_plan(plan)
+
+
+def test_validate_plan_error_message_mentions_tool_confusion() -> None:
+    """Le message d'erreur explique type vs tool."""
+    plan = Plan(
+        objective="x",
+        steps=(
+            PlanStep(
+                id=0,
+                description="a",
+                type="edit_file",  # tool, pas type
+                tool="edit_file",
+            ),
+        ),
+        is_complete=True,
+    )
+    with pytest.raises(PlanError) as exc_info:
+        validate_plan(plan)
+    msg = str(exc_info.value)
+    assert "not the tool name" in msg or "NOT the tool name" in msg

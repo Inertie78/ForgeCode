@@ -20,10 +20,30 @@ from typing import Any
 
 from forgecode.core.exceptions import ForgeCodeError
 
+from forgecode.core.logger import LoggerManager
+
+logger = LoggerManager.get_logger(__name__)
 
 # Maximum number of steps in a plan. Guards against LLM runaway.
 MAX_PLAN_STEPS = 10
 
+_VALID_STEP_TYPES: frozenset[str] = frozenset({
+    "analysis",
+    "edit",
+    "read",
+    "search",
+    "list",
+    "ast_edit",
+    "test",
+    "review",
+    "command",
+    "execute",
+    "finish",
+    # Default value for ``PlanStep.type`` when not provided
+    # (legacy callers, minimal test fixtures). The LLM prompt
+    # always requires an explicit valid type.
+    "unknown",
+})
 
 class PlanError(ForgeCodeError):
     """Raised when a :class:`Plan` is structurally invalid."""
@@ -54,7 +74,6 @@ class PlanStep:
     tool: str | None = None
     args: dict[str, Any] = field(default_factory=dict)
 
-
 @dataclass(frozen=True)
 class Plan:
     """A structured plan for an objective.
@@ -72,6 +91,23 @@ class Plan:
     steps: tuple[PlanStep, ...]
     is_complete: bool
     rationale: str = ""
+
+def _check_step_types(plan: Plan) -> None:
+    for step in plan.steps:
+        if step.type == "unknown":
+            logger.warning(
+                "step %d: type='unknown' (default). "
+                "The LLM should provide a valid type.",
+                step.id,
+            )
+            continue
+        if step.type not in _VALID_STEP_TYPES:
+            raise PlanError(
+                f"step {step.id}: invalid type {step.type!r}. "
+                f"Expected one of: {sorted(_VALID_STEP_TYPES)}. "
+                f"NOTE: 'type' is the step category (e.g. 'edit'), "
+                f"NOT the tool name (e.g. 'write_file')."
+            )
 
 
 def validate_plan(plan: Plan) -> None:
@@ -97,6 +133,7 @@ def validate_plan(plan: Plan) -> None:
     _check_unique_ids(plan)
     _check_dependencies(plan)
     _check_no_cycle(plan)
+    _check_step_types(plan)
 
 # ----------------------------------------------------------------------
 # Individual checks
