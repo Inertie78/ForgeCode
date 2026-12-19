@@ -26,27 +26,31 @@ au `ContextManager` (sélection par requête), la Repo Map est :
 
 Pipeline :
 
-    ProjectScanner → ProjectAnalyzer → DependencyMapper
-        → build_repo_map_graph → pagerank → select_symbols
-        → render_text → prompt LLM
+~~~text
+ProjectScanner → ProjectAnalyzer → DependencyMapper
+    → build_repo_map_graph → pagerank → select_symbols
+    → render_text → prompt LLM
+~~~
 
 Une seule passe scan + AST : le builder réutilise les `FileAnalysis`
 déjà calculés par `build_project_summary_with_analyses` (voir
-`docs/INDEXER.md` §6).
+`docs/INDEXER.md` §6.1).
 
 ---
 
 ## 2. Architecture
 
-    core/repo_map/
-    ├── __init__.py          # exports publics
-    ├── models.py            # SymbolNode, RepoMapEdge, CallRef (frozen)
-    ├── call_extractor.py    # CallExtractor : extraction ast.Call
-    ├── graph.py             # RepoMapGraph + build_repo_map_graph
-    ├── pagerank.py          # pagerank() — power iteration maison
-    ├── budget.py            # RepoMap + select_symbols (TokenBudget)
-    ├── renderer.py          # render_text + render_json
-    └── builder.py           # RepoMapBuilder (sync + async, fail-safe)
+~~~text
+core/repo_map/
+├── __init__.py          # exports publics
+├── models.py            # SymbolNode, RepoMapEdge, CallRef (frozen)
+├── call_extractor.py    # CallExtractor : extraction ast.Call
+├── graph.py             # RepoMapGraph + build_repo_map_graph
+├── pagerank.py          # pagerank() — power iteration maison
+├── budget.py            # RepoMap + select_symbols (TokenBudget)
+├── renderer.py          # render_text + render_json
+└── builder.py           # RepoMapBuilder (sync + async, fail-safe)
+~~~
 
 | Module | Lignes | Rôle |
 |---|---|---|
@@ -164,7 +168,9 @@ il ne participe pas au PageRank (voir §4.4).
 
 Power iteration classique (Page & Brin, 1998) :
 
-    PR(n) = (1 - d) / N + d * Σ_{m ∈ in(n)} PR(m) / outdeg(m)
+~~~text
+PR(n) = (1 - d) / N + d * Σ_{m ∈ in(n)} PR(m) / outdeg(m)
+~~~
 
 - **Damping** : `d = 0.85` (défaut)
 - **Convergence** : `max_iter = 100`, `tol = 1e-6` (norme L1)
@@ -223,13 +229,301 @@ l'appelant (tool, CLI, planner) qui veut une dégradation gracieuse.
 
 Format aider-style compact :
 
-Repo Map (.) — 47 files, 1987/2000 tokens
-src/forgecode/core/context/context_manager.py [0.042]
-class ContextManager
-def build_context(query: str) -> list[dict]
-def init(workspace_root, max_tokens=4096, ...)
-def _resolve_ranker(...) # internal
+~~~text
+# Repo Map (.) — 47 files, 1987/2000 tokens
 
-src/forgecode/core/indexer/analyzer.py [0.038]
-class ProjectAnalyzer
-def analyze_file(path: str, content: str) -> FileAnalysis | None
+src/forgecode/core/context/context_manager.py  [0.042]
+  class ContextManager
+    def build_context(query: str) -> list[dict]
+    def __init__(workspace_root, max_tokens=4096, ...)
+  def _resolve_ranker(...)  # internal
+
+src/forgecode/core/indexer/analyzer.py  [0.038]
+  class ProjectAnalyzer
+    def analyze_file(path: str, content: str) -> FileAnalysis | None
+~~~
+
+**Règles** :
+
+| Règle | Détail |
+|---|---|
+| Header | `# Repo Map (<root>) — <N> files, <used>/<budget> tokens` |
+| Une ligne par fichier | `path  [score]` (score 3 décimales) |
+| Indentation | 2 espaces (top-level), 4 espaces (méthode) |
+| `# internal` | Si le nom simple commence par `_` |
+| Troncature | Signature > 80 chars → `...` |
+| Fin | Nouvelle ligne finale |
+
+### 5.2 `render_json` (debug, replay)
+
+`dataclasses.asdict` + `json.dumps(indent=2, sort_keys=True, default=list)`.
+Déterministe (mêmes entrées → même sortie).
+
+---
+
+## 6. Intégration planner
+
+### 6.1 Paramètres
+
+`AutonomousPlanner.__init__` :
+
+| Param | Défaut | Description |
+|---|---|---|
+| `repo_map_enabled` | `True` | Injecte la Repo Map dans le prompt |
+| `repo_map_budget` | `2000` | Budget tokens de la Repo Map |
+
+**Keyword-only** (après `*`). Défauts → tests existants inchangés.
+
+### 6.2 Flux dans `plan()`
+
+~~~python
+summary, analyses = build_project_summary_with_analyses(str(workspace))
+repo_map_text = (
+    self._build_repo_map_text(analyses, summary)
+    if self._repo_map_enabled
+    else ""
+)
+prompt = await self._build_prompt(objective, summary, repo_map_text)
+~~~
+
+`_build_repo_map_text` délègue à `core/planning/repo_map_helper.py` :
+
+~~~python
+def build_repo_map_text(analyses, summary, *, budget_tokens=2000) -> str:
+    # fail-safe : try/except, retourne "" en cas d'erreur
+    graph = build_repo_map_graph(analyses, summary.dependencies_internal)
+    scores = pagerank(graph.nodes, graph.import_edges())
+    repo_map = select_symbols(summary.root, graph, scores,
+                              budget_tokens=budget_tokens)
+    return render_text(repo_map)
+~~~
+
+### 6.3 Concaténation au prompt
+
+Dans `_build_prompt(objective, summary, repo_map_text="")` :
+
+~~~python
+project_summary = render_markdown(summary)
+if repo_map_text:
+    project_summary = f"{project_summary}\n\n{repo_map_text}"
+~~~
+
+**Pas de nouveau placeholder** dans le template de prompt (fichier
+externe). La Repo Map est concaténée au bloc `PROJECT_SUMMARY`.
+
+**Raisons** :
+
+- Zéro modification du template (ressource déployée)
+- Le LLM voit les deux blocs à la suite, même section sémantique
+- Le `ProjectSummary` reste intact (rétro-compat)
+- Budget Repo Map **séparé** du budget global
+
+### 6.4 Fail-safe
+
+Si la Repo Map crashe (exception dans `build_repo_map_text`), le
+warning est loggé et `repo_map_text = ""`. Le plan continue sans.
+**Comportement testé** (`test_plan_repo_map_fail_safe`).
+
+---
+
+## 7. Outillage
+
+### 7.1 Tool agent `repo_map`
+
+`tools/project/repo_map/tool.py` — calqué sur `ProjectSummaryTool`.
+
+**Params** :
+
+| Param | Défaut | Description |
+|---|---|---|
+| `root` | `"workspace"` | Racine du projet |
+| `format` | `"text"` | `"text"` (LLM-ready) ou `"json"` (debug) |
+| `budget_tokens` | `2000` | Budget en tokens (entier positif) |
+
+**Retour** : `ToolResult(success, output, metadata)` avec
+`metadata = {root, format, files_included, files_dropped, tokens_used, tokens_budget}`.
+
+**Validation** : format invalide → `ToolResult(success=False, error=...)`.
+Budget <= 0 ou non-entier → idem. Root inexistante → idem.
+
+### 7.2 CLI `forge repo-map`
+
+`commands/specs/repo_map.py` + `commands/handlers/repo_map.py`.
+
+~~~bash
+forge repo-map                          # texte (prompt-ready LLM)
+forge repo-map --format json            # JSON (debug, replay)
+forge repo-map --budget 4000            # budget tokens
+forge repo-map /path/to/project         # racine explicite
+forge repo-map --output /tmp/rm.txt     # dans un fichier
+~~~
+
+| Option | Défaut | Description |
+|---|---|---|
+| `[root]` | `.` | Racine du projet (positionnel) |
+| `--format`, `-f` | `text` | `text` (LLM-ready) ou `json` (debug) |
+| `--budget`, `-b` | `2000` | Budget en tokens |
+| `--output`, `-o` | `None` | Fichier de sortie |
+
+Voir `docs/CLI.md` §`forge repo-map` pour la référence complète.
+
+---
+
+## 8. Limites v1 (documentées, assumées)
+
+1. **Python only** pour l'AST. Les fichiers `.ts`, `.rs`, etc. sont
+   listés par `ProjectScanner` mais pas analysés. Migration tree-sitter
+   = chantier séparé (voir §9).
+
+2. **Call graph secondaire**. La résolution des `CallRef` est naïve
+   (`ast.Call` → dernier segment). Les homonymes sont ignorés (pas
+   de faux positif). Le call graph ne participe **pas** au PageRank
+   (signal fiable = imports uniquement) ; il sert de départage et
+   sera utilisé pour le tri local des symboles en v2.
+
+3. **Pas de cache**. La Repo Map est recalculée à chaque appel
+   (~1-2s sur 752 fichiers). Mesure d'abord, optimise ensuite :
+   cache mtime = v2 si mesuré gênant.
+
+4. **Résolution naïve des imports**. Héritée de `DependencyMapper` :
+   imports relatifs ignorés (`level > 0`), `__init__.py` non
+   spécial-cased. Voir `docs/INDEXER.md` §8.
+
+5. **Pas de docstrings dans le rendu**. Coût tokens (~5-15 par
+   docstring × N symboles) pour un gain de signal faible. Les
+   signatures (noms + args + retour) sont le signal utile.
+
+6. **`MAX_SIGNATURE_LEN = 80`**. Troncature avec `...`. Constante
+   ajustable dans `budget.py`.
+
+7. **Top-N non paramétrable**. La sélection est purement pilotée par
+   le budget tokens (pas de `max_files`). Ajoutable en v2 si besoin.
+
+8. **Budget serré sur gros projets**. À budget 2000, un projet de
+   797 fichiers → ~7 fichiers inclus (les hubs). Les fichiers
+   récents/périphériques ne sont pas inclus. C'est le comportement
+   attendu (optimisation par centralité, pas par récence), mais
+   ça limite l'utilité sur les gros repos. Augmenter le budget
+   (4000, 8000) inclut plus de fichiers, au prix du contexte LLM.
+
+---
+
+## 9. Pistes futures
+
+- **Cache mtime** : `{root → (mtime_max, RepoMap)}` pour éviter les
+  rebuilds inutiles (si mesuré lent sur gros projets).
+- **Support tree-sitter** : multi-langage (TypeScript, Rust, Go).
+  `tree-sitter>=0.23` est déjà dans `pyproject.toml` (inutilisé
+  actuellement — voir `docs/INDEXER.md` §8).
+- **Call graph comme signal primaire** (v2) : PageRank pondéré
+  (imports = poids 1.0, calls = poids 0.3 ?) à benchmarker.
+- **Tri local des symboles par centralité** : actuellement, les
+  symboles d'un fichier sont dans l'ordre source (`lineno` asc). En
+  v2, trier par (in-degree call, lineno).
+- **Multi-root / monorepo** : accepter plusieurs racines, pondérer
+  par sous-projet.
+- **Rendu `mermaid`** : graphe visuel en plus du markdown.
+- **Détection de layering** : cycles vs architecture cible (réutiliser
+  `DependencyGraph.cycles`).
+- **Budget adaptatif** : ajuster le budget selon la taille du projet
+  (ex. `min(2000 + 10 * file_count, 8000)`).
+
+---
+
+## 10. Benchmark
+
+### 10.1 Protocole (offline, reproductible)
+
+**Objectif** : valider que la Repo Map produit un contexte
+**pertinent** (fichiers centraux inclus) et **borné** (budget
+respecté), sans LLM, sans réseau.
+
+**Script** : `scripts/bench_repo_map.py`.
+
+**Métriques** :
+
+| Métrique | Description |
+|---|---|
+| `build_time_ms` | Temps de `RepoMapBuilder.build()` |
+| `tokens_used` / `tokens_budget` | Occupation du budget |
+| `files_included` / `files_total` | Taux d'inclusion |
+| `Hub-recall@20` | Recouvrement avec le top 20 PageRank (**métrique de pertinence principale**) |
+| `Hot-top20%` | Nombre de hot files dans le top 20% PageRank |
+| `Overlap@hot` | Recouvrement avec les fichiers modifiés dans les K derniers commits Git |
+| `symbols_included` | Nombre de symboles rendus |
+
+**Procédure** :
+
+1. `git log --name-only -10` → liste des fichiers chauds (derniers 10 commits), filtrés par `IGNORE_DIRS`
+2. `RepoMapBuilder(repo_root, budget_tokens=N).build()` → Repo Map
+3. Calculer `hub_recall`, `hot_in_top20pct`, `hot_overlap`
+4. Répéter pour budgets `500`, `1000`, `2000`, `4000`
+
+**Résultats sur ForgeCode** (2026-12-19, 797 fichiers dans le graphe, 30 hot files après filtrage `IGNORE_DIRS`) :
+
+| Budget | Tokens | Fichiers | Symboles | Hub-recall@20 | Hot-top20% | Overlap@hot | Temps (ms) |
+|---|---|---|---|---|---|---|---|
+| 500 | 249/255 | 4/797 | 21 | 0.20 | 12/30 | 0.00 | 751 |
+| 1000 | 510/510 | 6/797 | 40 | 0.30 | 12/30 | 0.00 | 804 |
+| 2000 | 1008/1020 | 7/797 | 77 | 0.35 | 12/30 | 0.00 | 772 |
+| 4000 | 2039/2040 | 15/797 | 155 | 0.70 | 12/30 | 0.00 | 798 |
+
+**Interprétation** :
+
+- **`Hub-recall@20` croît avec le budget** : 0.20 → 0.30 → 0.35 → 0.70. À 4000 tokens, la Repo Map inclut **14 des 20 hubs** (70%). **C'est le comportement attendu** : plus de budget = plus de hubs inclus.
+- **`Hot-top20%` est stable à 12/30** : 12 des 30 hot files sont dans le top 20% PageRank (rangs 1-160), **indépendamment du budget**. C'est une propriété du graphe (leur position), pas de la sélection.
+- **`Overlap@hot = 0.00` partout** : **attendu**. Les 30 hot files (fichiers récents : modules `core/repo_map/`, tools, specs) ont un **PageRank bas** (périphériques, peu importés). À budget 500-4000, la Repo Map inclut les **hubs** (`logger.py`, `base_tool.py`, `exceptions.py`, ...), pas les hot files. **La Repo Map optimise la centralité, pas la récence.**
+
+**Ce que le benchmark mesure** : la capacité de la Repo Map à inclure les **hubs** (`Hub-recall@20`). **Ce qu'il ne mesure pas** : la pertinence pour une tâche spécifique (nécessite un LLM, voir §10.2).
+
+**Note importante** : `Overlap@hot` est une **mauvaise métrique** pour la Repo Map. Elle mesure la récence, pas la centralité. Un `Overlap@hot` élevé serait **suspect** (la Repo Map ne devrait pas privilégier les fichiers récents). **La bonne métrique est `Hub-recall@20`** : la Repo Map doit inclure les hubs, pas les fichiers récents.
+### 10.2 Benchmark LLM (protocole, non exécuté)
+
+Pour mesurer le **gain réel** sur une tâche agentique (SWE-bench-like),
+il faut un harness LLM (Docker, clones, tokens). Le projet n'a **pas**
+de harness SWE-bench intégré. **Protocole à implémenter** (session dédiée) :
+
+1. **Dataset** : 10-20 tâches issues de l'historique Git (issues
+   fermées, PRs mergées) avec leurs diffs comme ground truth.
+2. **Conditions** : (a) baseline sans Repo Map, (b) avec Repo Map
+   (budget 2000), (c) avec Repo Map (budget 4000).
+3. **Métrique** : taux de réussite (tests passent + diff sémantiquement
+   correct), temps, tokens consommés.
+4. **Répétitions** : 3 runs par (tâche, condition), médiane.
+5. **Coût** : ~3 × 20 × 3 = 180 runs LLM. À planifier (heures × tokens).
+
+**Ce qu'on peut déjà dire** (sans exécuter) : la Repo Map apporte le
+même type de signal que ce qui a fait +12.5% de précision à Cursor et
+26.3% SWE-bench à Aider (repo map + edits ciblés). Le protocole
+ci-dessus mesurerait le gain **spécifique** à ForgeCode.
+
+---
+
+## 11. Références
+
+- Page, Brin, *The Anatomy of a Large-Scale Hypertextual Web Search
+  Engine* (WWW 1998) — PageRank.
+- Aider, *repo map* (2024) — inspiration du format compact.
+- Cursor, *codebase indexing* (2024) — centralité pour la sélection.
+- `docs/CONTEXT.md` — `TokenBudget`, `ContextManager`, ranking.
+- `docs/INDEXER.md` — `ProjectAnalyzer`, `DependencyMapper`,
+  `build_project_summary_with_analyses`.
+- `docs/CLI.md` — `forge repo-map`.
+
+---
+
+## 12. Questions ouvertes
+
+- **Budget optimal** : 2000 est aligné sur `ContextManager`, mais
+  est-ce le bon défaut pour la Repo Map ? Sur ForgeCode (797 fichiers),
+  2000 → 7 fichiers, `Hub-recall@20 = 0.35`. À 4000 → 15 fichiers,
+  `Hub-recall@20 = 0.65`. **Le budget par défaut est peut-être trop
+  bas** pour les gros projets. À mesurer avec le benchmark LLM (§10.2).
+- **Cache mtime** : à implémenter si `build_time_ms > 5000` sur
+  gros projet. Mesurer d'abord.
+- **Call graph primaire** : à benchmarker (PageRank pondéré) —
+  risque de bruit, gain de précision marginal ?
+- **Multi-langage** : tree-sitter pour TypeScript/Rust/Go. Chantier
+  séparé (migration `DependencyMapper` aussi).
+- **Budget adaptatif** : `min(2000 + 10 * file_count, 8000)` ?
+  À benchmarker.

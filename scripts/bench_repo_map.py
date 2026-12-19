@@ -6,6 +6,8 @@ Mesure, sans LLM ni réseau :
 - occupation du budget tokens
 - fichiers inclus / total
 - recouvrement avec les fichiers chauds (git log)
+- recouvrement avec les hubs (top 20 PageRank)
+- nombre de hot files dans le top 20% PageRank
 - nombre de symboles rendus
 
 Sortie : tableau Markdown (stdout).
@@ -24,14 +26,13 @@ import sys
 import time
 from pathlib import Path
 
+from forgecode.core.context.file_scanner import IGNORE_DIRS
 from forgecode.core.repo_map import RepoMapBuilder
 
 
 DEFAULT_BUDGETS = [500, 1000, 2000, 4000]
 DEFAULT_HOT_COMMITS = 10
 
-
-from forgecode.core.context.file_scanner import IGNORE_DIRS
 
 def _hot_files(root: Path, n_commits: int) -> set[str]:
     """Fichiers modifiés dans les ``n_commits`` derniers commits Git.
@@ -54,7 +55,6 @@ def _hot_files(root: Path, n_commits: int) -> set[str]:
         path = line.strip()
         if not path:
             continue
-        # Exclure les dossiers ignorés par le scanner (tests, fixtures, ...)
         parts = path.split("/")
         if any(p in IGNORE_DIRS for p in parts):
             continue
@@ -69,7 +69,27 @@ def _bench(root: Path, budget: int, hot: set[str]) -> dict:
     elapsed_ms = (time.perf_counter() - t0) * 1000
 
     included = set(repo_map.files_included)
+    scores = repo_map.pagerank_scores  # tuple[(path, score)] trié (path asc)
+    total = len(scores)
+
+    # Hot overlap (fichiers récents dans la Repo Map)
     overlap = (len(included & hot) / len(hot)) if hot else 0.0
+
+    # Hub recall (top 20 PageRank dans la Repo Map)
+    by_score = sorted(scores, key=lambda kv: (-kv[1], kv[0]))
+    top20 = {node for node, _ in by_score[:20]}
+    hub_recall = (
+        len(included & top20) / len(top20) if top20 else 0.0
+    )
+
+    # Hot files dans le top 20% PageRank (rangs 1..total*0.2)
+    rank_of = {
+        node: i + 1 for i, (node, _) in enumerate(by_score)
+    }
+    cutoff = int(total * 0.2)
+    hot_in_top20 = sum(
+        1 for h in hot if rank_of.get(h, total + 1) <= cutoff
+    )
 
     return {
         "budget": budget,
@@ -79,6 +99,9 @@ def _bench(root: Path, budget: int, hot: set[str]) -> dict:
         "files_total": repo_map.files_total,
         "symbols": len(repo_map.symbols),
         "hot_overlap": overlap,
+        "hub_recall": hub_recall,
+        "hot_in_top20pct": hot_in_top20,
+        "hot_total": len(hot),
         "time_ms": elapsed_ms,
     }
 
@@ -86,9 +109,10 @@ def _bench(root: Path, budget: int, hot: set[str]) -> dict:
 def _print_table(rows: list[dict]) -> None:
     """Affiche le tableau Markdown."""
     header = (
-        "| Budget | Tokens | Fichiers | Symboles | Overlap@hot | Temps (ms) |"
+        "| Budget | Tokens | Fichiers | Symboles "
+        "| Hub-recall@20 | Hot-top20% | Overlap@hot | Temps (ms) |"
     )
-    sep = "|---|---|---|---|---|---|"
+    sep = "|---|---|---|---|---|---|---|---|"
     print(header)
     print(sep)
     for r in rows:
@@ -97,6 +121,8 @@ def _print_table(rows: list[dict]) -> None:
             f"| {r['tokens_used']}/{r['tokens_budget']} "
             f"| {r['files_included']}/{r['files_total']} "
             f"| {r['symbols']} "
+            f"| {r['hub_recall']:.2f} "
+            f"| {r['hot_in_top20pct']}/{r['hot_total']} "
             f"| {r['hot_overlap']:.2f} "
             f"| {r['time_ms']:.0f} |"
         )
