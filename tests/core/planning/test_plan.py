@@ -209,7 +209,7 @@ def test_validate_plan_rejects_unknown_step_type() -> None:
 
 
 def test_validate_plan_accepts_edit_type() -> None:
-    """type='edit' valide."""
+    """type='edit' valide (avec args complets pour write_file)."""
     plan = Plan(
         objective="x",
         steps=(
@@ -218,6 +218,7 @@ def test_validate_plan_accepts_edit_type() -> None:
                 description="a",
                 type="edit",
                 tool="write_file",
+                args={"path": "a.py", "content": "print(1)"},
             ),
         ),
         is_complete=True,
@@ -243,3 +244,158 @@ def test_validate_plan_error_message_mentions_tool_confusion() -> None:
         validate_plan(plan)
     msg = str(exc_info.value)
     assert "not the tool name" in msg or "NOT the tool name" in msg
+
+def test_validate_plan_rejects_write_file_with_empty_args() -> None:
+    """write_file avec args={} → PlanError."""
+    plan = Plan(
+        objective="x",
+        steps=(
+            PlanStep(
+                id=0,
+                description="write",
+                type="edit",
+                tool="write_file",
+                args={},   # ← manquant
+                files=("a.py",),
+            ),
+        ),
+        is_complete=True,
+    )
+    with pytest.raises(PlanError, match="missing required args"):
+        validate_plan(plan)
+
+
+def test_validate_plan_rejects_write_file_missing_content() -> None:
+    """write_file avec path seul (sans content) → PlanError."""
+    plan = Plan(
+        objective="x",
+        steps=(
+            PlanStep(
+                id=0,
+                description="write",
+                type="edit",
+                tool="write_file",
+                args={"path": "a.py"},   # ← content manquant
+                files=("a.py",),
+            ),
+        ),
+        is_complete=True,
+    )
+    with pytest.raises(PlanError, match="missing required args"):
+        validate_plan(plan)
+
+
+def test_validate_plan_accepts_write_file_with_args() -> None:
+    """write_file avec path + content → OK."""
+    plan = Plan(
+        objective="x",
+        steps=(
+            PlanStep(
+                id=0,
+                description="write",
+                type="edit",
+                tool="write_file",
+                args={"path": "a.py", "content": "print(1)"},
+                files=("a.py",),
+            ),
+        ),
+        is_complete=True,
+    )
+    validate_plan(plan)  # must not raise
+
+# ----------------------------------------------------------------------
+# Repair (Bug C / Bug D)
+# ----------------------------------------------------------------------
+
+
+def test_repair_type_is_tool_name() -> None:
+    """Bug C : type='write_file' → réparé en 'edit' par plan_from_dict."""
+    from forgecode.core.planning.plan import plan_from_dict
+
+    data = {
+        "objective": "x",
+        "is_complete": True,
+        "rationale": "",
+        "steps": [
+            {
+                "id": 0,
+                "type": "write_file",  # Bug C : tool name in type
+                "tool": "write_file",
+                "args": {"path": "a.py", "content": "print(1)"},
+                "description": "d",
+                "files": ["a.py"],
+            }
+        ],
+    }
+    plan = plan_from_dict(data)
+    assert plan.steps[0].type == "edit"
+
+
+def test_repair_empty_args_write_file() -> None:
+    """Bug D : args={} + files=['a.py'] → args.path='a.py'."""
+    from forgecode.core.planning.plan import plan_from_dict
+
+    data = {
+        "objective": "x",
+        "is_complete": True,
+        "rationale": "",
+        "steps": [
+            {
+                "id": 0,
+                "type": "edit",
+                "tool": "write_file",
+                "args": {},  # Bug D : empty
+                "description": "d",
+                "files": ["a.py"],
+            }
+        ],
+    }
+    plan = plan_from_dict(data)
+    assert plan.steps[0].args["path"] == "a.py"
+    assert plan.steps[0].args["content"] == ""
+
+
+def test_repair_does_not_touch_edit_file() -> None:
+    """edit_file avec args={} n'est PAS réparé (old/new inconnus)."""
+    from forgecode.core.planning.plan import plan_from_dict
+
+    data = {
+        "objective": "x",
+        "is_complete": True,
+        "rationale": "",
+        "steps": [
+            {
+                "id": 0,
+                "type": "edit",
+                "tool": "edit_file",
+                "args": {},  # non réparé
+                "description": "d",
+                "files": ["a.py"],
+            }
+        ],
+    }
+    with pytest.raises(PlanError, match="missing required args"):
+        plan_from_dict(data)
+
+
+def test_repair_type_is_unknown_tool() -> None:
+    """type='foobar' (pas un tool connu) → PAS réparé, rejeté."""
+    from forgecode.core.planning.plan import plan_from_dict
+
+    data = {
+        "objective": "x",
+        "is_complete": True,
+        "rationale": "",
+        "steps": [
+            {
+                "id": 0,
+                "type": "foobar",  # ni tool ni type valide
+                "tool": "write_file",
+                "args": {"path": "a.py", "content": "x"},
+                "description": "d",
+                "files": ["a.py"],
+            }
+        ],
+    }
+    with pytest.raises(PlanError, match="invalid type"):
+        plan_from_dict(data)
