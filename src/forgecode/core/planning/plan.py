@@ -45,6 +45,38 @@ _VALID_STEP_TYPES: frozenset[str] = frozenset({
     "unknown",
 })
 
+# Required args per tool. A step whose ``tool`` is listed here MUST
+# provide these keys in ``args``. This is a defense-in-depth check:
+# the prompt tells the LLM to fill ``args``, but small models often
+# emit ``args: {}`` and rely on ``files`` alone (which is metadata,
+# not a substitute).
+_REQUIRED_ARGS: dict[str, frozenset[str]] = {
+    "write_file": frozenset({"path", "content"}),
+    "edit_file": frozenset({"path", "old", "new"}),
+    "read_file": frozenset({"path"}),
+    "run_command": frozenset({"command"}),
+    "apply_patch": frozenset({"patch"}),
+}
+
+# Known tool names (for detecting Bug C: type = tool name).
+# A ``type`` field that matches one of these is a tool name, not
+# a valid step category → repaired to "edit".
+_KNOWN_TOOL_NAMES: frozenset[str] = frozenset({
+    "write_file",
+    "edit_file",
+    "read_file",
+    "run_tests",
+    "run_command",
+    "apply_patch",
+    "ast_edit",
+    "extract_to_file",
+    "auto_refactor",
+    "generate_patch_from_instructions",
+    "search_in_files",
+    "list_files",
+    "file_exists",
+})
+
 class PlanError(ForgeCodeError):
     """Raised when a :class:`Plan` is structurally invalid."""
 
@@ -109,6 +141,31 @@ def _check_step_types(plan: Plan) -> None:
                 f"NOT the tool name (e.g. 'write_file')."
             )
 
+def _check_tool_args(plan: Plan) -> None:
+    """Raise PlanError if a step's tool is missing required args.
+
+    The prompt instructs the LLM to fill ``args`` per tool, but
+    small models frequently emit ``args: {}`` and rely on ``files``
+    alone. ``files`` is metadata (which files the step touches);
+    ``args`` is what the tool actually needs. This check catches
+    the mistake before execution.
+    """
+    for step in plan.steps:
+        if not step.tool:
+            continue
+        required = _REQUIRED_ARGS.get(step.tool)
+        if not required:
+            continue
+        provided = set(step.args.keys()) if isinstance(step.args, dict) else set()
+        missing = required - provided
+        if missing:
+            raise PlanError(
+                f"step {step.id}: tool {step.tool!r} missing required "
+                f"args: {sorted(missing)}. "
+                f"Provide args = {{...}} with these keys. "
+                f"NOTE: 'files' is metadata, not a substitute for 'args'."
+            )
+
 
 def validate_plan(plan: Plan) -> None:
     """Validate the structural integrity of a plan.
@@ -134,6 +191,7 @@ def validate_plan(plan: Plan) -> None:
     _check_dependencies(plan)
     _check_no_cycle(plan)
     _check_step_types(plan)
+    _check_tool_args(plan)
 
 # ----------------------------------------------------------------------
 # Individual checks
@@ -376,24 +434,26 @@ def _step_from_dict(item: Any, idx: int) -> PlanStep:
 
     raw_type = item.get("type", "unknown")
     if not isinstance(raw_type, str) or not raw_type.strip():
-        raise PlanError(
-            f"plan.steps[{idx}].type must be a non-empty string, "
-            f"got {type(raw_type).__name__}"
-        )
+        raise PlanError(...)
 
     raw_tool = item.get("tool")
     if raw_tool is not None and not isinstance(raw_tool, str):
-        raise PlanError(
-            f"plan.steps[{idx}].tool must be a string or null, "
-            f"got {type(raw_tool).__name__}"
-        )
+        raise PlanError(...)
 
     raw_args = item.get("args", {})
     if not isinstance(raw_args, dict):
-        raise PlanError(
-            f"plan.steps[{idx}].args must be an object, "
-            f"got {type(raw_args).__name__}"
-        )
+        raise PlanError(...)
+
+    # Coerce files BEFORE repair (repair needs files[0])
+    files = _coerce_str_tuple(
+        item.get("files", ()), f"plan.steps[{idx}].files"
+    )
+
+    # Bug C : type = tool name → "edit"
+    raw_type = _repair_step_type(raw_type)
+
+    # Bug D : args vide + files non vide → args.path = files[0]
+    raw_args = _repair_step_args(raw_tool, raw_args, files)
 
     return PlanStep(
         id=raw_id,
@@ -401,9 +461,7 @@ def _step_from_dict(item: Any, idx: int) -> PlanStep:
         tool=raw_tool,
         args=raw_args,
         description=description,
-        files=_coerce_str_tuple(
-            item.get("files", ()), f"plan.steps[{idx}].files"
-        ),
+        files=files,
         symbols=_coerce_str_tuple(
             item.get("symbols", ()), f"plan.steps[{idx}].symbols"
         ),
@@ -452,6 +510,49 @@ def _coerce_int_tuple(value: Any, where: str) -> tuple[int, ...]:
                 f"got {type(item).__name__}"
             )
     return tuple(value)
+
+def _repair_step_type(raw_type: str) -> str:
+    """Bug C : ``type`` = nom de tool → ``"edit"``.
+
+    Le LLM confond parfois ``type`` (catégorie d'étape) et ``tool``
+    (nom d'outil). Un ``type`` qui correspond à un tool connu est
+    réparé en ``"edit"`` (la catégorie correcte pour write_file,
+    edit_file, apply_patch, etc.).
+    """
+    if raw_type in _KNOWN_TOOL_NAMES:
+        logger.debug(
+            "repair: step type %r is a tool name → 'edit'", raw_type
+        )
+        return "edit"
+    return raw_type
+
+
+def _repair_step_args(
+    tool: str | None,
+    args: dict[str, Any],
+    files: tuple[str, ...],
+) -> dict[str, Any]:
+    """Bug D : ``args`` vide + ``files`` non vide → ``args.path``.
+
+    Le LLM émet parfois ``args: {}`` et met le chemin dans ``files``.
+    Pour ``write_file``, on peut réparer : ``args = {"path": files[0],
+    "content": ""}``. Le contenu vide sera rempli par un step
+    ultérieur ou le LLM (via revise).
+
+    Pour ``edit_file``, on ne répare PAS (``old`` / ``new`` ne
+    peuvent pas être devinés). La validation rejettera.
+    """
+    if tool != "write_file":
+        return args
+    if args:
+        return args
+    if not files:
+        return args
+    logger.debug(
+        "repair: write_file with empty args and files=%r → "
+        "args.path=files[0]", files,
+    )
+    return {"path": files[0], "content": ""}
 
 
 __all__ = [
